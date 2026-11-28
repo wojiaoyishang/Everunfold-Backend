@@ -161,7 +161,7 @@ npm run extensions:register -- --node-id web-main --backend ../Everunfold-Backen
 
 该命令只读已编译包，通过stdin调用相邻后端安装器；支持--config/--python。构建不写数据库；登记首次创建默认未启用页面，之后保留已有页面数据。pages:register保留为同一命令的旧名称，pages:manifest仍用于开发时查看页面声明。
 
-后台“插件管理”切换开关后保存，后端用修订守卫并可靠同步至节点。“主题设置→已安装主题”选择主题并保存；已有主题无需重构建或重启。主题/插件未在所有启用节点登记一致描述/构建时，选择或重新启用返回提示，草稿保留。节点时间为最后登记记录，不能视为在线健康状态。
+后台「插件管理」为每个已登记前端提供独立开关，按目标节点的版本校验并投递。页面插件可在部分节点启用。右上角节点选择器显示接收器连接状态，插件卡片显示 worker 的应用进度。「主题设置 → 已安装主题」仍按全站切换，所选主题须在启用节点上登记一致。
 
 保存插件启停前，管理端查询当前应用的页面、已发布正文与定时发布冻结版本中的短代码引用。有使用时会列出插件、方向及数量，选择“继续并保存”或“取消”；取消或Esc会还原本批次插件开关，其他未保存设置保留，无使用直接保存。仅修改插件开关时，取消后恢复无修改状态；保存成功保持新开关状态。查询失败不会保存，缺少清单则显示人工核对提示；原部署/修订守卫不被绕过。历史草稿及脚本动态调用不在静态统计内，详见[ADR0083](../decisions/0083-plugin-activation-usage-confirmation.md)。
 
@@ -204,7 +204,7 @@ npm run check覆盖类型、格式、注册不变量和包完整性/回退检查
 
 definePlugin允许author、homepage、license、preview、readme；版本继续使用version。preview可填HTTP(S)地址、同源资源路径或 `asset:assets/preview.webp` 等包内图片。构建器将包内图片加入哈希资源清单，支持 WebP、PNG、JPEG 和 GIF，单张上限 4 MiB。readme直接提供Markdown字符串。独立构建、运行清单和后端登记保留这些字段。管理列表显示特色图缩略图，详情使用满宽等比居中预览；旧包缺失字段时正常显示占位，不执行原始HTML/脚本。修改宿主构建/清单工具需要重启dev协调进程，普通插件声明仍自动重编译。常驻/有限任务由[后端SDK](runtime-tasks.md)贡献，不在浏览器运行。详见[ADR0110](../decisions/0110-theme-and-plugin-preview-artwork.md)与[ADR0139](../decisions/0139-theme-plugin-recommendations.md)。
 
-主题在 `theme.ts` 的 `recommended_plugins` 中列出推荐插件 ID。省略字段或设为 `null` 时继承父主题，空数组关闭推荐。管理员可以在插件管理批量选中推荐插件，然后保存更改。
+主题在 `theme.ts` 的 `recommended_plugins` 中列出推荐插件 ID。省略字段或设为 `null` 时继承父主题，空数组关闭推荐。管理员在插件管理为当前选中的前端批量启用推荐插件，确认框会列出涉及的后端依赖。参见[跨节点管理和设置面板规范](node-plugin-management.md)。
 
 插件管理提供即时本地搜索，覆盖 ID、名称、说明、版本、作者及页面/短代码/组件贡献；也可搜索验证码提供方能力。搜索不写设置、不改变启停草稿，无结果时显示明确空态，详见[ADR0109](../decisions/0109-plugin-settings-search.md)。
 

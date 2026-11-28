@@ -11,7 +11,9 @@ from sqlalchemy import select
 
 from app.core.plugins.state import enabled_ids, installed_info
 from app.modules.auth.service import AuthFailure
+from app.modules.content.models import SiteSettings
 from app.modules.media.locking import lock_references
+from app.modules.pages.availability import disabled_page_ids
 from app.modules.settings.cdn_schemas import CdnFrontend
 from app.modules.settings.extensions_schemas import (
     ExtensionInventory,
@@ -28,6 +30,20 @@ from app.modules.settings.node_plugin_schemas import (
 from app.modules.settings.node_registry import NodeBinding, read_targets
 from app.modules.settings.schemas import CachePolicy, PolicyState, SavePolicy
 from app.modules.settings.service import SettingsService
+
+
+async def update_injection_projection(service: SettingsService, site: SiteSettings) -> None:
+    await service.session.flush()
+    targets = await read_targets(service.session, service.config)
+    active = any(
+        row.node_id in targets
+        and targets[row.node_id].enabled
+        and "core.page-injections" in (row.data.get("plugins") or {}).get("enabled", [])
+        for row in await service.session.scalars(select(NodePolicy))
+    )
+    if active != bool(site.data.get("_node_page_injections")):
+        site.data = {**site.data, "_node_page_injections": active}
+        await service.publish_site_projection(site)
 
 
 async def adopt_node(
@@ -81,6 +97,13 @@ async def adopt_node(
         None,
         plugin_change=True,
     )
+    old_policy = current.value.plugins
+    if (
+        old_policy
+        and "core.page-injections" in old_policy.enabled
+        and "core.page-injections" not in policy.enabled
+    ):
+        await update_injection_projection(service, site)
 
 
 def checked_options(plugin: FrontendPluginInfo, values: Values) -> Values:
@@ -152,6 +175,9 @@ async def change_plugin(
     )
     if len(json.dumps(value.model_dump(mode="json"), ensure_ascii=False).encode()) > 55000:
         raise AuthFailure(413, 41320, "节点插件配置超过同步容量")
+    visibility_changed = enabled != set(policy.enabled)
+    page_ids = set(plugin.page_ids) if visibility_changed else set()
+    disabled_before = page_ids & await disabled_page_ids(service.session) if page_ids else set()
     await service.stage_policy(
         node,
         SavePolicy(expected_revision=current.revision, value=value),
@@ -159,16 +185,11 @@ async def change_plugin(
         plugin_change=True,
         may_change_mirror_prefix=True,
     )
-    if plugin_id == "core.page-injections" and enabled != set(policy.enabled):
+    if plugin_id == "core.page-injections" and visibility_changed:
+        await update_injection_projection(service, site)
+    if page_ids:
         await service.session.flush()
-        active = any(
-            plugin_id in (p.data.get("plugins") or {}).get("enabled", [])
-            for p in await service.session.scalars(select(NodePolicy))
-        )
-        if active != bool(site.data.get("_node_page_injections")):
-            site.data = {**site.data, "_node_page_injections": active}
-            await service.publish_site_projection(site)
-    if plugin.page_ids and enabled != set(policy.enabled):
+    if page_ids and (page_ids & await disabled_page_ids(service.session)) != disabled_before:
         from app.modules.content.publication import ContentPublication
 
         await ContentPublication(service.session, service.config).stage()
@@ -193,7 +214,7 @@ async def node_presence(service: SettingsService, request: Request) -> list[Node
     )
     epoch = str(site.source_epoch)
     # Probing slow receivers must not hold a database connection.
-    await service.session.rollback()
+    await service.session.commit()
     limit = asyncio.Semaphore(6)
 
     async def check(node: str, target: NodeBinding) -> NodePresence:

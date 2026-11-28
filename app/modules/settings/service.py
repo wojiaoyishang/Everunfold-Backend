@@ -257,7 +257,12 @@ class SettingsService:
         )
 
     async def save(
-        self, payload: SaveSettings, actor: uuid.UUID, *, shortcode_write: bool = False
+        self,
+        payload: SaveSettings,
+        actor: uuid.UUID,
+        *,
+        shortcode_write: bool = False,
+        allow_plugin_activation: bool = True,
     ) -> SettingsState:
         await lock_references(self.session)
         record = await self.site(locked=True)
@@ -291,6 +296,10 @@ class SettingsService:
             *custom,
         ]
         payload.value = await self.resolve(payload.value)
+        if not allow_plugin_activation and before.extensions.changed_plugins(
+            payload.value.extensions
+        ):
+            raise AuthFailure(403, 40364, "请使用站点管理员会话管理插件")
         if before.extensions != payload.value.extensions:
             from app.modules.settings.extensions_service import validate_activation
 

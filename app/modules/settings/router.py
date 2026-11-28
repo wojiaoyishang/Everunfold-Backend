@@ -174,23 +174,37 @@ async def query_navigation(payload: NavigationQuery, ctx: Authorized) -> JSONRes
 
 @router.patch("/settings", response_model=PublicResponse[SettingsState])
 async def save_settings(payload: SaveSettings, ctx: Authorized) -> JSONResponseSuccess:
-    return JSONResponseSuccess(data=await ctx.service.save(payload, ctx.actor.id))
+    return JSONResponseSuccess(
+        data=await ctx.service.save(
+            payload,
+            ctx.actor.id,
+            allow_plugin_activation=ctx.actor.role == "admin"
+            and ctx.actor.auth_method == "session",
+        )
+    )
+
+
+def cache_view(data: PolicyState | NodeList) -> JSONResponseSuccess:
+    # Node plugin options are only returned by the plugin management resource.
+    for item in data.nodes if isinstance(data, NodeList) else [data]:
+        item.value = item.value.model_copy(update={"plugins": None})
+    return JSONResponseSuccess(data=data, headers=PRIVATE_RULES)
 
 
 @router.get("/frontend-nodes", response_model=PublicResponse[NodeList])
 async def nodes(ctx: Authorized) -> JSONResponseSuccess:
-    return JSONResponseSuccess(data=await ctx.service.nodes())
+    return cache_view(await ctx.service.nodes())
 
 
 @router.get("/frontend-nodes/{node_id}/cache-policy", response_model=PublicResponse[PolicyState])
 async def policy(node_id: str, ctx: Authorized) -> JSONResponseSuccess:
-    return JSONResponseSuccess(data=await ctx.service.policy(node_id))
+    return cache_view(await ctx.service.policy(node_id))
 
 
 @router.patch("/frontend-nodes/{node_id}/cache-policy", response_model=PublicResponse[PolicyState])
 async def save_policy(node_id: str, payload: SavePolicy, ctx: Authorized) -> JSONResponseSuccess:
-    return JSONResponseSuccess(
-        data=await ctx.service.save_policy(
+    return cache_view(
+        await ctx.service.save_policy(
             node_id,
             payload,
             ctx.actor.id,
@@ -202,4 +216,4 @@ async def save_policy(node_id: str, payload: SavePolicy, ctx: Authorized) -> JSO
 
 @router.post("/frontend-nodes/{node_id}/sync", response_model=PublicResponse[NodeList])
 async def retry(node_id: str, ctx: Authorized) -> JSONResponseSuccess:
-    return JSONResponseSuccess(data=await ctx.service.retry(node_id, ctx.actor.id))
+    return cache_view(await ctx.service.retry(node_id, ctx.actor.id))

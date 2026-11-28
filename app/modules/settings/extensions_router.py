@@ -62,7 +62,12 @@ async def plugin_artwork(plugin_id: str, filename: str) -> Response:
 
 @router.get("/v1/admin/extensions", response_model=PublicResponse[ExtensionCatalog])
 async def read_extensions(ctx: Authorized) -> JSONResponseSuccess:
-    return JSONResponseSuccess(data=await catalog(ctx.service.session, ctx.service.config))
+    result = await catalog(ctx.service.session, ctx.service.config)
+    if ctx.actor.auth_method != "session" or ctx.actor.role != "admin":
+        for node in result.nodes:
+            if node.policy:
+                node.policy = node.policy.model_copy(update={"options": {}})
+    return JSONResponseSuccess(data=result, headers={"Cache-Control": "private, no-store"})
 
 
 @router.get("/v1/admin/frontend-nodes/presence", response_model=PublicResponse[list[NodePresence]])

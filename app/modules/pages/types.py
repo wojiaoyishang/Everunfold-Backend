@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.pages.availability import disabled_page_ids
+from app.modules.pages.availability import node_page_activation
 from app.modules.pages.models import FrontendPageRegistration, ManagedPage, PageTemplate
 from app.modules.pages.schemas import (
     CUSTOM_PAGE_TYPE,
@@ -15,7 +15,6 @@ from app.modules.pages.schemas import (
     PageTypeItem,
     template_type_id,
 )
-from app.modules.settings.models import NodePolicy
 from app.modules.settings.node_registry import read_targets
 
 CUSTOM_PAGE_TITLE = "自定义代码"
@@ -42,20 +41,18 @@ async def registered_types(
         return {}
     targets = await read_targets(session, config)
     enabled = {node for node, target in targets.items() if target.enabled}
-    managed = {
-        p.node_id
-        for p in await session.scalars(select(NodePolicy))
-        if p.data.get("plugins") is not None
-    }
-    disabled = await disabled_page_ids(session, enabled)
+    activation, managed = await node_page_activation(session)
     result = {}
     for type_id, rows in groups.items():
-        active = [row for row in rows if row.node_id in enabled]
+        active = [
+            row
+            for row in rows
+            if row.node_id in enabled and activation.get(row.node_id, {}).get(type_id, True)
+        ]
         definitions = [PageRegistration.model_validate(row.definition) for row in active or rows]
         first = definitions[0]
         available = (
             bool(enabled)
-            and type_id not in disabled
             and bool(active)
             and (enabled <= managed or len(active) == len(enabled))
             and all(definition == first for definition in definitions)

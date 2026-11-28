@@ -127,3 +127,39 @@ def test_receipts_cannot_count_more_processes_than_the_node_has():
                 "workers": [{"count": 2, "revision": 1, "enabled": [], "services": []}],
             }
         )
+
+
+def test_other_settings_readers_cannot_read_private_node_options(monkeypatch):
+    import json
+
+    from app.modules.settings import extensions_router
+    from app.modules.settings.extensions_schemas import ExtensionCatalog
+
+    node = {
+        "node_id": "node-b",
+        "enabled": True,
+        "reported_at": None,
+        "inventory": None,
+        "policy": {
+            "enabled": ["test.receiver"],
+            "options": {"test.receiver": {"note": "operator setting"}},
+        },
+    }
+
+    def catalog(*args):
+        return ExtensionCatalog.model_validate({"nodes": [node]})
+
+    monkeypatch.setattr(extensions_router, "catalog", AsyncMock(side_effect=catalog))
+    for method, role, visible in [
+        ("session", "admin", True),
+        ("session", "editor", False),
+        ("api_key", "admin", False),
+    ]:
+        ctx = SimpleNamespace(
+            service=SimpleNamespace(session=None, config=None),
+            actor=SimpleNamespace(auth_method=method, role=role),
+        )
+        result = asyncio.run(extensions_router.read_extensions(ctx))
+        policy = json.loads(result.body)["data"]["nodes"][0]["policy"]
+        assert policy["enabled"] == ["test.receiver"]
+        assert bool(policy["options"]) == visible
