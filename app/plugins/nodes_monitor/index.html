@@ -132,7 +132,7 @@
             <thead><tr>
               <th scope="col">来源 IP</th><th scope="col">节点</th><th scope="col">请求</th>
               <th scope="col">令牌校验</th><th scope="col">处理结果</th><th scope="col">原因</th>
-              <th scope="col">次数</th><th scope="col">最近来访</th>
+              <th scope="col">次数</th><th scope="col">最近来访</th><th scope="col">最近请求编号</th>
             </tr></thead>
             <tbody id="sync-access-rows"></tbody>
           </table>
@@ -287,7 +287,7 @@
               el("td", tokenChecks.get(group.token_check) ?? "未知", group.token_check === "mismatch" ? "bad" : ""),
               el("td", (accepted ? "受理 " : "失败 ") + group.status, accepted ? "good" : "bad"),
               el("td", group.reason + (group.error_code ? " · " + group.error_code : "")),
-              el("td", group.count), el("td", stamp(group.latest_at)),
+              el("td", group.count), el("td", stamp(group.latest_at)), el("td", group.latest_sync_request_id ?? "—"),
             );
             return row;
           }));

@@ -115,6 +115,8 @@ def log_access(
         )
         value.update(ip_report(request.scope, *policy))
         value["peer_ip"] = peer_ip(request)
+        if sync_id := getattr(request.state, "sync_request_id", None):
+            value["sync_request_id"] = sync_id
     message = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     level = logging.INFO if code in {"monitor_configured", "monitor_disabled"} else logging.WARNING
     logger.log(level, "[Everunfold access] %s", message)

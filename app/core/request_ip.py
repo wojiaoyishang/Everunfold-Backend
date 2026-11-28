@@ -10,7 +10,7 @@ from typing import Literal, TypedDict
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from starlette.datastructures import Headers
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.plugins.business_events import BusinessRequest
@@ -30,6 +30,8 @@ REFRESH_SECONDS = 15
 EXPIRY_SECONDS = 60
 STORE_KEY = "request_ip_policy"
 logger = logging.getLogger("uvicorn.error.everunfold.http")
+SYNC_ID_HEADER = "x-everunfold-sync-id"
+SYNC_ID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 
 
 class RequestIPPolicy(BaseModel):
@@ -250,7 +252,13 @@ class HTTPAccessMiddleware:
             return
         log_access = logger.isEnabledFor(logging.INFO)
         business_token = self.business.begin(scope) if self.business is not None else None
-        if not log_access and business_token is None:
+        sync_id = None
+        if scope["method"] == "POST":
+            values = Headers(scope=scope).getlist(SYNC_ID_HEADER)
+            if len(values) == 1 and SYNC_ID_PATTERN.fullmatch(values[0]):
+                sync_id = values[0]
+                scope.setdefault("state", {})["sync_request_id"] = sync_id
+        if not log_access and business_token is None and sync_id is None:
             await self.app(scope, receive, send)
             return
         started = perf_counter()
@@ -262,6 +270,8 @@ class HTTPAccessMiddleware:
             nonlocal status, outcome
             if message["type"] == "http.response.start":
                 status = message["status"]
+                if sync_id is not None:
+                    MutableHeaders(scope=message)[SYNC_ID_HEADER] = sync_id
             await send(message)
             if message["type"] in {"http.response.body", "http.response.pathsend"} and not (
                 message.get("more_body", False)
@@ -305,6 +315,8 @@ class HTTPAccessMiddleware:
                         "http_access": {
                             **asdict(request),
                             **origin,
+                            **scope.get("state", {}).get("sync_access_fields", {}),
+                            **({"sync_request_id": sync_id} if sync_id is not None else {}),
                             "request_id": request_id,
                             "http_version": scope.get("http_version"),
                             "status": status,

@@ -14,6 +14,7 @@ from redis.exceptions import RedisError
 from starlette.requests import ClientDisconnect
 
 from app.core.access_diagnostics import SyncBoundary, access_reason, peer_ip, safe_node_id
+from app.core.request_ip import SYNC_ID_PATTERN
 from app.core.runtime import Runtime
 from app.core.schemas import PublicModel
 from app.modules.auth.service import AuthFailure
@@ -57,6 +58,7 @@ class SyncVisit(PublicModel):
 
 class SyncVisitGroup(SyncVisit):
     latest_at: datetime
+    latest_sync_request_id: str | None = None
     count: int = 1
     reason: str
 
@@ -81,11 +83,16 @@ def key(runtime: Runtime) -> str:
     return runtime.settings.redis_prefix + "nodes:sync-access:v1"
 
 
-async def record(runtime: Runtime, visit: SyncVisit) -> None:
+async def record(runtime: Runtime, visit: SyncVisit, sync_id: str | None = None) -> None:
     if not runtime.settings.nodes_monitor.enabled:
         return
     now = time.time()
-    member = uuid4().hex + ":" + visit.model_dump_json()
+    # Keep the grouping payload readable by older workers. The server nonce counts retries
+    # independently even when a caller reuses its diagnostic ID.
+    nonce = uuid4().hex
+    if sync_id is not None:
+        nonce += "/" + sync_id
+    member = nonce + ":" + visit.model_dump_json()
     name = key(runtime)
     try:
         async with asyncio.timeout(0.25), runtime.redis.pipeline(transaction=True) as pipe:
@@ -115,18 +122,23 @@ async def observe_sync(
         visit.status = exc.status
         visit.error_code = exc.code
         visit.reason_code = visit.reason_code or _FAILURE_REASONS.get(exc.code, "rejected")
-        await record(runtime, visit)
         raise
     except ClientDisconnect:
         visit.status, visit.reason_code = 499, "client_disconnected"
-        await record(runtime, visit)
         raise
     except Exception:
         visit.status, visit.reason_code = 500, "internal_error"
-        await record(runtime, visit)
         raise
-    else:
-        await record(runtime, visit)
+    finally:
+        if visit.reason_code:
+            request.state.sync_access_fields = {
+                "sync_operation": visit.operation,
+                "node_id": visit.node_id,
+                "token_check": visit.token_check,
+                "reason_code": visit.reason_code,
+                **({"error_code": visit.error_code} if visit.error_code is not None else {}),
+            }
+            await record(runtime, visit, getattr(request.state, "sync_request_id", None))
 
 
 async def read_sync_access(runtime: Runtime, minutes: int) -> SyncAccessReport:
@@ -139,7 +151,7 @@ async def read_sync_access(runtime: Runtime, minutes: int) -> SyncAccessReport:
     sources: set[str] = set()
     total = accepted = 0
     for member, score in rows:
-        _, _, payload = member.partition(b":")
+        nonce, _, payload = member.partition(b":")
         try:
             visit = SyncVisit.model_validate_json(payload)
         except ValidationError:
@@ -150,9 +162,11 @@ async def read_sync_access(runtime: Runtime, minutes: int) -> SyncAccessReport:
         if group := groups.get(payload):
             group.count += 1
         else:
+            sync_id = nonce.partition(b"/")[2].decode("ascii", errors="replace")
             groups[payload] = SyncVisitGroup(
                 **visit.model_dump(),
                 latest_at=datetime.fromtimestamp(score, UTC),
+                latest_sync_request_id=sync_id if SYNC_ID_PATTERN.fullmatch(sync_id) else None,
                 reason=(
                     access_reason(visit.reason_code)
                     or _REASONS.get(visit.reason_code)

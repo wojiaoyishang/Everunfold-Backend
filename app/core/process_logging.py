@@ -119,6 +119,7 @@ class RuntimeLogFormatter(logging.Formatter):
                             "peer_ip",
                             "status",
                             "node_id",
+                            "sync_request_id",
                             "client_ip",
                             "client_ip_source",
                             "trusted_proxy",

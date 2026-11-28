@@ -1,9 +1,11 @@
 """Rejected requests explain deployment errors only in protected process logs."""
 
+import asyncio
 import json
 import logging
 from secrets import token_urlsafe
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
+from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -11,6 +13,8 @@ from fastapi.testclient import TestClient
 
 from app.core import access_diagnostics
 from app.core.config import InternalAuthConfig, Settings
+from app.core.process_logging import RuntimeLogFormatter
+from app.core.runtime import Runtime
 from app.entrypoints.api import create_app
 from app.modules.auth.security import hash_password
 from app.modules.settings import extensions_router, sync_access
@@ -104,6 +108,8 @@ def test_inventory_rejections_distinguish_node_state_ip_and_tokens(
         update={"internal_auth": InternalAuthConfig(allowed_peer_ips=["127.0.0.1/32"])}
     )
     monkeypatch.setenv("DIAGNOSTIC_TEST_TOKEN", token)
+    caplog.set_level(logging.INFO, logger="uvicorn.error.everunfold.http")
+    sync_id = str(uuid4())
     record = AsyncMock()
     monkeypatch.setattr(sync_access, "record", record)
     monkeypatch.setattr(
@@ -114,7 +120,11 @@ def test_inventory_rejections_distinguish_node_state_ip_and_tokens(
     with TestClient(create_app(settings), client=(peer, 2)) as client:
         response = client.post(
             "/internal/extensions/web?key=private-query",
-            headers={"Authorization": supplied, "X-Forwarded-For": "127.0.0.1"},
+            headers={
+                "Authorization": supplied,
+                "X-Forwarded-For": "127.0.0.1",
+                "X-Everunfold-Sync-Id": sync_id,
+            },
             json={"private": "private-body"},
         )
     assert response.status_code == 403
@@ -124,6 +134,18 @@ def test_inventory_rejections_distinguish_node_state_ip_and_tokens(
     assert diagnostic["code"] == code
     assert diagnostic["peer_ip"] == peer
     assert diagnostic["node_id"] == "web"
+    assert diagnostic["sync_request_id"] == sync_id == response.headers["x-everunfold-sync-id"]
+    denial_record = next(
+        r
+        for r in caplog.records
+        if "[Everunfold access]" in r.getMessage() and code in r.getMessage()
+    )
+    assert sync_id in RuntimeLogFormatter().format(denial_record)
+    http_record = next(r for r in caplog.records if hasattr(r, "http_access"))
+    access = getattr(http_record, "http_access", {})
+    assert access["sync_request_id"] == sync_id
+    assert access["sync_operation"] == "internal_extensions"
+    assert access["reason_code"] == code and access["error_code"] == 40320
     record.assert_awaited_once()
     assert record.await_args is not None
     visit: sync_access.SyncVisit = record.await_args.args[1]
@@ -136,6 +158,33 @@ def test_inventory_rejections_distinguish_node_state_ip_and_tokens(
     assert visit.token_check == {"token_missing": "missing", "token_mismatch": "mismatch"}.get(
         code, "unchecked"
     )
+    assert access["token_check"] == visit.token_check and record.await_args.args[2] == sync_id
     for private in ("private-query", "private-token", "wrong-token", "private-body"):
         assert private not in caplog.text
         assert private not in visit.model_dump_json()
+        assert private not in json.dumps(access)
+
+
+def test_sync_visit_group_keeps_latest_id_across_mixed_worker_versions(
+    test_settings: Settings,
+) -> None:
+    payload = sync_access.SyncVisit(
+        operation="internal_node_sync",
+        node_id="web",
+        peer_ip="127.0.0.1",
+        token_check="matched",
+        reason_code="sync_queued",
+    ).model_dump_json()
+    sync_id = str(uuid4())
+    old = f"{uuid4().hex}:{payload}".encode()
+    fresh = f"{uuid4().hex}/{sync_id}:{payload}".encode()
+    retry = f"{uuid4().hex}/{sync_id}:{payload}".encode()
+    runtime = Mock(spec=Runtime, settings=test_settings)
+    for newest_first, latest in (([retry, fresh, old], sync_id), ([old, retry, fresh], None)):
+        runtime.redis.zrevrangebyscore = AsyncMock(
+            return_value=[(v, 100 - i) for i, v in enumerate(newest_first)]
+        )
+        report = asyncio.run(sync_access.read_sync_access(runtime, 15))
+        assert report.request_count == report.accepted_count == 3
+        assert report.group_count == 1 and report.groups[0].count == 3
+        assert report.groups[0].latest_sync_request_id == latest

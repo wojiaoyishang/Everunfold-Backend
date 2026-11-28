@@ -1,15 +1,17 @@
 import json
 import logging
+from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
 from app.core.process_logging import RuntimeLogFormatter
-from app.core.request_ip import SavedRequestIPPolicy, ip_report
+from app.core.request_ip import IPReport, SavedRequestIPPolicy, ip_report
 from app.entrypoints.api import create_app
 
 
-def report(peer: str, source: str, fallback: str, **headers: str) -> dict[str, object]:
+def report(peer: str, source: str, fallback: str, **headers: str) -> IPReport:
     scope = Request(
         {
             "type": "http",
@@ -61,7 +63,9 @@ def test_forwarding_chain_and_fallback() -> None:
     assert report("10.0.0.1", "x-forwarded-for", "none")["client_ip"] is None
 
 
-def test_http_error_log_fields_omit_credentials(caplog, monkeypatch) -> None:
+def test_http_error_log_fields_omit_credentials(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.delenv("EVERUNFOLD_LOG_FORMAT", raising=False)
     app = create_app()
     caplog.set_level(logging.INFO, logger="uvicorn.error.everunfold.http")
@@ -100,3 +104,28 @@ def test_http_error_log_fields_omit_credentials(caplog, monkeypatch) -> None:
     assert '"client_ip": "203.0.113.10"' in plain
     assert "querysecret" not in plain and "bodysecret" not in plain
     assert "\n" not in plain
+
+
+def test_sync_id_can_trace_an_unmatched_route_without_trusting_arbitrary_headers(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="uvicorn.error.everunfold.http")
+    sync_id = str(uuid4())
+    name = "X-Everunfold-Sync-Id"
+    with TestClient(create_app()) as client:
+        for headers, expected in (
+            ([(name, sync_id)], sync_id),
+            ([(name, "private-malformed")], None),
+            ([(name, sync_id), (name, sync_id)], None),
+            ([], None),
+        ):
+            caplog.clear()
+            response = client.post("/missing/internal-route", headers=headers)
+            assert response.status_code == 404
+            assert response.headers.get(name) == expected
+            record = next(r for r in caplog.records if hasattr(r, "http_access"))
+            access = getattr(record, "http_access", {})
+            assert access.get("sync_request_id") == expected
+            assert access["route"] is None and "sync_operation" not in access
+            assert len(access["request_id"]) == 32
+            assert "private-malformed" not in RuntimeLogFormatter().format(record)
