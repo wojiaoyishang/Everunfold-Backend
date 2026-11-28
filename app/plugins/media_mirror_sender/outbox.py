@@ -12,9 +12,9 @@ from app.core.config import Settings
 from app.core.jobs.service import now
 from app.modules.content.models import SiteSettings
 from app.modules.media.models import MediaAsset
+from app.modules.settings.media_mirror_schemas import MediaMirrorNodeStatus, configured_media_mirror
 
 from .models import MediaMirrorDelivery, MediaMirrorScan
-from .schemas import NodeStatus
 
 Operation = Literal["put", "visibility", "delete"]
 SCAN_PAGE = 100
@@ -62,11 +62,13 @@ async def enqueue(session: AsyncSession, values: list[dict[str, object]]) -> Non
 async def stage_media_change(
     session: AsyncSession, media: MediaAsset, operation: Operation, settings: Settings
 ) -> None:
-    targets = settings.media_mirror.targets
-    if not targets or media.storage_id != "local" or media.status != "ready":
+    if media.storage_id != "local" or media.status != "ready":
         return
     site = await session.get(SiteSettings, 1)
     if site is not None:
+        targets = configured_media_mirror(site.data, settings.media_mirror).settings.targets
+        if not targets:
+            return
         needs_original = operation == "visibility" and media.deleted_at and not media.purge_pending
         delivered_nodes = set()
         if needs_original:
@@ -188,9 +190,8 @@ async def reset_deliveries(
 
 
 async def queue_status(
-    session: AsyncSession, settings: Settings, epoch: UUID
-) -> dict[str, NodeStatus]:
-    nodes = list(settings.media_mirror.targets)
+    session: AsyncSession, settings: Settings, epoch: UUID, nodes: list[str]
+) -> dict[str, MediaMirrorNodeStatus]:
     if not nodes:
         return {}
     row = MediaMirrorDelivery
@@ -206,7 +207,7 @@ async def queue_status(
         .where(row.source_epoch == epoch, row.node_id.in_(nodes))
         .group_by(row.node_id, row.error)
     )
-    status: dict[str, NodeStatus] = {
+    status: dict[str, MediaMirrorNodeStatus] = {
         node: {"pending": 0, "failed": 0, "last_success_at": None, "errors": {}} for node in nodes
     }
     for node, error, pending, failed, timestamp in summaries:

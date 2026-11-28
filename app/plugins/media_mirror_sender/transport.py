@@ -3,7 +3,6 @@
 import asyncio
 import json
 import os
-import re
 import stat
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -14,13 +13,13 @@ import httpx2 as httpx
 
 from app.core.config import MediaMirrorTarget
 from app.modules.media.storage import LocalObjectStorage
+from app.modules.settings.media_mirror_schemas import valid_mirror_token
 
 from .models import MediaMirrorDelivery
 
 OBJECTS_PATH = "/internal/plugins/core.media-mirror/v1/objects/"
 MAX_RESPONSE_BYTES = 8192
 CHUNK_SIZE = 256 * 1024
-_TOKEN = re.compile(r"[A-Za-z0-9._~+/-]{32,256}=*")
 
 
 async def chunks(file: BinaryIO) -> AsyncIterator[bytes]:
@@ -111,7 +110,7 @@ async def send(
     timeout: int,
 ) -> str | None:
     token = os.environ.get(target.token_env, "")
-    if not _TOKEN.fullmatch(token) or len(token) > 256:
+    if not valid_mirror_token(token):
         return "token_unconfigured"
     try:
         async with asyncio.timeout(timeout):

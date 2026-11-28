@@ -1,19 +1,11 @@
 """Identifiers and administrator task parameters shared with plugin registration."""
 
-from typing import TypedDict
-
 from pydantic import Field
 
 from app.core.schemas import PublicModel
+from app.modules.settings.media_mirror_schemas import MIRROR_SENDER
 
-PLUGIN_ID = "core.media-mirror-sender"
-
-
-class NodeStatus(TypedDict):
-    pending: int
-    failed: int
-    last_success_at: str | None
-    errors: dict[str, int]
+PLUGIN_ID = MIRROR_SENDER
 
 
 class RetryParameters(PublicModel):

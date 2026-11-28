@@ -1,5 +1,10 @@
 # 后端交接状态
 
+## 媒体镜像后台设置
+
+- 设置契约 1.58.0 提供管理员读写发送目标和读取投递状态的接口。保存后的目标优先于部署默认值，专用令牌只通过服务端环境变量引用。接收直读路径沿用节点策略投递。已有镜像安装无需再次迁移。
+- 隔离 PostgreSQL、Redis、双 API、Celery 和实际 HTTP 接收器验证了浏览器会话、CSRF、修订冲突、令牌引用限制、保存后投递及状态回读。58 项定向测试、Ruff 和 Mypy 通过。
+
 ## 单向媒体镜像发送
 
 - `core.media-mirror-sender` 随媒体事务写入 PostgreSQL，按前端节点同步 uploads 中已登记的文件及回收、恢复和清理状态。Celery 分批回填并重试。提供管理员同步状态接口和手动重发任务。升级须显式执行 `0068_media_mirror` 并同步后端插件目录。见 [ADR 0193](../decisions/0193-frontend-plugin-routes-and-media-mirror.md)。

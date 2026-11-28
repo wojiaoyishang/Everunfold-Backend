@@ -13,6 +13,7 @@ from app.core.database import Database
 from app.core.jobs.service import available, now
 from app.modules.content.models import SiteSettings
 from app.modules.media.storage import LocalObjectStorage
+from app.modules.settings.media_mirror_schemas import configured_media_mirror
 
 from .models import MediaMirrorDelivery
 from .outbox import backfill_page, queue_status, reset_deliveries
@@ -22,11 +23,17 @@ from .transport import send
 PARALLEL_DELIVERIES = 4
 
 
-async def active_epoch(database: Database) -> UUID | None:
+async def active_configuration(
+    database: Database, config: Settings
+) -> tuple[UUID, Settings] | None:
     async with database.session() as session:
         if PLUGIN_ID not in await available(session):
             return None
-        return await session.scalar(select(SiteSettings.source_epoch).where(SiteSettings.id == 1))
+        site = await session.get(SiteSettings, 1)
+        if site is None:
+            return None
+        current = configured_media_mirror(site.data, config.media_mirror).settings
+        return site.source_epoch, config.model_copy(update={"media_mirror": current})
 
 
 async def claim(
@@ -100,13 +107,14 @@ async def complete(
 
 
 async def deliver(config: Settings) -> dict[str, Any]:
-    targets = config.media_mirror.targets
-    if not targets:
-        return {"processed": 0, "nodes": {}}
     database = Database(config.database.url.get_secret_value())
     try:
-        epoch = await active_epoch(database)
-        if epoch is None:
+        active = await active_configuration(database, config)
+        if active is None:
+            return {"processed": 0, "nodes": {}}
+        epoch, config = active
+        targets = config.media_mirror.targets
+        if not targets:
             return {"processed": 0, "nodes": {}}
         scanned = 0
         for node, target in sorted(targets.items()):
@@ -144,24 +152,25 @@ async def deliver(config: Settings) -> dict[str, Any]:
                 "processed": processed,
                 "delivered": delivered,
                 "scanned": scanned,
-                "nodes": await queue_status(session, config, epoch),
+                "nodes": await queue_status(session, config, epoch, list(targets)),
             }
     finally:
         await database.close()
 
 
 async def retry(config: Settings, parameters: RetryParameters) -> dict[str, int]:
-    nodes = list(config.media_mirror.targets)
-    if parameters.node_id:
-        if parameters.node_id not in nodes:
-            raise ValueError("unknown media mirror node")
-        nodes = [parameters.node_id]
-    if not nodes:
-        return {"queued": 0}
     database = Database(config.database.url.get_secret_value())
     try:
-        epoch = await active_epoch(database)
-        if epoch is None:
+        active = await active_configuration(database, config)
+        if active is None:
+            return {"queued": 0}
+        epoch, config = active
+        nodes = list(config.media_mirror.targets)
+        if parameters.node_id:
+            if parameters.node_id not in nodes:
+                raise ValueError("unknown media mirror node")
+            nodes = [parameters.node_id]
+        if not nodes:
             return {"queued": 0}
         async with database.session() as session, session.begin():
             return {

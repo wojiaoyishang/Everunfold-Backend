@@ -44,5 +44,7 @@ plugin = define_plugin(
     description="向指定节点异步投递已登记媒体及其回收、恢复和清理状态。",
     version="1.0.0",
     author="Everunfold",
+    preview="asset:assets/preview.webp",
+    readme="在前端工作区启用「媒体镜像接收」后，从「设置 → 媒体镜像」配置发送目标并查看投递状态。",
     setup=setup,
 )

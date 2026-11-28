@@ -433,7 +433,14 @@ class SettingsService:
             ]
         )
 
-    async def save_policy(self, node: str, payload: SavePolicy, actor: uuid.UUID) -> PolicyState:
+    async def save_policy(
+        self,
+        node: str,
+        payload: SavePolicy,
+        actor: uuid.UUID,
+        *,
+        may_change_mirror_prefix: bool = False,
+    ) -> PolicyState:
         site = await self.site(locked=True)
         policy = await self.policy(node)
         row = await self.session.get(NodePolicy, node)
@@ -441,11 +448,21 @@ class SettingsService:
         before = CachePolicy.model_validate(row.data) if row else CachePolicy()
         if revision != payload.expected_revision:
             raise AuthFailure(409, 40920, "节点策略已被修改，请重新读取后合并你的更改")
+        value = payload.value
+        if "media_mirror_public_prefix" not in value.model_fields_set:
+            value = value.model_copy(
+                update={"media_mirror_public_prefix": before.media_mirror_public_prefix}
+            )
+        elif (
+            not may_change_mirror_prefix
+            and value.media_mirror_public_prefix != before.media_mirror_public_prefix
+        ):
+            raise AuthFailure(403, 40364, "只有通过浏览器登录的站点管理员能管理媒体镜像")
         if row is None:
             row = NodePolicy(node_id=node, revision=1, data=before.model_dump())
             self.session.add(row)
-        if before != payload.value:
-            row.data = payload.value.model_dump()
+        if before != value:
+            row.data = value.model_dump()
             row.revision += 1
             await stage_cache_events(
                 self.session,
@@ -464,7 +481,7 @@ class SettingsService:
                 )
             )
         if policy.delivery.enabled:
-            await self.enqueue(node, site.source_epoch, "cache-policy", row.revision, payload.value)
+            await self.enqueue(node, site.source_epoch, "cache-policy", row.revision, value)
         await self.session.commit()
         return await self.policy(node)
 

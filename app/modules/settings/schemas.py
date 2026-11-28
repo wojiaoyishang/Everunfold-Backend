@@ -63,6 +63,11 @@ from app.modules.settings.mail_schemas import (
     SaveMailSettings,
     SendTestMail,
 )
+from app.modules.settings.media_mirror_schemas import (
+    MediaMirrorSettingsState,
+    SaveMediaMirrorSettings,
+    valid_mirror_public_prefix,
+)
 from app.modules.settings.nodes_schemas import (
     MonitorStatus,
     NodeChange,
@@ -497,6 +502,14 @@ class CachePolicy(SettingsModel):
     request_timeout_seconds: int = Field(default=8, ge=1, le=30)
     retry_delay_ms: int = Field(default=1500, ge=100, le=5000)
     batch_delay_ms: int = Field(default=24, ge=0, le=250)
+    media_mirror_public_prefix: str | None = Field(
+        default=None, max_length=512, exclude_if=lambda value: value is None
+    )
+
+    @field_validator("media_mirror_public_prefix")
+    @classmethod
+    def validate_media_mirror_prefix(cls, value: str | None) -> str | None:
+        return valid_mirror_public_prefix(value)
 
 
 class SaveSettings(SettingsModel):
@@ -606,6 +619,8 @@ class SettingsContract(PublicModel):
     save_settings: SaveSettings
     cdn_settings: PublicResponse[CdnState]
     save_cdn_settings: SaveCdnSettings
+    media_mirror_settings: PublicResponse[MediaMirrorSettingsState]
+    save_media_mirror_settings: SaveMediaMirrorSettings
     page_injection_state: PublicResponse[PageInjectionState]
     page_injection_rules: PublicResponse[PageInjectionRules]
     save_page_injections: SavePageInjections

@@ -600,6 +600,19 @@
           "minimum": 0,
           "title": "Batch Delay Ms",
           "type": "integer"
+        },
+        "media_mirror_public_prefix": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Media Mirror Public Prefix"
         }
       },
       "title": "CachePolicy",
@@ -2684,6 +2697,149 @@
       "title": "MediaMetadata",
       "type": "object"
     },
+    "MediaMirrorConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "targets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MediaMirrorTarget"
+          },
+          "maxProperties": 128,
+          "title": "Targets",
+          "type": "object"
+        },
+        "request_timeout_seconds": {
+          "default": 180,
+          "maximum": 240,
+          "minimum": 10,
+          "title": "Request Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "MediaMirrorConfig",
+      "type": "object"
+    },
+    "MediaMirrorNodeStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "pending": {
+          "title": "Pending",
+          "type": "integer"
+        },
+        "failed": {
+          "title": "Failed",
+          "type": "integer"
+        },
+        "last_success_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Success At"
+        },
+        "errors": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Errors",
+          "type": "object"
+        }
+      },
+      "required": [
+        "pending",
+        "failed",
+        "last_success_at",
+        "errors"
+      ],
+      "title": "MediaMirrorNodeStatus",
+      "type": "object"
+    },
+    "MediaMirrorSettingsState": {
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "settings": {
+          "$ref": "#/$defs/MediaMirrorConfig"
+        },
+        "source": {
+          "enum": [
+            "deployment",
+            "admin"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "sender_enabled": {
+          "title": "Sender Enabled",
+          "type": "boolean"
+        },
+        "available_nodes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Available Nodes",
+          "type": "array"
+        },
+        "statuses": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MediaMirrorNodeStatus"
+          },
+          "title": "Statuses",
+          "type": "object"
+        },
+        "token_configured": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "title": "Token Configured",
+          "type": "object"
+        }
+      },
+      "required": [
+        "revision",
+        "settings",
+        "source",
+        "sender_enabled",
+        "available_nodes",
+        "statuses",
+        "token_configured"
+      ],
+      "title": "MediaMirrorSettingsState",
+      "type": "object"
+    },
+    "MediaMirrorTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "receiver_url": {
+          "maxLength": 512,
+          "title": "Receiver Url",
+          "type": "string"
+        },
+        "token_env": {
+          "title": "Token Env",
+          "type": "string"
+        },
+        "allow_private_http": {
+          "default": false,
+          "title": "Allow Private Http",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "receiver_url",
+        "token_env"
+      ],
+      "title": "MediaMirrorTarget",
+      "type": "object"
+    },
     "MediaQuery": {
       "additionalProperties": false,
       "properties": {
@@ -4403,6 +4559,34 @@
         "data"
       ],
       "title": "PublicResponse[MediaItem]",
+      "type": "object"
+    },
+    "PublicResponse_MediaMirrorSettingsState_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/MediaMirrorSettingsState"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[MediaMirrorSettingsState]",
       "type": "object"
     },
     "PublicResponse_MediaRemovalPreview_": {
@@ -6309,6 +6493,25 @@
         "profiles"
       ],
       "title": "SaveMailSettings",
+      "type": "object"
+    },
+    "SaveMediaMirrorSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "settings": {
+          "$ref": "#/$defs/MediaMirrorConfig"
+        }
+      },
+      "required": [
+        "expected_revision",
+        "settings"
+      ],
+      "title": "SaveMediaMirrorSettings",
       "type": "object"
     },
     "SavePageInjections": {
@@ -8310,6 +8513,12 @@
     "save_cdn_settings": {
       "$ref": "#/$defs/SaveCdnSettings"
     },
+    "media_mirror_settings": {
+      "$ref": "#/$defs/PublicResponse_MediaMirrorSettingsState_"
+    },
+    "save_media_mirror_settings": {
+      "$ref": "#/$defs/SaveMediaMirrorSettings"
+    },
     "page_injection_state": {
       "$ref": "#/$defs/PublicResponse_PageInjectionState_"
     },
@@ -8453,6 +8662,8 @@
     "save_settings",
     "cdn_settings",
     "save_cdn_settings",
+    "media_mirror_settings",
+    "save_media_mirror_settings",
     "page_injection_state",
     "page_injection_rules",
     "save_page_injections",
@@ -8490,7 +8701,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.57.0",
+  "x-everunfold-contract-version": "1.58.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
@@ -8538,6 +8749,19 @@
       "method": "PATCH",
       "input": "save_cdn_settings",
       "response": "cdn_settings"
+    },
+    {
+      "name": "readMediaMirrorSettings",
+      "path": "/v1/admin/settings/media-mirror",
+      "method": "GET",
+      "response": "media_mirror_settings"
+    },
+    {
+      "name": "saveMediaMirrorSettings",
+      "path": "/v1/admin/settings/media-mirror",
+      "method": "PATCH",
+      "input": "save_media_mirror_settings",
+      "response": "media_mirror_settings"
     },
     {
       "name": "readRequestIPPolicy",

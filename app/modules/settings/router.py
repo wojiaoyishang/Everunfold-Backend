@@ -16,6 +16,14 @@ from app.modules.comments.discussion import save_discussion_settings, settings_f
 from app.modules.comments.discussion_schema import DiscussionSettings
 from app.modules.settings.cdn import require_cdn_admin, save_cdn
 from app.modules.settings.cdn_schemas import CdnState, SaveCdnSettings, configured_cdn
+from app.modules.settings.media_mirror import (
+    read_media_mirror,
+    save_media_mirror,
+)
+from app.modules.settings.media_mirror_schemas import (
+    MediaMirrorSettingsState,
+    SaveMediaMirrorSettings,
+)
 from app.modules.settings.navigation import navigation_resources
 from app.modules.settings.page_injection_schemas import (
     PageInjectionRules,
@@ -79,6 +87,22 @@ async def get_cdn_settings(ctx: Authorized) -> JSONResponseSuccess:
 async def update_cdn_settings(payload: SaveCdnSettings, ctx: Authorized) -> JSONResponseSuccess:
     return JSONResponseSuccess(
         data=await save_cdn(ctx.service, ctx.actor, payload), headers=PRIVATE_RULES
+    )
+
+
+@router.get("/settings/media-mirror", response_model=PublicResponse[MediaMirrorSettingsState])
+async def get_media_mirror_settings(ctx: Authorized) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await read_media_mirror(ctx.service, ctx.actor), headers=PRIVATE_RULES
+    )
+
+
+@router.patch("/settings/media-mirror", response_model=PublicResponse[MediaMirrorSettingsState])
+async def update_media_mirror_settings(
+    payload: SaveMediaMirrorSettings, ctx: Authorized
+) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await save_media_mirror(ctx.service, ctx.actor, payload), headers=PRIVATE_RULES
     )
 
 
@@ -165,7 +189,15 @@ async def policy(node_id: str, ctx: Authorized) -> JSONResponseSuccess:
 
 @router.patch("/frontend-nodes/{node_id}/cache-policy", response_model=PublicResponse[PolicyState])
 async def save_policy(node_id: str, payload: SavePolicy, ctx: Authorized) -> JSONResponseSuccess:
-    return JSONResponseSuccess(data=await ctx.service.save_policy(node_id, payload, ctx.actor.id))
+    return JSONResponseSuccess(
+        data=await ctx.service.save_policy(
+            node_id,
+            payload,
+            ctx.actor.id,
+            may_change_mirror_prefix=ctx.actor.role == "admin"
+            and ctx.actor.auth_method == "session",
+        )
+    )
 
 
 @router.post("/frontend-nodes/{node_id}/sync", response_model=PublicResponse[NodeList])

@@ -11,7 +11,7 @@ from app.modules.settings.schemas import SettingsContract
 def build_schema() -> dict[str, Any]:
     schema = SettingsContract.model_json_schema()
     schema["$schema"] = "http://json-schema.org/draft-07/schema#"
-    schema["x-everunfold-contract-version"] = "1.57.0"
+    schema["x-everunfold-contract-version"] = "1.58.0"
     schema["x-everunfold-language-regions"] = LANGUAGE_REGIONS
     schema["x-everunfold-operations"] = [
         {
@@ -26,6 +26,19 @@ def build_schema() -> dict[str, Any]:
             "method": "PATCH",
             "input": "save_cdn_settings",
             "response": "cdn_settings",
+        },
+        {
+            "name": "readMediaMirrorSettings",
+            "path": "/v1/admin/settings/media-mirror",
+            "method": "GET",
+            "response": "media_mirror_settings",
+        },
+        {
+            "name": "saveMediaMirrorSettings",
+            "path": "/v1/admin/settings/media-mirror",
+            "method": "PATCH",
+            "input": "save_media_mirror_settings",
+            "response": "media_mirror_settings",
         },
         {
             "name": "readRequestIPPolicy",
