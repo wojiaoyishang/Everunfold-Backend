@@ -48,7 +48,7 @@ ROUTE_OPTIONS = (
 
 @dataclass(frozen=True)
 class RoutePolicy:
-    access: Literal["public", "session", "permission"] = "session"
+    access: Literal["public", "session", "permission", "frontend"] = "session"
     permission: str | None = None
     scope: ResourceScope = "all"
     media_references: bool = False
@@ -123,7 +123,7 @@ class RouteRegistry:
         router: APIRouter,
         *,
         prefix: str = "",
-        access: Literal["public", "session", "permission"] = "session",
+        access: Literal["public", "session", "permission", "frontend"] = "session",
         permission: str | None = None,
         scope: ResourceScope = "all",
         media_references: bool = False,
@@ -133,7 +133,10 @@ class RouteRegistry:
             raise ValueError("Invalid plugin router or prefix")
         if prefix.endswith("/") or router.on_startup or router.on_shutdown:
             raise ValueError("Use Plugin startup/shutdown; router prefix must not end in a slash")
-        if access not in {"public", "session", "permission"} or scope not in {"own", "all"}:
+        if access not in {"public", "session", "permission", "frontend"} or scope not in {
+            "own",
+            "all",
+        }:
             raise ValueError("Invalid plugin route access policy")
         if (
             (access == "permission") != (permission is not None)
@@ -141,7 +144,7 @@ class RouteRegistry:
             or (scope == "own" and (not permission or not CAPABILITIES[permission][2]))
         ):
             raise ValueError("Invalid plugin route permission")
-        if media_references and access == "public":
+        if media_references and access in {"public", "frontend"}:
             raise ValueError("Public routes cannot acquire the media write lock")
         policy = RoutePolicy(access, permission, scope, media_references)
         frozen = APIRouter()

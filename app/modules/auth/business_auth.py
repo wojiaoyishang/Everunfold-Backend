@@ -168,6 +168,8 @@ def route_permission(path: str, method: str, body: dict[str, object]) -> tuple[s
         "/v1/admin/frontend-nodes",
         "/v1/admin/extensions/backend/{plugin_id}",
         "/v1/admin/frontend-nodes/presence",
+        "/v1/admin/frontend-nodes/{node_id}/site-overrides",
+        "/v1/admin/frontend-nodes/{node_id}/workspace",
         "/v1/admin/frontend-nodes/{node_id}/plugins/{plugin_id}",
         "/v1/admin/frontend-nodes/query-cache",
         "/v1/admin/frontend-nodes/{node_id}/cache-policy",

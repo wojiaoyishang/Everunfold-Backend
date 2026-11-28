@@ -464,6 +464,7 @@ class SettingsService:
         *,
         may_change_mirror_prefix: bool = False,
         plugin_change: bool = False,
+        site_overrides_change: bool = False,
     ) -> None:
         site = await self.site(locked=True)
         policy = await self.policy(node)
@@ -473,6 +474,13 @@ class SettingsService:
         if revision != payload.expected_revision:
             raise AuthFailure(409, 40920, "节点策略已被修改，请重新读取后合并你的更改")
         value = payload.value
+        if not site_overrides_change:
+            if (
+                "site_overrides" in value.model_fields_set
+                and value.site_overrides != before.site_overrides
+            ):
+                raise AuthFailure(409, 40920, "请通过当前节点的设置字段修改展示值")
+            value = value.model_copy(update={"site_overrides": before.site_overrides})
         if not plugin_change:
             if "plugins" in value.model_fields_set and value.plugins != before.plugins:
                 raise AuthFailure(403, 40364, "请通过节点插件管理修改插件")

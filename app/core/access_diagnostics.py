@@ -20,6 +20,7 @@ SyncBoundary = Literal[
     "internal_node_sync",
     "internal_node_recovery",
     "internal_request_ip_policy",
+    "internal_plugin_request",
 ]
 AccessBoundary = Literal["nodes_monitor", SyncBoundary]
 _recent: OrderedDict[str, float] = OrderedDict()

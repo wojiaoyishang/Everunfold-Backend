@@ -22,6 +22,7 @@ from app.modules.content.models import SiteSettings
 
 if TYPE_CHECKING:
     from app.core.plugins.loader import LoadedPlugin, PluginCatalog
+    from app.modules.settings.cache_schemas import CacheReceiverTarget
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,12 @@ class PluginRequestContext:
     runtime: Runtime
     session: AsyncSession
     actor: Actor | None
+    frontend_node_id: str | None = None
+
+    async def verify_frontend(self, node_id: str) -> "CacheReceiverTarget":
+        from app.core.plugins.frontend_identity import verify_frontend_node
+
+        return await verify_frontend_node(self.runtime, self.session, node_id)
 
 
 async def plugin_request(request: Request) -> PluginRequestContext:
@@ -71,7 +78,14 @@ def guarded_route(
                 async with runtime.database.session_factory() as session:
                     site = await session.get(SiteSettings, 1)
                     available(site.data if site else {}, owner.info.id, catalog)
-                    actor = await route_actor(request, session, runtime, policy)
+                    frontend_node_id = None
+                    actor = None
+                    if policy.access == "frontend":
+                        from app.core.plugins.frontend_identity import authenticated_frontend
+
+                        frontend_node_id = await authenticated_frontend(runtime, session, request)
+                    else:
+                        actor = await route_actor(request, session, runtime, policy)
                     if policy.media_references:
                         from app.modules.media.locking import lock_references
 
@@ -84,7 +98,7 @@ def guarded_route(
                     )
                     available(site.data if site else {}, owner.info.id, catalog)
                     request.state.plugin_context = PluginRequestContext(
-                        owner.info.id, runtime, session, actor
+                        owner.info.id, runtime, session, actor, frontend_node_id
                     )
                     try:
                         response: Response = await original(request)

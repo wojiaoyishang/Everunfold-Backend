@@ -61,7 +61,7 @@ async def receiver_request[Result: PublicModel](
     identity: CacheReceiverTarget,
     response_type: type[Result],
     *,
-    operation: Literal["status", "prune", "clear"] = "status",
+    operation: Literal["status", "identity", "prune", "clear"] = "status",
 ) -> Result:
     if target is None or not target.settings_receiver_url:
         raise ReceiverFailure("not_configured")
@@ -74,7 +74,7 @@ async def receiver_request[Result: PublicModel](
     timeout = {"clear": 30, "prune": 8}.get(
         operation, runtime.settings.runtime.health_check_timeout_seconds
     )
-    write = operation != "status"
+    write = operation in {"prune", "clear"}
     try:
         async with (
             asyncio.timeout(timeout),

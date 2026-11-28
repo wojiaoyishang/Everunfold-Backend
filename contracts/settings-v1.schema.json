@@ -609,6 +609,17 @@
           ],
           "default": null
         },
+        "site_overrides": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeSiteOverrides"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "dynamic_freshness_seconds": {
           "default": 30,
           "maximum": 3600,
@@ -1793,6 +1804,17 @@
           "maxItems": 100,
           "title": "Shortcodes",
           "type": "array"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PluginWorkspace"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "server_entry": {
           "default": false,
@@ -3749,6 +3771,38 @@
           "title": "Public",
           "type": "boolean"
         },
+        "requires_plugin": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requires Plugin"
+        },
+        "inherit_from": {
+          "anyOf": [
+            {
+              "enum": [
+                "cdn.javascript",
+                "cdn.css",
+                "cdn.fonts",
+                "cdn.images"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inherit From"
+        },
         "choices": {
           "items": {
             "type": "string"
@@ -3986,6 +4040,53 @@
       "title": "NodeRegistration",
       "type": "object"
     },
+    "NodeSiteOverrides": {
+      "additionalProperties": false,
+      "description": "Missing/null inherits the site default. An explicit empty string is a local choice.",
+      "properties": {
+        "author_tagline": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Author Tagline"
+        },
+        "notice_title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notice Title"
+        },
+        "notice": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notice"
+        }
+      },
+      "title": "NodeSiteOverrides",
+      "type": "object"
+    },
     "NodeStatus": {
       "additionalProperties": false,
       "properties": {
@@ -4060,6 +4161,62 @@
         "receiver"
       ],
       "title": "NodeStatus",
+      "type": "object"
+    },
+    "NodeWorkspace": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "ready",
+            "pending",
+            "unreported",
+            "disabled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        },
+        "source_epoch": {
+          "title": "Source Epoch",
+          "type": "string"
+        },
+        "revision": {
+          "title": "Revision",
+          "type": "integer"
+        },
+        "reported_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reported At"
+        },
+        "plugins": {
+          "items": {
+            "$ref": "#/$defs/WorkspacePackage"
+          },
+          "title": "Plugins",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "node_id",
+        "source_epoch",
+        "revision",
+        "reported_at",
+        "plugins"
+      ],
+      "title": "NodeWorkspace",
       "type": "object"
     },
     "PageInjection": {
@@ -4459,6 +4616,29 @@
         "registered"
       ],
       "title": "PluginUsage",
+      "type": "object"
+    },
+    "PluginWorkspace": {
+      "additionalProperties": false,
+      "properties": {
+        "pages": {
+          "items": {
+            "$ref": "#/$defs/WorkspacePage"
+          },
+          "maxItems": 64,
+          "title": "Pages",
+          "type": "array"
+        },
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceGroup"
+          },
+          "maxItems": 32,
+          "title": "Groups",
+          "type": "array"
+        }
+      },
+      "title": "PluginWorkspace",
       "type": "object"
     },
     "PolicyState": {
@@ -5188,6 +5368,34 @@
         "data"
       ],
       "title": "PublicResponse[NodeProof]",
+      "type": "object"
+    },
+    "PublicResponse_NodeWorkspace_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/NodeWorkspace"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[NodeWorkspace]",
       "type": "object"
     },
     "PublicResponse_PageInjectionRules_": {
@@ -6949,6 +7157,31 @@
         "settings"
       ],
       "title": "SaveMediaMirrorSettings",
+      "type": "object"
+    },
+    "SaveNodeSiteOverrides": {
+      "additionalProperties": false,
+      "properties": {
+        "source_epoch": {
+          "format": "uuid",
+          "title": "Source Epoch",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 1,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "overrides": {
+          "$ref": "#/$defs/NodeSiteOverrides"
+        }
+      },
+      "required": [
+        "source_epoch",
+        "expected_revision",
+        "overrides"
+      ],
+      "title": "SaveNodeSiteOverrides",
       "type": "object"
     },
     "SavePageInjections": {
@@ -8845,6 +9078,136 @@
       "title": "WorkerPluginState",
       "type": "object"
     },
+    "WorkspaceGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "parent": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Parent",
+          "type": "string"
+        },
+        "order": {
+          "default": 100,
+          "maximum": 100000,
+          "minimum": -100000,
+          "title": "Order",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "WorkspaceGroup",
+      "type": "object"
+    },
+    "WorkspacePackage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "build": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Build",
+          "type": "string"
+        },
+        "workspace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PluginWorkspace"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "options": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 8192,
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Options",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "build"
+      ],
+      "title": "WorkspacePackage",
+      "type": "object"
+    },
+    "WorkspacePage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "permission": {
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z_-]*:[a-z][a-z_-]*$",
+          "title": "Permission",
+          "type": "string"
+        },
+        "group": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Group",
+          "type": "string"
+        },
+        "order": {
+          "default": 100,
+          "maximum": 100000,
+          "minimum": -100000,
+          "title": "Order",
+          "type": "integer"
+        },
+        "menu": {
+          "default": true,
+          "title": "Menu",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "permission"
+      ],
+      "title": "WorkspacePage",
+      "type": "object"
+    },
     "WritingPreferences": {
       "additionalProperties": false,
       "properties": {
@@ -8903,8 +9266,14 @@
     "backend_plugin_change": {
       "$ref": "#/$defs/BackendPluginChange"
     },
+    "node_site_overrides": {
+      "$ref": "#/$defs/SaveNodeSiteOverrides"
+    },
     "node_plugin_change": {
       "$ref": "#/$defs/NodePluginChange"
+    },
+    "node_workspace": {
+      "$ref": "#/$defs/PublicResponse_NodeWorkspace_"
     },
     "node_presence": {
       "$ref": "#/$defs/PublicResponse_list_NodePresence__"
@@ -9143,7 +9512,9 @@
   },
   "required": [
     "backend_plugin_change",
+    "node_site_overrides",
     "node_plugin_change",
+    "node_workspace",
     "node_presence",
     "watch_task",
     "task_progress",
@@ -9226,7 +9597,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.59.1",
+  "x-everunfold-contract-version": "1.60.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
@@ -9268,6 +9639,19 @@
       "method": "PATCH",
       "input": "backend_plugin_change",
       "response": "extensions"
+    },
+    {
+      "name": "readNodeWorkspace",
+      "path": "/v1/admin/frontend-nodes/{node_id}/workspace",
+      "method": "GET",
+      "response": "node_workspace"
+    },
+    {
+      "name": "saveNodeSiteOverrides",
+      "path": "/v1/admin/frontend-nodes/{node_id}/site-overrides",
+      "method": "PATCH",
+      "input": "node_site_overrides",
+      "response": "policy"
     },
     {
       "name": "readNodePresence",

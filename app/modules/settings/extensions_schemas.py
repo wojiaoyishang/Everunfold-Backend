@@ -11,6 +11,7 @@ from app.modules.settings.node_plugin_schemas import (
     NodePluginForm,
     NodePluginPolicy,
     PluginManagementReport,
+    PluginWorkspace,
 )
 from app.modules.settings.urls import safe_url
 
@@ -118,6 +119,7 @@ class InstalledPlugin(PublicModel):
 
 
 class FrontendPluginInfo(InstalledPlugin):
+    workspace: PluginWorkspace | None = Field(default=None, exclude_if=lambda value: value is None)
     server_entry: bool = False
     management: NodePluginForm | None = None
 

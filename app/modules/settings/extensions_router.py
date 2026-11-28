@@ -28,12 +28,18 @@ from app.modules.settings.node_plugin_schemas import (
     BackendPluginChange,
     NodePluginChange,
     NodePresence,
+    NodeWorkspace,
 )
-from app.modules.settings.node_plugins import change_plugin, node_presence
+from app.modules.settings.node_plugins import change_plugin, node_presence, read_workspace
 from app.modules.settings.node_registry import NodeBinding, NodeId, NodeRegistration, read_targets
 from app.modules.settings.request_ip import read_ip_policy
-from app.modules.settings.router import Authorized
-from app.modules.settings.schemas import PolicyState, SaveSettings
+from app.modules.settings.router import Authorized, cache_view
+from app.modules.settings.schemas import (
+    PolicyState,
+    SaveNodeSiteOverrides,
+    SavePolicy,
+    SaveSettings,
+)
 from app.modules.settings.sync_access import SyncVisit, observe_sync, token_check
 
 router = APIRouter(
@@ -76,6 +82,38 @@ async def presence(request: Request, ctx: Authorized) -> JSONResponseSuccess:
         data=await node_presence(ctx.service, request),
         headers={"Cache-Control": "private, no-store"},
     )
+
+
+@router.get(
+    "/v1/admin/frontend-nodes/{node_id}/workspace", response_model=PublicResponse[NodeWorkspace]
+)
+async def frontend_workspace(node_id: NodeId, ctx: Authorized) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await read_workspace(ctx.service, node_id),
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@router.patch(
+    "/v1/admin/frontend-nodes/{node_id}/site-overrides", response_model=PublicResponse[PolicyState]
+)
+async def save_node_site_overrides(
+    node_id: NodeId, payload: SaveNodeSiteOverrides, ctx: Authorized
+) -> JSONResponseSuccess:
+    site = await ctx.service.site(locked=True)
+    current = await ctx.service.policy(node_id)
+    if not current.delivery.enabled or site.source_epoch != payload.source_epoch:
+        raise AuthFailure(409, 40920, "节点已停用或来源已更改")
+    overrides = payload.overrides if payload.overrides.model_dump(exclude_none=True) else None
+    value = current.value.model_copy(update={"site_overrides": overrides})
+    await ctx.service.stage_policy(
+        node_id,
+        SavePolicy(expected_revision=payload.expected_revision, value=value),
+        ctx.actor.id,
+        site_overrides_change=True,
+    )
+    await ctx.service.session.commit()
+    return cache_view(await ctx.service.policy(node_id))
 
 
 @router.patch(

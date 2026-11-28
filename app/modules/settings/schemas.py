@@ -73,6 +73,7 @@ from app.modules.settings.node_plugin_schemas import (
     NodePluginChange,
     NodePluginPolicy,
     NodePresence,
+    NodeWorkspace,
 )
 from app.modules.settings.nodes_schemas import (
     MonitorStatus,
@@ -501,10 +502,27 @@ class PublicSettings(SettingsModel):
         return self
 
 
+class NodeSiteOverrides(SettingsModel):
+    """Missing/null inherits the site default. An explicit empty string is a local choice."""
+
+    author_tagline: str | None = Field(default=None, max_length=160)
+    notice_title: str | None = Field(default=None, max_length=120)
+    notice: str | None = Field(default=None, max_length=1000)
+
+
+class SaveNodeSiteOverrides(PublicModel):
+    source_epoch: UUID
+    expected_revision: int = Field(ge=1)
+    overrides: NodeSiteOverrides
+
+
 class CachePolicy(SettingsModel):
     """First operational policy: request lifetime, refresh freshness and batching."""
 
     plugins: NodePluginPolicy | None = Field(default=None, exclude_if=lambda value: value is None)
+    site_overrides: NodeSiteOverrides | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     dynamic_freshness_seconds: int = Field(default=30, ge=5, le=3600)
     request_timeout_seconds: int = Field(default=8, ge=1, le=30)
     retry_delay_ms: int = Field(default=1500, ge=100, le=5000)
@@ -585,7 +603,9 @@ class DeliveryReceipt(SettingsModel):
 
 class SettingsContract(PublicModel):
     backend_plugin_change: BackendPluginChange
+    node_site_overrides: SaveNodeSiteOverrides
     node_plugin_change: NodePluginChange
+    node_workspace: PublicResponse[NodeWorkspace]
     node_presence: PublicResponse[list[NodePresence]]
     watch_task: WatchTask
     task_progress: PublicResponse[TaskProgress]

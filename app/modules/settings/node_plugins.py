@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from uuid import UUID
 
 from fastapi import Request
@@ -14,7 +15,7 @@ from app.modules.auth.service import AuthFailure
 from app.modules.content.models import SiteSettings
 from app.modules.media.locking import lock_references
 from app.modules.pages.availability import disabled_page_ids
-from app.modules.settings.cdn_schemas import CdnFrontend
+from app.modules.settings.cdn_schemas import CdnFrontend, frontend_cdn
 from app.modules.settings.extensions_schemas import (
     ExtensionInventory,
     ExtensionPreferences,
@@ -25,7 +26,9 @@ from app.modules.settings.node_plugin_schemas import (
     NodePluginChange,
     NodePluginPolicy,
     NodePresence,
+    NodeWorkspace,
     Values,
+    WorkspacePackage,
 )
 from app.modules.settings.node_registry import NodeBinding, read_targets
 from app.modules.settings.schemas import CachePolicy, PolicyState, SavePolicy
@@ -162,9 +165,17 @@ async def change_plugin(
     value = current.value.model_copy(deep=True)
     if payload.options is not None:
         try:
-            options[plugin_id] = checked_options(plugin, payload.options)
+            visible = {
+                f.key
+                for f in (plugin.management.fields if plugin.management else [])
+                if not f.requires_plugin or f.requires_plugin in enabled
+            }
+            if payload.options.keys() - visible:
+                raise AuthFailure(422, 42298, "字段在目标节点不可用")
+            retained = {k: v for k, v in options.get(plugin_id, {}).items() if k not in visible}
+            options[plugin_id] = {**retained, **checked_options(plugin, payload.options)}
             if plugin_id == "core.media-mirror":
-                prefix = payload.options.get("public_prefix")
+                prefix = options[plugin_id].get("public_prefix")
                 value = CachePolicy.model_validate(
                     {**value.model_dump(), "media_mirror_public_prefix": prefix}
                 )
@@ -195,6 +206,75 @@ async def change_plugin(
         await ContentPublication(service.session, service.config).stage()
     await service.session.commit()
     return await service.policy(node)
+
+
+async def read_workspace(service: SettingsService, node: str) -> NodeWorkspace:
+    directory = await read_targets(service.session, service.config)
+    if node not in directory:
+        raise AuthFailure(404, 40420, "节点不存在")
+    site = await service.site()
+    policy = await service.policy(node)
+    state = policy.value.plugins
+    row = await service.session.get(FrontendExtensionInventory, node)
+    inventory = ExtensionInventory.model_validate(row.data) if row else None
+    report = inventory.management if inventory else None
+    packages: list[WorkspacePackage] = []
+    status: Literal["ready", "pending", "unreported", "disabled"] = (
+        "disabled" if not directory[node].enabled else "unreported" if row is None else "pending"
+    )
+    if (
+        directory[node].enabled
+        and state
+        and report
+        and report.source_epoch == site.source_epoch
+        and inventory
+    ):
+        workers = [w for w in report.workers if not w.error and w.revision == policy.revision]
+        if sum(w.count for w in workers) == report.expected_workers:
+            status = "ready"
+        confirmed = {
+            p.id
+            for p in inventory.plugins
+            if status == "ready"
+            and p.id in state.enabled
+            and all(p.id in w.enabled and w.builds.get(p.id) == p.build for w in workers)
+        }
+        if confirmed != set(state.enabled):
+            status = "pending"
+        defaults = frontend_cdn(
+            site.data, ExtensionPreferences.model_validate(site.data.get("extensions", {}))
+        )
+        for plugin in inventory.plugins:
+            if plugin.id not in confirmed:
+                continue
+            options: Values = {}
+            raw = state.options.get(plugin.id, {})
+            for field in plugin.management.fields if plugin.management else []:
+                if not field.public or (
+                    field.requires_plugin and field.requires_plugin not in confirmed
+                ):
+                    continue
+                if field.key in raw:
+                    options[field.key] = raw[field.key]
+                elif field.inherit_from and defaults:
+                    options[field.key] = getattr(defaults, field.inherit_from.removeprefix("cdn."))
+
+            packages.append(
+                WorkspacePackage(
+                    id=plugin.id,
+                    build=plugin.build,
+                    workspace=plugin.workspace,
+                    options=options,
+                )
+            )
+    return NodeWorkspace(
+        status=status,
+        node_id=node,
+        source_epoch=str(site.source_epoch),
+        revision=policy.revision,
+        reported_at=row.reported_at if row else None,
+        plugins=packages,
+    )
 
 
 async def node_presence(service: SettingsService, request: Request) -> list[NodePresence]:

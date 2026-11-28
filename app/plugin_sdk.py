@@ -5,6 +5,7 @@ from app.core.jobs.execution import ResidentContext
 from app.core.jobs.progress import task_progress
 from app.core.plugins.business_events import BusinessEvent, BusinessRequest
 from app.core.plugins.definition import Plugin, PluginRuntime, define_plugin
+from app.core.plugins.frontend_identity import verify_frontend_node
 from app.core.plugins.media_events import MediaOperation
 from app.core.plugins.registry import PluginRegistry
 from app.core.plugins.route_runtime import PluginRequest, PluginRequestContext
@@ -50,4 +51,5 @@ __all__ = [
     "StoredProvider",
     "define_plugin",
     "verify_site_token",
+    "verify_frontend_node",
 ]

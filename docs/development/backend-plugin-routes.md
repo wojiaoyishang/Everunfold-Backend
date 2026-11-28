@@ -69,6 +69,7 @@ registry.routes.register(router, prefix="", access="session", permission=None, s
 | --- | --- |
 | `session`，默认 | 当前有效登录、有效账号且已改初始密码；写方法要求CSRF和允许的Origin。拒绝API Key，适合个人会话操作 |
 | `permission` | 必须提供现有权限代码，例如permission="settings:read"；支持Session和面向everunfold的Key，按用户/应用/Key实时权限交集判断，不能借管理员Cookie或角色越过Key上限 |
+| `frontend` | 供配对前端的服务端插件使用。宿主核验直连 IP、节点令牌，向处理函数提供 `ctx.frontend_node_id`。目标节点核验见 [ADR 0195](../decisions/0195-managed-workspace.md)。 |
 | `public` | 必须显式声明；无凭据时匿名，可供无Origin的服务端回调。带有Authorization仍按主项目API Key验证，错误凭据不降级匿名；Cookie不自动授予身份 |
 
 `permission` 只接受宿主已登记的CAPABILITIES，不创建新权限代码。`scope`默认all，只持own权限的人/Key不能进入需要all的插件接口。仅支持归属范围的能力可显式选scope="own"，此时允许own或all；插件必须继续使用ctx.actor.allows(capability, owner_id)检查自己资源的归属。访问宿主文章时复用require_content_access，不能将own当作全量查询授权。自动准入不替插件完成资源级授权。

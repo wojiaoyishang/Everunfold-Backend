@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
 from app.core.schemas import PublicModel
 
@@ -20,16 +20,67 @@ class NodePluginField(PublicModel):
     label: str = Field(min_length=1, max_length=80)
     kind: Literal["text", "url", "switch", "color", "css", "html", "select"] = "text"
     public: bool = False
+    requires_plugin: ID | None = Field(default=None, exclude_if=lambda value: value is None)
+    inherit_from: Literal["cdn.javascript", "cdn.css", "cdn.fonts", "cdn.images"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     choices: list[str] = Field(default_factory=list, max_length=32)
     hint: str = Field(default="", max_length=256)
 
     @model_validator(mode="after")
     def select_choices(self) -> Self:
+        if self.inherit_from and self.kind != "url":
+            raise ValueError("a CDN prefix requires a URL field")
         if (self.kind == "select") != bool(self.choices) or any(
             not item or len(item) > 100 for item in self.choices
         ):
             raise ValueError("invalid selection choices")
         return self
+
+
+class WorkspacePage(PublicModel):
+    id: str = Field(pattern=r"^[a-z][a-z0-9-]{0,63}$")
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    permission: str = Field(pattern=r"^[a-z][a-z_-]*:[a-z][a-z_-]*$", max_length=100)
+    group: str = Field(default="", max_length=120)
+    order: int = Field(default=100, ge=-100000, le=100000)
+    menu: bool = True
+
+
+class WorkspaceGroup(PublicModel):
+    id: str = Field(pattern=r"^[a-z][a-z0-9-]{0,63}$")
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    parent: str = Field(default="", max_length=120)
+    order: int = Field(default=100, ge=-100000, le=100000)
+
+
+class PluginWorkspace(PublicModel):
+    pages: list[WorkspacePage] = Field(default_factory=list, max_length=64)
+    groups: list[WorkspaceGroup] = Field(default_factory=list, max_length=32)
+
+    @model_validator(mode="after")
+    def unique_entries(self) -> Self:
+        if len({p.id for p in self.pages}) != len(self.pages) or len(
+            {g.id for g in self.groups}
+        ) != len(self.groups):
+            raise ValueError("duplicate workspace entry")
+        return self
+
+
+class WorkspacePackage(PublicModel):
+    id: ID
+    build: str = Field(pattern=r"^[a-f0-9]{64}$")
+    workspace: PluginWorkspace | None = None
+    options: Values = Field(default_factory=dict)
+
+
+class NodeWorkspace(PublicModel):
+    status: Literal["ready", "pending", "unreported", "disabled"]
+    node_id: str
+    source_epoch: str
+    revision: int
+    reported_at: datetime | None
+    plugins: list[WorkspacePackage]
 
 
 class NodePluginForm(PublicModel):

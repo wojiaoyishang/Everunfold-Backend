@@ -151,7 +151,7 @@ class AuthBoundaryMiddleware:
             )
             and headers.get("authorization", "").lower().startswith("bearer efk_")
         )
-        if policy is not None and policy.access == "public":
+        if policy is not None and policy.access in {"public", "frontend"}:
             machine = True
         allowed = origin in self.allowed_origins or (
             origin is not None and origin == managed_origin(scope)
