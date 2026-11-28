@@ -1,5 +1,7 @@
 # Everunfold 文档入口
 
+[前端插件路由与单向媒体镜像](decisions/0193-frontend-plugin-routes-and-media-mirror.md)说明插件包升级与媒体投递。
+
 [按类型配置 CDN](decisions/0192-per-resource-cdn.md)说明管理员设置、公共投影及媒体回源。
 
 [节点连接在线配置](decisions/0190-live-node-connection-settings.md)说明多前端环境的在线密钥、来源规则和部署配置。

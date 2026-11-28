@@ -19,6 +19,7 @@ from app.core.jobs.definitions import TaskDefinition
 from app.core.plugins.artwork import PluginArtwork, read_artwork
 from app.core.plugins.business_events import BusinessHandler
 from app.core.plugins.definition import Plugin, PluginRuntime
+from app.core.plugins.media_events import MediaEventHandler
 from app.core.plugins.registry import PluginRegistry
 from app.core.plugins.routes import RouteContribution
 from app.modules.captcha.providers import CaptchaProvider
@@ -44,6 +45,7 @@ class LoadedPlugin:
     notification_events: tuple[NotificationEventDefinition, ...] = ()
     artwork: PluginArtwork | None = None
     business_handler: BusinessHandler | None = None
+    media_event_handler: MediaEventHandler | None = None
 
 
 @dataclass(frozen=True)
@@ -189,6 +191,8 @@ def collect_plugins(
                 fingerprint["cache_events"] = "cache-event-1"
             if registry.business_events.handler is not None:
                 fingerprint["business_events"] = "business-event-1"
+            if registry.media_events.handler is not None:
+                fingerprint["media_events"] = "media-event-1"
             if registry.notifications.events:
                 fingerprint["notification_events"] = [
                     asdict(event) for event in registry.notifications.events
@@ -216,6 +220,7 @@ def collect_plugins(
                     notification_events=tuple(registry.notifications.events),
                     artwork=previews.get(key),
                     business_handler=registry.business_events.handler,
+                    media_event_handler=registry.media_events.handler,
                 )
             )
     return PluginCatalog(tuple(completed))

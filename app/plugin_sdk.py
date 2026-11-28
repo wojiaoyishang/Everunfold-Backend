@@ -5,6 +5,7 @@ from app.core.jobs.execution import ResidentContext
 from app.core.jobs.progress import task_progress
 from app.core.plugins.business_events import BusinessEvent, BusinessRequest
 from app.core.plugins.definition import Plugin, PluginRuntime, define_plugin
+from app.core.plugins.media_events import MediaOperation
 from app.core.plugins.registry import PluginRegistry
 from app.core.plugins.route_runtime import PluginRequest, PluginRequestContext
 from app.core.responses import JSONResponseFail, JSONResponseSuccess
@@ -39,6 +40,7 @@ __all__ = [
     "CacheEvent",
     "BusinessEvent",
     "BusinessRequest",
+    "MediaOperation",
     "CaptchaProvider",
     "Plugin",
     "PluginRegistry",

@@ -32,6 +32,7 @@ from app.modules.settings import models as settings_models  # noqa: F401
 from app.modules.shortcodes import models as shortcode_models  # noqa: F401
 from app.plugins.ai_writing import models as ai_writing_models  # noqa: F401
 from app.plugins.glossary import models as glossary_models  # noqa: F401
+from app.plugins.media_mirror_sender import models as media_mirror_models  # noqa: F401
 
 settings = context.config.attributes.get("settings") or load_settings()
 target_metadata = Base.metadata

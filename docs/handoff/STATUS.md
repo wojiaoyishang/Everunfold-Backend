@@ -1,5 +1,10 @@
 # 后端交接状态
 
+## 单向媒体镜像发送
+
+- `core.media-mirror-sender` 随媒体事务写入 PostgreSQL，按前端节点同步 uploads 中已登记的文件及回收、恢复和清理状态。Celery 分批回填并重试。提供管理员同步状态接口和手动重发任务。升级须显式执行 `0068_media_mirror` 并同步后端插件目录。见 [ADR 0193](../decisions/0193-frontend-plugin-routes-and-media-mirror.md)。
+- 真实 PostgreSQL、Redis、双 API、Celery Worker、Scheduler 和双 Node worker 验证历史回填、事务内增量、回收与恢复补传、永久清理、前端节点断线及恢复。后端常规套件的三个节点鉴权测试失败已在前一轮远端基线复现。
+
 ## 按类型配置 CDN
 
 - 设置契约 1.57.0 提供管理员会话下的 CDN 读取与保存，复用设置审计、并发修订和节点投递。媒体根据已登记的 MIME 或常见音频附件扩展名分发，回源继续核验文件状态。覆盖和兼容方式见 [ADR 0192](../decisions/0192-per-resource-cdn.md)。

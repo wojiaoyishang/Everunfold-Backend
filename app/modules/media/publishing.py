@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
+from app.core.plugins.media_events import stage_media_event
 from app.modules.auth.service import AuthFailure
 from app.modules.media.locking import lock_references, media_operation
 from app.modules.media.models import MediaAsset, MediaUploadReceipt
@@ -143,6 +144,7 @@ async def publish(
                     },
                 )
             )
+            await stage_media_event(work, asset, "put", service.settings)
             await work.commit()
         elif not await asyncio.to_thread(service.storage.path(asset.object_key).is_file):
             raise AuthFailure(503, 50330, "原文件暂时不可用，请稍后重试")

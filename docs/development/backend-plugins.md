@@ -45,6 +45,7 @@ plugin = MyPlugin()
 | registry.notifications.register(platform) | 注册可选通知投递平台；事件和平台可以独立扩展，详见[通知指南](notifications.md) |
 | registry.cache_events.register(handler) | 每插件一个异步函数，接收已提交公开版本的缓存事件 |
 | registry.business_events.register(handler) | 每插件一个同步函数，接收业务完成或失败事件 |
+| `registry.media_events.register(handler)` | 每插件一个异步处理器，在媒体状态提交前登记持久任务 |
 
 当前宿主界面提供zh-CN/en语言包；插件可登记其他字典，但不会自行扩展宿主界面语言列表。文案通过i18n.t("插件ID.key", locale=...)读取。任务通过registry.tasks.register(TaskDefinition)登记，包含Worker有限任务及Scheduler所属常驻子进程，见[任务指南](runtime-tasks.md)。HTTP路由已按[ADR0098](../decisions/0098-backend-plugin-http-routes.md)交付，通用插件资源/配置接口仍未交付。
 
@@ -59,6 +60,12 @@ plugin = MyPlugin()
 
 {{< example:badge text="更新" >}}
 ```
+
+## 媒体事件
+
+`registry.media_events.register(handler)` 接收异步处理器 `handler(session, asset, operation, settings)`。`MediaOperation` 从 `app.plugin_sdk` 导入。`put` 表示新文件已经持久化并进入 `ready`，`visibility` 表示回收站或恢复状态变化，`delete` 在实物清理后登记。宿主只调用已登记、启用且与部署摘要一致的插件。
+
+处理器与媒体状态共用数据库事务。投递插件在该事务内写入可重试记录，将网络工作交给 Worker。处理器异常使本次数据库更改回滚。
 
 ## 缓存事件
 

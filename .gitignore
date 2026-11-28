@@ -52,6 +52,7 @@ Thumbs.db
 !/app/plugins/captcha_turnstile/
 !/app/plugins/example_cards/
 !/app/plugins/glossary/
+!/app/plugins/media_mirror_sender/
 !/app/plugins/nodes_monitor/
 !/app/plugins/route_example/
 !/app/plugins/runtime_example/

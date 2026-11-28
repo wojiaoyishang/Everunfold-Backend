@@ -72,14 +72,14 @@ async def reconcile(session: AsyncSession) -> None:
                     plan.next_at = now() + timedelta(seconds=min(300, 15 * 2 ** (failures - 1)))
                     if failures >= 8:
                         plan.enabled = False
-                elif plugin != "core":
+                elif plugin != "core" and not spec.recover_interrupted:
                     plan.enabled = False
                 else:
                     plan.next_at = max(plan.next_at, now() + timedelta(seconds=10))
             elif plugin not in allowed or not plan.enabled:
                 if run.status == "queued":
                     run.status, run.finished_at = "cancelled", now()
-        if plugin not in allowed or not plan.enabled or plan.next_at > now():
+        if spec.manual_only or plugin not in allowed or not plan.enabled or plan.next_at > now():
             continue
         # Registered executions recover; missed, unregistered ticks coalesce to one current scan.
         if not any(run.status in {"queued", "running"} for run in active):
@@ -103,6 +103,7 @@ async def reconcile(session: AsyncSession) -> None:
                     "core.mail-test",
                     "core.ai-writing.generate",
                     "core.email-verification",
+                    *(spec.id for _, spec in catalog.values() if spec.compact_noop),
                 ]
             ),
             TaskRun.status == "succeeded",

@@ -19,6 +19,9 @@ class TaskDefinition:
     enabled: bool = False
     parameters: type[BaseModel] | None = None
     default_parameters: dict[str, Any] = field(default_factory=dict)
+    manual_only: bool = False
+    recover_interrupted: bool = False
+    compact_noop: bool = False
 
     def __post_init__(self) -> None:
         if (
@@ -32,6 +35,8 @@ class TaskDefinition:
             raise ValueError("Invalid task definition")
         if self.kind == "resident" and (self.parameters is not None or self.default_parameters):
             raise ValueError("Resident tasks do not accept invocation parameters")
+        if self.manual_only and (not self.manual or self.kind != "periodic"):
+            raise ValueError("Manual-only tasks require a finite manual handler")
         if self.parameters is not None and (
             not isinstance(self.parameters, type) or not issubclass(self.parameters, BaseModel)
         ):

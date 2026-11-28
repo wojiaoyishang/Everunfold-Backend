@@ -6,7 +6,7 @@ from sqlalchemy.orm import DeclarativeBase
 
 from app.core.query_cache_metrics import count_cursor_execute
 
-SCHEMA_REVISION = "0067_workspace_cards"
+SCHEMA_REVISION = "0068_media_mirror"
 
 
 class Base(DeclarativeBase):

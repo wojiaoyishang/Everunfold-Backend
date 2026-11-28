@@ -123,3 +123,11 @@ allowed_origins = ["http://127.0.0.1:3000", "http://localhost:3000"]
 [media]
 uploads_path = "./uploads"
 # base_url = "https://api.example.com/media" # 缺省 BACKEND_BASE_URL + /media
+
+# 启用「媒体镜像发送」插件后，向显式配置的节点异步发送已登记媒体。
+# [media_mirror]
+# request_timeout_seconds = 180
+# [media_mirror.targets.frontend-b]
+# receiver_url = "https://media-sync.example.com"
+# token_env = "EVERUNFOLD_MEDIA_MIRROR_B_TOKEN"
+# allow_private_http = false

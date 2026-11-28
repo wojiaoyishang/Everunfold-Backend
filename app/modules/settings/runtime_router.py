@@ -109,7 +109,7 @@ async def overview(ctx: Authorized) -> RuntimeOverview:
                 available=plugin in allowed,
                 interval=spec.interval,
                 manual=spec.manual,
-                next_at=plans[key].next_at if key in plans else None,
+                next_at=plans[key].next_at if key in plans and not spec.manual_only else None,
             )
             for key, (plugin, spec) in definitions().items()
         ],
@@ -147,7 +147,7 @@ async def control(payload: RuntimeCommand, ctx: Authorized) -> JSONResponseSucce
     if plan is None:
         raise AuthFailure(409, 40998, "请等待 Scheduler 登记任务")
     audit: dict[str, Any] = {"task_id": plan.id, "action": payload.action}
-    if payload.action == "debug_run":
+    if payload.action == "debug_run" or (payload.action == "run" and entry[1].manual_only):
         if entry[1].kind != "periodic":
             raise AuthFailure(403, 40364, "开发测试只支持 Worker 有限任务")
         if not plan.enabled:

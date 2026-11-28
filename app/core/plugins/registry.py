@@ -9,6 +9,7 @@ from fastapi import APIRouter
 
 from app.core.jobs.definitions import TaskDefinition
 from app.core.plugins.business_events import BusinessHandler
+from app.core.plugins.media_events import MediaEventHandler
 from app.core.plugins.routes import RouteRegistry
 from app.modules.captcha.providers import CaptchaProvider
 from app.modules.notifications.definitions import NotificationEventDefinition
@@ -186,6 +187,18 @@ class BusinessEventRegistry:
         self.handler = handler
 
 
+class MediaEventRegistry:
+    def __init__(self, owner: "PluginRegistry") -> None:
+        self.owner = owner
+        self.handler: MediaEventHandler | None = None
+
+    def register(self, handler: MediaEventHandler) -> None:
+        self.owner.check_open()
+        if self.handler is not None or not inspect.iscoroutinefunction(handler):
+            raise ValueError("Register one async media event handler per plugin")
+        self.handler = handler
+
+
 class PluginRegistry:
     def __init__(self, identity: str) -> None:
         self.id = identity
@@ -199,6 +212,7 @@ class PluginRegistry:
         self.notifications = NotificationRegistry(self)
         self.cache_events = CacheEventRegistry(self)
         self.business_events = BusinessEventRegistry(self)
+        self.media_events = MediaEventRegistry(self)
 
     def check_open(self) -> None:
         if not self._open:

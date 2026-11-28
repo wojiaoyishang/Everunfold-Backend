@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.plugins.media_events import stage_media_event
 from app.modules.auth.service import AuthFailure
 from app.modules.media.locking import lock_references, media_operation
 from app.modules.media.models import MediaAsset, MediaRemovalReceipt
@@ -83,7 +84,7 @@ class MediaRemovalService(MediaService):
             )
             work.add(receipt)
             affected = {row.id: row for row in plan.records + plan.files}
-            for row in affected.values():
+            for row in sorted(affected.values(), key=lambda item: item.object_key):
                 row.deleted_at = row.deleted_at or now
                 if payload.delete_original:
                     row.removed_at = row.removed_at or now
@@ -106,6 +107,7 @@ class MediaRemovalService(MediaService):
                         },
                     )
                 )
+                await stage_media_event(work, row, "visibility", self.settings)
             # Every affected ID becomes unavailable in one commit before any filesystem deletion.
             await work.commit()
             return await self.finish(work, receipt, actor)
@@ -132,7 +134,7 @@ class MediaRemovalService(MediaService):
                     503, 50331, "文件已停止公开，原文件暂未全部删除，可以重试"
                 ) from None
             now = datetime.now(UTC)
-            for asset in files:
+            for asset in sorted(files, key=lambda item: item.object_key):
                 asset.purged_at = now
                 asset.purge_pending = False
                 asset.revision += 1
@@ -144,6 +146,7 @@ class MediaRemovalService(MediaService):
                         changes={"operation": "purged", "operation_id": str(receipt.id)},
                     )
                 )
+                await stage_media_event(work, asset, "delete", self.settings)
             receipt.completed_at = now
             await work.commit()
         return MediaRemoval(
@@ -179,5 +182,6 @@ class MediaRemovalService(MediaService):
                         changes={"operation": "restore"},
                     )
                 )
+                await stage_media_event(work, asset, "visibility", self.settings)
                 await work.commit()
             return MediaRemoval(id=payload.id, deleted=False, purged=False, purge_pending=False)
