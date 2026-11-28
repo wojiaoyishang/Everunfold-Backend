@@ -57,6 +57,21 @@ def check_backend_plugins(
         "example.cards",
         "core.basic-shortcodes",
     }
+
+    def set_enabled(plugin_id: str, enabled: bool) -> Any:
+        result = client.patch(
+            f"/v1/admin/extensions/backend/{plugin_id}",
+            json={"expected_revision": state()["revision"], "enabled": enabled},
+            headers=csrf,
+        )
+        assert result.status_code == 200, result.text
+        assert (plugin_id in result.json()["data"]["backend_enabled"]) == enabled
+        wait_for(lambda: state()["delivery"][0]["status"] == "applied")
+        return state()
+
+    # Registering a fresh package leaves it available for explicit activation.
+    assert "example.cards" not in peer.json()["data"]["backend_enabled"]
+    current = set_enabled("example.cards", True)
     catalog = client.get("/v1/admin/shortcodes").json()["data"]
     assert any(
         c["source"]["name"] == "example:card" and not c["editable"] for c in catalog["items"]
@@ -100,21 +115,7 @@ def check_backend_plugins(
         == 422
     )
 
-    def toggle(disabled: list[str]) -> Any:
-        current = state()
-        value = copy.deepcopy(current["value"])
-        value["extensions"]["disabled_plugins"] = disabled
-        result = client.patch(
-            "/v1/admin/settings",
-            json={"expected_revision": current["revision"], "value": value},
-            headers=csrf,
-        )
-        assert result.status_code == 200, result.text
-        wait_for(lambda: state()["delivery"][0]["status"] == "applied")
-        return result.json()["data"]
-
-    original_disabled = current["value"]["extensions"]["disabled_plugins"]
-    toggle([*original_disabled, "example.cards"])
+    set_enabled("example.cards", False)
     assert not any(
         c["source"]["name"] == "example:card"
         for c in client.get("/v1/admin/shortcodes").json()["data"]["items"]
@@ -122,11 +123,12 @@ def check_backend_plugins(
     disabled_render = render()
     assert "example:card" in disabled_render["html"]
     assert "<h3" not in disabled_render["html"]
-    toggle(original_disabled)
+    set_enabled("example.cards", True)
     assert not render()["diagnostics"]
     assert state()["value"] == current["value"]
     # Real selected provider: its disabled backend cannot issue challenges, even
     # with valid-looking public configuration. Never contact the external verifier.
+    set_enabled("core.captcha-google", True)
     captcha = client.get("/v1/admin/captcha").json()["data"]
     selected = client.patch(
         "/v1/admin/captcha",
@@ -149,7 +151,7 @@ def check_backend_plugins(
         "/v1/admin/extensions/usage", headers=csrf, json={"plugin_ids": ["core.captcha-google"]}
     )
     assert usage.json()["data"]["plugins"][0]["captcha_references"] == 1
-    toggle([*original_disabled, "core.captcha-google"])
+    set_enabled("core.captcha-google", False)
     challenge = client.post(
         "/v1/reader/captcha/challenge", json={"action": "login", "client_id": str(uuid4())}
     )
@@ -168,4 +170,3 @@ def check_backend_plugins(
         },
     )
     assert restored.status_code == 200, restored.text
-    toggle(original_disabled)

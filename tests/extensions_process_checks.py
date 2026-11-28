@@ -79,7 +79,9 @@ def check_extensions(
     assert argon["recommended_plugins"] == ["extension.p0"]
     assert paper["recommended_plugins"] is None
     assert paper["preview"] == "/themes/paper.svg" and paper["author"]["name"] == "Everunfold"
-    for plugin in deployed.json()["data"]["backend_plugins"]:
+    artwork = [plugin for plugin in deployed.json()["data"]["backend_plugins"] if plugin["preview"]]
+    assert {"example.cards", "core.basic-shortcodes"} <= {plugin["id"] for plugin in artwork}
+    for plugin in artwork:
         preview = plugin["preview"]
         assert preview.startswith(f"/v1/extensions/artwork/{plugin['id']}/")
         cover = httpx.get(api_b + preview)
@@ -87,6 +89,17 @@ def check_extensions(
         assert "immutable" in cover.headers["cache-control"]
         assert hashlib.sha256(cover.content).hexdigest() == preview.split(".")[-2]
     assert httpx.get(api_b + "/v1/extensions/artwork/example.cards/plugin.py").status_code == 404
+    # This receiver predates node policies and consumes the shared activation list.
+    state = client.get("/v1/admin/settings").json()["data"]
+    value = copy.deepcopy(state["value"])
+    assert "extension.p0" not in value["extensions"]["enabled_plugins"]
+    value["extensions"]["enabled_plugins"].append("extension.p0")
+    activated = client.patch(
+        "/v1/admin/settings",
+        json={"expected_revision": state["revision"], "value": value},
+        headers=csrf,
+    )
+    assert activated.status_code == 200, activated.text
     page_type = next(
         item
         for item in client.get("/v1/admin/pages/types").json()["data"]["items"]
@@ -134,7 +147,8 @@ def check_extensions(
     )
     assert result.status_code == 422 and result.json()["code"] == 42298
     assert client.get("/v1/admin/settings").json()["data"]["revision"] == state["revision"]
-    value["extensions"] = {"theme": "paper", "disabled_plugins": ["extension.p0"]}
+    value["extensions"]["theme"] = "paper"
+    value["extensions"]["enabled_plugins"].remove("extension.p0")
     payload = {"expected_revision": state["revision"], "value": value}
 
     def save(base: str) -> httpx.Response:
@@ -159,7 +173,7 @@ def check_extensions(
     assert json.loads(applied.read_text())["value"]["extensions"] == value["extensions"]
     # A fresh inventory report and a re-enable serialize on the same settings lock.
     state = client.get("/v1/admin/settings").json()["data"]
-    value["extensions"]["disabled_plugins"] = []
+    value["extensions"]["enabled_plugins"].append("extension.p0")
     payload = {"expected_revision": state["revision"], "value": value}
     with ThreadPoolExecutor(max_workers=2) as pool:
         registration = pool.submit(register, api_a)

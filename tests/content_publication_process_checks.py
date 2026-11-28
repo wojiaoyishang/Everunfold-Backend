@@ -102,7 +102,9 @@ def check_content_publication(
         return client.get(prefix + "publication").json()["data"]
 
     wait_for(lambda: state()["delivery"][0]["status"] == "failed")
-    assert cache_state()["nodes"][0]["state"] == "failed"
+    # Publication reports the last failed attempt while the node can still retry it.
+    assert cache_state()["nodes"][0]["state"] in {"retrying", "failed"}
+    wait_for(lambda: cache_state()["nodes"][0]["state"] == "failed", timeout=60)
     assert state()["revision"] == before + 1
     restart()
     assert post("cache", {**cache_target, "action": "resync"}).status_code == 200
