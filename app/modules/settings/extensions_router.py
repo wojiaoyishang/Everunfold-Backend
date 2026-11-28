@@ -24,9 +24,16 @@ from app.modules.settings.extensions_schemas import (
 )
 from app.modules.settings.extensions_service import catalog, install_inventory
 from app.modules.settings.manual_sync import stage_node_recovery, stage_node_sync
+from app.modules.settings.node_plugin_schemas import (
+    BackendPluginChange,
+    NodePluginChange,
+    NodePresence,
+)
+from app.modules.settings.node_plugins import change_plugin, node_presence
 from app.modules.settings.node_registry import NodeBinding, NodeId, NodeRegistration, read_targets
 from app.modules.settings.request_ip import read_ip_policy
 from app.modules.settings.router import Authorized
+from app.modules.settings.schemas import PolicyState, SaveSettings
 from app.modules.settings.sync_access import SyncVisit, observe_sync, token_check
 
 router = APIRouter(
@@ -55,6 +62,71 @@ async def plugin_artwork(plugin_id: str, filename: str) -> Response:
 
 @router.get("/v1/admin/extensions", response_model=PublicResponse[ExtensionCatalog])
 async def read_extensions(ctx: Authorized) -> JSONResponseSuccess:
+    return JSONResponseSuccess(data=await catalog(ctx.service.session, ctx.service.config))
+
+
+@router.get("/v1/admin/frontend-nodes/presence", response_model=PublicResponse[list[NodePresence]])
+async def presence(request: Request, ctx: Authorized) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await node_presence(ctx.service, request),
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@router.patch(
+    "/v1/admin/frontend-nodes/{node_id}/plugins/{plugin_id}",
+    response_model=PublicResponse[PolicyState],
+)
+async def save_node_plugin(
+    node_id: NodeId, plugin_id: str, payload: NodePluginChange, ctx: Authorized
+) -> JSONResponseSuccess:
+    if ctx.actor.auth_method != "session" or ctx.actor.role != "admin":
+        raise AuthFailure(403, 40364, "请使用站点管理员会话管理节点插件")
+    return JSONResponseSuccess(
+        data=await change_plugin(ctx.service, node_id, plugin_id, payload, ctx.actor.id)
+    )
+
+
+@router.patch(
+    "/v1/admin/extensions/backend/{plugin_id}", response_model=PublicResponse[ExtensionCatalog]
+)
+async def save_backend_plugin(
+    plugin_id: str, payload: BackendPluginChange, ctx: Authorized
+) -> JSONResponseSuccess:
+    if ctx.actor.auth_method != "session" or ctx.actor.role != "admin":
+        raise AuthFailure(403, 40364, "请使用管理员会话管理后端插件")
+    await lock_references(ctx.service.session)
+    site = await ctx.service.site(locked=True)
+    from app.core.plugins.state import installed_info
+
+    installed = {p.id: p for p in installed_info(site.data)}
+    if plugin_id not in installed:
+        raise AuthFailure(409, 40925, "请先登记后端插件")
+    state = await ctx.service.state(site)
+    prefs = state.value.extensions
+    explicit = prefs.enabled_plugins is not None
+    selected = set((prefs.enabled_plugins if explicit else prefs.disabled_plugins) or [])
+    ids = {plugin_id}
+    if payload.enabled and payload.include_dependencies:
+        pending = [plugin_id]
+        while pending:
+            for dep in installed[pending.pop()].requires:
+                if dep not in installed:
+                    raise AuthFailure(409, 40925, "后端插件缺少依赖")
+                if dep not in ids:
+                    ids.add(dep)
+                    pending.append(dep)
+    if payload.enabled == explicit:
+        selected.update(ids)
+    else:
+        selected.difference_update(ids)
+    if explicit:
+        prefs.enabled_plugins = sorted(selected)
+    else:
+        prefs.disabled_plugins = sorted(selected)
+    await ctx.service.save(
+        SaveSettings(expected_revision=payload.expected_revision, value=state.value), ctx.actor.id
+    )
     return JSONResponseSuccess(data=await catalog(ctx.service.session, ctx.service.config))
 
 

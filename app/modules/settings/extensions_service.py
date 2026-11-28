@@ -2,12 +2,12 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import false, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import FrontendConfig, Settings
 from app.core.plugins.loader import plugin_catalog
-from app.core.plugins.state import CATALOG_KEY, installed_info
+from app.core.plugins.state import CATALOG_KEY, enabled_ids, installed_info
 from app.modules.auth.models import AuthAuditEvent
 from app.modules.auth.service import AuthFailure
 from app.modules.content.models import SiteSettings
@@ -19,7 +19,12 @@ from app.modules.settings.extensions_schemas import (
     ExtensionPreferences,
     NodeExtensionInventory,
 )
-from app.modules.settings.models import FrontendExtensionInventory
+from app.modules.settings.models import (
+    FrontendExtensionInventory,
+    NodePolicy,
+    SettingsDeliveryEvent,
+)
+from app.modules.settings.node_plugins import adopt_node
 from app.modules.settings.node_registry import read_targets, registry_record
 from app.modules.settings.service import SettingsService
 
@@ -33,13 +38,38 @@ async def catalog(session: AsyncSession, config: Settings) -> ExtensionCatalog:
     plugins = plugin_catalog()
     infos = {item.id: item for item in installed_info(data)}
     infos.update({item.info.id: item.info for item in plugins.plugins})
+    policies = {r.node_id: r for r in await session.scalars(select(NodePolicy))}
+    failures = dict(
+        (
+            await session.execute(
+                select(SettingsDeliveryEvent.node_id, SettingsDeliveryEvent.error)
+                .join(
+                    NodePolicy,
+                    (NodePolicy.node_id == SettingsDeliveryEvent.node_id)
+                    & (NodePolicy.revision == SettingsDeliveryEvent.revision),
+                )
+                .where(
+                    SettingsDeliveryEvent.resource == "cache-policy",
+                    SettingsDeliveryEvent.source_epoch == site.source_epoch if site else false(),
+                    SettingsDeliveryEvent.applied_at.is_(None),
+                )
+            )
+        ).all()
+    )
     return ExtensionCatalog(
         backend_plugins=list(infos.values()),
+        backend_enabled=sorted(enabled_ids(data)),
+        site_revision=site.generation if site else 0,
         backend_in_sync=data.get(CATALOG_KEY) == plugins.snapshot(),
         nodes=[
             NodeExtensionInventory(
                 node_id=node,
                 enabled=target.enabled,
+                base_url=target.base_url,
+                source_epoch=str(site.source_epoch) if site else "",
+                policy=policies[node].data.get("plugins") if node in policies else None,
+                revision=policies[node].revision if node in policies else 1,
+                delivery_error=failures.get(node),
                 reported_at=records[node].reported_at if node in records else None,
                 inventory=ExtensionInventory.model_validate(records[node].data)
                 if node in records
@@ -72,6 +102,7 @@ async def install_inventory(
     # The page installer takes the same site lock as activation and preserves existing data.
     await install_manifest(session, config, node, value.pages, commit=False)
     record = await session.get(FrontendExtensionInventory, node)
+    await adopt_node(SettingsService(session, config), node, value, record)
     encoded = value.model_dump(mode="json")
     if record is None:
         session.add(
@@ -133,6 +164,9 @@ async def validate_activation(
             raise AuthFailure(422, 42298, "主题尚未在所有启用节点部署，请先完成部署登记")
     for plugin_id in sorted(value.changed_plugins(before)):
         if not value.enables(plugin_id):
+            consumers = [n.node_id for n in enabled if n.policy and plugin_id in n.policy.enabled]
+            if plugin_id in backend_ids and consumers:
+                raise AuthFailure(409, 40925, "请先停用这些前端上的插件：" + "、".join(consumers))
             continue
         if plugin_id in backend_ids:
             if not inventories.backend_in_sync:
@@ -142,6 +176,8 @@ async def validate_activation(
                 for node in enabled
             ):
                 continue
+        if plugin_id in backend_ids and all(node.policy is not None for node in enabled):
+            continue
         plugin_definitions = [
             next((plugin for plugin in node.inventory.plugins if plugin.id == plugin_id), None)
             if node.inventory

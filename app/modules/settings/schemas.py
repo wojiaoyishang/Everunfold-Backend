@@ -68,6 +68,12 @@ from app.modules.settings.media_mirror_schemas import (
     SaveMediaMirrorSettings,
     valid_mirror_public_prefix,
 )
+from app.modules.settings.node_plugin_schemas import (
+    BackendPluginChange,
+    NodePluginChange,
+    NodePluginPolicy,
+    NodePresence,
+)
 from app.modules.settings.nodes_schemas import (
     MonitorStatus,
     NodeChange,
@@ -498,6 +504,7 @@ class PublicSettings(SettingsModel):
 class CachePolicy(SettingsModel):
     """First operational policy: request lifetime, refresh freshness and batching."""
 
+    plugins: NodePluginPolicy | None = Field(default=None, exclude_if=lambda value: value is None)
     dynamic_freshness_seconds: int = Field(default=30, ge=5, le=3600)
     request_timeout_seconds: int = Field(default=8, ge=1, le=30)
     retry_delay_ms: int = Field(default=1500, ge=100, le=5000)
@@ -577,6 +584,9 @@ class DeliveryReceipt(SettingsModel):
 
 
 class SettingsContract(PublicModel):
+    backend_plugin_change: BackendPluginChange
+    node_plugin_change: NodePluginChange
+    node_presence: PublicResponse[list[NodePresence]]
     watch_task: WatchTask
     task_progress: PublicResponse[TaskProgress]
     mail: PublicResponse[MailSettingsState]

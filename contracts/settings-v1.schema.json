@@ -148,6 +148,31 @@
       "title": "ArticleDisplayPreferences",
       "type": "object"
     },
+    "BackendPluginChange": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "include_dependencies": {
+          "default": false,
+          "title": "Include Dependencies",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "expected_revision",
+        "enabled"
+      ],
+      "title": "BackendPluginChange",
+      "type": "object"
+    },
     "BackendPluginInfo": {
       "additionalProperties": false,
       "properties": {
@@ -573,6 +598,17 @@
       "additionalProperties": false,
       "description": "First operational policy: request lifetime, refresh freshness and batching.",
       "properties": {
+        "plugins": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodePluginPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "dynamic_freshness_seconds": {
           "default": 30,
           "maximum": 3600,
@@ -1279,6 +1315,18 @@
           "default": true,
           "title": "Backend In Sync",
           "type": "boolean"
+        },
+        "backend_enabled": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Backend Enabled",
+          "type": "array"
+        },
+        "site_revision": {
+          "default": 0,
+          "title": "Site Revision",
+          "type": "integer"
         }
       },
       "required": [
@@ -1306,11 +1354,22 @@
         },
         "plugins": {
           "items": {
-            "$ref": "#/$defs/InstalledPlugin"
+            "$ref": "#/$defs/FrontendPluginInfo"
           },
           "maxItems": 100,
           "title": "Plugins",
           "type": "array"
+        },
+        "management": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PluginManagementReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "pages": {
           "$ref": "#/$defs/PageManifest"
@@ -1650,6 +1709,116 @@
       "title": "FooterPreferences",
       "type": "object"
     },
+    "FrontendPluginInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "default": "1.0.0",
+          "maxLength": 80,
+          "title": "Version",
+          "type": "string"
+        },
+        "author": {
+          "default": "",
+          "maxLength": 100,
+          "title": "Author",
+          "type": "string"
+        },
+        "homepage": {
+          "default": "",
+          "maxLength": 2048,
+          "title": "Homepage",
+          "type": "string"
+        },
+        "license": {
+          "default": "",
+          "maxLength": 100,
+          "title": "License",
+          "type": "string"
+        },
+        "preview": {
+          "default": "",
+          "maxLength": 2048,
+          "title": "Preview",
+          "type": "string"
+        },
+        "readme": {
+          "default": "",
+          "maxLength": 50000,
+          "title": "Readme",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Description",
+          "type": "string"
+        },
+        "build": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Build",
+          "type": "string"
+        },
+        "page_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Page Ids",
+          "type": "array"
+        },
+        "components": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 200,
+          "title": "Components",
+          "type": "array"
+        },
+        "shortcodes": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Shortcodes",
+          "type": "array"
+        },
+        "server_entry": {
+          "default": false,
+          "title": "Server Entry",
+          "type": "boolean"
+        },
+        "management": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodePluginForm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "build"
+      ],
+      "title": "FrontendPluginInfo",
+      "type": "object"
+    },
     "GlossaryPreferences": {
       "additionalProperties": false,
       "properties": {
@@ -1855,100 +2024,6 @@
         }
       },
       "title": "ImageRecipe",
-      "type": "object"
-    },
-    "InstalledPlugin": {
-      "additionalProperties": false,
-      "properties": {
-        "version": {
-          "default": "1.0.0",
-          "maxLength": 80,
-          "title": "Version",
-          "type": "string"
-        },
-        "author": {
-          "default": "",
-          "maxLength": 100,
-          "title": "Author",
-          "type": "string"
-        },
-        "homepage": {
-          "default": "",
-          "maxLength": 2048,
-          "title": "Homepage",
-          "type": "string"
-        },
-        "license": {
-          "default": "",
-          "maxLength": 100,
-          "title": "License",
-          "type": "string"
-        },
-        "preview": {
-          "default": "",
-          "maxLength": 2048,
-          "title": "Preview",
-          "type": "string"
-        },
-        "readme": {
-          "default": "",
-          "maxLength": 50000,
-          "title": "Readme",
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
-          "title": "Id",
-          "type": "string"
-        },
-        "title": {
-          "maxLength": 80,
-          "minLength": 1,
-          "title": "Title",
-          "type": "string"
-        },
-        "description": {
-          "default": "",
-          "maxLength": 500,
-          "title": "Description",
-          "type": "string"
-        },
-        "build": {
-          "pattern": "^[0-9a-f]{64}$",
-          "title": "Build",
-          "type": "string"
-        },
-        "page_ids": {
-          "items": {
-            "type": "string"
-          },
-          "maxItems": 100,
-          "title": "Page Ids",
-          "type": "array"
-        },
-        "components": {
-          "items": {
-            "type": "string"
-          },
-          "maxItems": 200,
-          "title": "Components",
-          "type": "array"
-        },
-        "shortcodes": {
-          "items": {
-            "type": "string"
-          },
-          "maxItems": 100,
-          "title": "Shortcodes",
-          "type": "array"
-        }
-      },
-      "required": [
-        "id",
-        "title",
-        "build"
-      ],
-      "title": "InstalledPlugin",
       "type": "object"
     },
     "InstalledTheme": {
@@ -3512,6 +3587,44 @@
               "type": "null"
             }
           ]
+        },
+        "policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodePluginPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "revision": {
+          "default": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "source_epoch": {
+          "default": "",
+          "title": "Source Epoch",
+          "type": "string"
+        },
+        "delivery_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delivery Error"
+        },
+        "base_url": {
+          "default": "",
+          "title": "Base Url",
+          "type": "string"
         }
       },
       "required": [
@@ -3538,6 +3651,252 @@
         "nodes"
       ],
       "title": "NodeList",
+      "type": "object"
+    },
+    "NodePluginChange": {
+      "additionalProperties": false,
+      "properties": {
+        "source_epoch": {
+          "format": "uuid",
+          "title": "Source Epoch",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 1,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "expected_build": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Expected Build",
+          "type": "string"
+        },
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enabled"
+        },
+        "options": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "maxLength": 8192,
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "maxProperties": 32,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Options"
+        }
+      },
+      "required": [
+        "source_epoch",
+        "expected_revision",
+        "expected_build"
+      ],
+      "title": "NodePluginChange",
+      "type": "object"
+    },
+    "NodePluginField": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "pattern": "^[a-z][a-z0-9_]{0,39}$",
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "kind": {
+          "default": "text",
+          "enum": [
+            "text",
+            "url",
+            "switch",
+            "color",
+            "css",
+            "html",
+            "select"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "choices": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Choices",
+          "type": "array"
+        },
+        "hint": {
+          "default": "",
+          "maxLength": 256,
+          "title": "Hint",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "label"
+      ],
+      "title": "NodePluginField",
+      "type": "object"
+    },
+    "NodePluginForm": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/NodePluginField"
+          },
+          "maxItems": 32,
+          "title": "Fields",
+          "type": "array"
+        },
+        "panel_html": {
+          "default": "",
+          "maxLength": 24000,
+          "title": "Panel Html",
+          "type": "string"
+        },
+        "companion": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Companion"
+        }
+      },
+      "title": "NodePluginForm",
+      "type": "object"
+    },
+    "NodePluginPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "items": {
+            "maxLength": 100,
+            "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Enabled",
+          "type": "array"
+        },
+        "services": {
+          "items": {
+            "maxLength": 100,
+            "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Services",
+          "type": "array"
+        },
+        "options": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "maxLength": 8192,
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "maxProperties": 100,
+          "title": "Options",
+          "type": "object"
+        }
+      },
+      "title": "NodePluginPolicy",
+      "type": "object"
+    },
+    "NodePresence": {
+      "additionalProperties": false,
+      "properties": {
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        },
+        "base_url": {
+          "title": "Base Url",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "online",
+            "stale",
+            "offline",
+            "rejected",
+            "disabled",
+            "unknown",
+            "unconfigured"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "checked_at": {
+          "format": "date-time",
+          "title": "Checked At",
+          "type": "string"
+        },
+        "reported_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reported At"
+        }
+      },
+      "required": [
+        "node_id",
+        "base_url",
+        "state",
+        "checked_at"
+      ],
+      "title": "NodePresence",
       "type": "object"
     },
     "NodeProof": {
@@ -4000,6 +4359,47 @@
         "title"
       ],
       "title": "PageRegistration",
+      "type": "object"
+    },
+    "PluginManagementReport": {
+      "additionalProperties": false,
+      "properties": {
+        "source_epoch": {
+          "format": "uuid",
+          "title": "Source Epoch",
+          "type": "string"
+        },
+        "server_allowed": {
+          "items": {
+            "maxLength": 100,
+            "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Server Allowed",
+          "type": "array"
+        },
+        "expected_workers": {
+          "maximum": 32,
+          "minimum": 1,
+          "title": "Expected Workers",
+          "type": "integer"
+        },
+        "workers": {
+          "items": {
+            "$ref": "#/$defs/WorkerPluginState"
+          },
+          "maxItems": 32,
+          "title": "Workers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source_epoch",
+        "server_allowed",
+        "expected_workers"
+      ],
+      "title": "PluginManagementReport",
       "type": "object"
     },
     "PluginUsage": {
@@ -5175,6 +5575,38 @@
         "data"
       ],
       "title": "PublicResponse[TranslationState]",
+      "type": "object"
+    },
+    "PublicResponse_list_NodePresence__": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "items": {
+            "$ref": "#/$defs/NodePresence"
+          },
+          "title": "Data",
+          "type": "array"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[list[NodePresence]]",
       "type": "object"
     },
     "PublicSettings": {
@@ -8332,6 +8764,68 @@
       "title": "WheelScrollPreferences",
       "type": "object"
     },
+    "WorkerPluginState": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "maximum": 32,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "revision": {
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "enabled": {
+          "items": {
+            "maxLength": 100,
+            "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Enabled",
+          "type": "array"
+        },
+        "services": {
+          "items": {
+            "maxLength": 100,
+            "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Services",
+          "type": "array"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "enum": [
+                "package_unavailable",
+                "deployment_required",
+                "reload_failed",
+                "policy_unavailable"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        }
+      },
+      "required": [
+        "count",
+        "revision",
+        "enabled",
+        "services"
+      ],
+      "title": "WorkerPluginState",
+      "type": "object"
+    },
     "WritingPreferences": {
       "additionalProperties": false,
       "properties": {
@@ -8387,6 +8881,15 @@
   },
   "additionalProperties": false,
   "properties": {
+    "backend_plugin_change": {
+      "$ref": "#/$defs/BackendPluginChange"
+    },
+    "node_plugin_change": {
+      "$ref": "#/$defs/NodePluginChange"
+    },
+    "node_presence": {
+      "$ref": "#/$defs/PublicResponse_list_NodePresence__"
+    },
     "watch_task": {
       "$ref": "#/$defs/WatchTask"
     },
@@ -8620,6 +9123,9 @@
     }
   },
   "required": [
+    "backend_plugin_change",
+    "node_plugin_change",
+    "node_presence",
     "watch_task",
     "task_progress",
     "mail",
@@ -8701,7 +9207,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.58.0",
+  "x-everunfold-contract-version": "1.59.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
@@ -8737,6 +9243,26 @@
     "sw": "TZ"
   },
   "x-everunfold-operations": [
+    {
+      "name": "saveBackendPlugin",
+      "path": "/v1/admin/extensions/backend/{plugin_id}",
+      "method": "PATCH",
+      "input": "backend_plugin_change",
+      "response": "extensions"
+    },
+    {
+      "name": "readNodePresence",
+      "path": "/v1/admin/frontend-nodes/presence",
+      "method": "GET",
+      "response": "node_presence"
+    },
+    {
+      "name": "saveNodePlugin",
+      "path": "/v1/admin/frontend-nodes/{node_id}/plugins/{plugin_id}",
+      "method": "PATCH",
+      "input": "node_plugin_change",
+      "response": "policy"
+    },
     {
       "name": "readCdnSettings",
       "path": "/v1/admin/settings/cdn",

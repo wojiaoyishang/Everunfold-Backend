@@ -18,7 +18,7 @@ from app.modules.settings.schemas import PublicSettings, SitePreferences, ThemeP
 def public_page_injections(
     data: dict[str, Any], extensions: ExtensionPreferences
 ) -> list[PageInjection]:
-    if not extensions.enables(PLUGIN_ID):
+    if not extensions.enables(PLUGIN_ID) and not data.get("_node_page_injections"):
         return []
     return [
         rule

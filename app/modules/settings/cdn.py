@@ -28,13 +28,13 @@ async def save_cdn(service: SettingsService, actor: Actor, change: SaveCdnSettin
     previous = configured_cdn(record.data)
     if previous.revision != change.expected_revision:
         raise AuthFailure(409, 40920, "CDN 配置已更改，请重新读取后再保存")
-    if previous.settings == change.settings:
+    if previous.settings == change.settings and record.data.get("_cdn_managed"):
         return previous
 
     extensions = ExtensionPreferences.model_validate(record.data.get("extensions", {}))
     before = frontend_cdn(record.data, extensions)
     saved = CdnState(revision=previous.revision + 1, settings=change.settings)
-    record.data = {**record.data, STORE_KEY: saved.model_dump(mode="json")}
+    record.data = {**record.data, "_cdn_managed": True, STORE_KEY: saved.model_dump(mode="json")}
     if frontend_cdn(record.data, extensions) != before:
         await service.publish_site_projection(record)
     session.add(

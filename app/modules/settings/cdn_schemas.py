@@ -83,7 +83,7 @@ def configured_cdn(data: dict[str, Any]) -> CdnState:
 
 
 def effective_cdn(data: dict[str, Any], extensions: ExtensionPreferences) -> CdnSettings | None:
-    if not extensions.enables(PLUGIN_ID):
+    if not extensions.enables(PLUGIN_ID) and not data.get("_cdn_managed"):
         return None
     settings = configured_cdn(data).settings
     return settings if settings.enabled else None

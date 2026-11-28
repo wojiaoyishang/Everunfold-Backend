@@ -15,6 +15,7 @@ from app.modules.pages.schemas import (
     PageTypeItem,
     template_type_id,
 )
+from app.modules.settings.models import NodePolicy
 from app.modules.settings.node_registry import read_targets
 
 CUSTOM_PAGE_TITLE = "自定义代码"
@@ -41,6 +42,11 @@ async def registered_types(
         return {}
     targets = await read_targets(session, config)
     enabled = {node for node, target in targets.items() if target.enabled}
+    managed = {
+        p.node_id
+        for p in await session.scalars(select(NodePolicy))
+        if p.data.get("plugins") is not None
+    }
     disabled = await disabled_page_ids(session)
     result = {}
     for type_id, rows in groups.items():
@@ -50,7 +56,8 @@ async def registered_types(
         available = (
             bool(enabled)
             and type_id not in disabled
-            and len(active) == len(enabled)
+            and bool(active)
+            and (enabled <= managed or len(active) == len(enabled))
             and all(definition == first for definition in definitions)
         )
         result[type_id] = RegisteredPageType(first, available)

@@ -7,6 +7,11 @@ from pydantic import Field, field_validator, model_validator
 
 from app.core.schemas import PublicModel
 from app.modules.pages.schemas import PageManifest
+from app.modules.settings.node_plugin_schemas import (
+    NodePluginForm,
+    NodePluginPolicy,
+    PluginManagementReport,
+)
 from app.modules.settings.urls import safe_url
 
 PluginId = r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$"
@@ -112,6 +117,11 @@ class InstalledPlugin(PublicModel):
     shortcodes: list[str] = Field(default_factory=list, max_length=100)
 
 
+class FrontendPluginInfo(InstalledPlugin):
+    server_entry: bool = False
+    management: NodePluginForm | None = None
+
+
 class BackendPluginInfo(InstalledPlugin):
     tasks: list[str] = Field(default_factory=list, max_length=100)
     version: str = Field(pattern=r"^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$")
@@ -133,7 +143,8 @@ class BackendPluginInfo(InstalledPlugin):
 class ExtensionInventory(PublicModel):
     protocol: Literal["extensions-1"] = "extensions-1"
     themes: list[InstalledTheme] = Field(default_factory=list, max_length=100)
-    plugins: list[InstalledPlugin] = Field(default_factory=list, max_length=100)
+    plugins: list[FrontendPluginInfo] = Field(default_factory=list, max_length=100)
+    management: PluginManagementReport | None = None
     pages: PageManifest
 
     @model_validator(mode="after")
@@ -164,12 +175,19 @@ class NodeExtensionInventory(PublicModel):
     enabled: bool
     reported_at: datetime | None
     inventory: ExtensionInventory | None
+    policy: NodePluginPolicy | None = None
+    revision: int = 1
+    source_epoch: str = ""
+    delivery_error: str | None = None
+    base_url: str = ""
 
 
 class ExtensionCatalog(PublicModel):
     nodes: list[NodeExtensionInventory]
     backend_plugins: list[BackendPluginInfo] = Field(default_factory=list)
     backend_in_sync: bool = True
+    backend_enabled: list[str] = Field(default_factory=list)
+    site_revision: int = 0
 
 
 class ExtensionUsageQuery(PublicModel):

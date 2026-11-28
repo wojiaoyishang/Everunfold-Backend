@@ -29,7 +29,9 @@ def configured_rules(data: dict[str, Any]) -> PageInjectionState:
 
 
 def effective_rules(data: dict[str, Any], surface: Surface) -> PageInjectionRules:
-    if not ExtensionPreferences.model_validate(data.get("extensions", {})).enables(PLUGIN_ID):
+    if not data.get("_node_page_injections") and not ExtensionPreferences.model_validate(
+        data.get("extensions", {})
+    ).enables(PLUGIN_ID):
         return PageInjectionRules()
     return PageInjectionRules(
         rules=[

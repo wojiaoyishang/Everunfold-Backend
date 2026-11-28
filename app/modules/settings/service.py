@@ -441,6 +441,21 @@ class SettingsService:
         *,
         may_change_mirror_prefix: bool = False,
     ) -> PolicyState:
+        await self.stage_policy(
+            node, payload, actor, may_change_mirror_prefix=may_change_mirror_prefix
+        )
+        await self.session.commit()
+        return await self.policy(node)
+
+    async def stage_policy(
+        self,
+        node: str,
+        payload: SavePolicy,
+        actor: uuid.UUID | None,
+        *,
+        may_change_mirror_prefix: bool = False,
+        plugin_change: bool = False,
+    ) -> None:
         site = await self.site(locked=True)
         policy = await self.policy(node)
         row = await self.session.get(NodePolicy, node)
@@ -449,6 +464,10 @@ class SettingsService:
         if revision != payload.expected_revision:
             raise AuthFailure(409, 40920, "节点策略已被修改，请重新读取后合并你的更改")
         value = payload.value
+        if not plugin_change:
+            if "plugins" in value.model_fields_set and value.plugins != before.plugins:
+                raise AuthFailure(403, 40364, "请通过节点插件管理修改插件")
+            value = value.model_copy(update={"plugins": before.plugins})
         if "media_mirror_public_prefix" not in value.model_fields_set:
             value = value.model_copy(
                 update={"media_mirror_public_prefix": before.media_mirror_public_prefix}
@@ -472,18 +491,17 @@ class SettingsService:
                 (CacheChange("policy_changed"),),
                 node_id=node,
             )
-            self.session.add(
-                SettingsAudit(
-                    user_id=actor,
-                    resource=f"cache-policy:{node}",
-                    revision=row.revision,
-                    changes={"before": before.model_dump(), "after": row.data},
+            if actor is not None:
+                self.session.add(
+                    SettingsAudit(
+                        user_id=actor,
+                        resource=f"cache-policy:{node}",
+                        revision=row.revision,
+                        changes={"before": before.model_dump(), "after": row.data},
+                    )
                 )
-            )
         if policy.delivery.enabled:
             await self.enqueue(node, site.source_epoch, "cache-policy", row.revision, value)
-        await self.session.commit()
-        return await self.policy(node)
 
     async def retry(self, node: str, actor: uuid.UUID) -> NodeList:
         await self.stage_retry(node, actor)

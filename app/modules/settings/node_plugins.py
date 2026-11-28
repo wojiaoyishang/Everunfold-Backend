@@ -1,0 +1,214 @@
+"""Activation changes are scoped to a registered receiver and its verified build."""
+
+import asyncio
+import json
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+from fastapi import Request
+from sqlalchemy import select
+
+from app.core.plugins.state import enabled_ids, installed_info
+from app.modules.auth.service import AuthFailure
+from app.modules.media.locking import lock_references
+from app.modules.settings.cdn_schemas import CdnFrontend
+from app.modules.settings.extensions_schemas import (
+    ExtensionInventory,
+    ExtensionPreferences,
+    FrontendPluginInfo,
+)
+from app.modules.settings.models import FrontendExtensionInventory, NodePolicy
+from app.modules.settings.node_plugin_schemas import (
+    NodePluginChange,
+    NodePluginPolicy,
+    NodePresence,
+    Values,
+)
+from app.modules.settings.node_registry import NodeBinding, read_targets
+from app.modules.settings.schemas import CachePolicy, PolicyState, SavePolicy
+from app.modules.settings.service import SettingsService
+
+
+async def adopt_node(
+    service: SettingsService,
+    node: str,
+    inventory: ExtensionInventory,
+    previous: FrontendExtensionInventory | None,
+) -> None:
+    if not inventory.management:
+        return
+    site = await service.site(locked=True)
+    if inventory.management.source_epoch != site.source_epoch:
+        raise AuthFailure(409, 40925, "节点来源已更改，请重新配对")
+    current = await service.policy(node)
+    if current.value.plugins is not None:
+        return
+    old = ExtensionPreferences.model_validate(site.data.get("extensions", {}))
+    prior_ids = (
+        {p.id for p in ExtensionInventory.model_validate(previous.data).plugins}
+        if previous
+        else set()
+    )
+    policy = NodePluginPolicy(
+        enabled=sorted(p.id for p in inventory.plugins if p.id in prior_ids and old.enables(p.id)),
+        services=sorted(
+            p.id
+            for p in inventory.plugins
+            if p.id in prior_ids and p.server_entry and p.id in inventory.management.server_allowed
+        ),
+    )
+    await service.stage_policy(
+        node,
+        SavePolicy(
+            expected_revision=current.revision,
+            value=current.value.model_copy(update={"plugins": policy}),
+        ),
+        None,
+        plugin_change=True,
+    )
+
+
+def checked_options(plugin: FrontendPluginInfo, values: Values) -> Values:
+    fields = {f.key: f for f in plugin.management.fields} if plugin.management else {}
+    for key, value in values.items():
+        field = fields.get(key)
+        if field is None or (field.kind == "switch") != isinstance(value, bool):
+            raise AuthFailure(422, 42298, "配置字段或类型与目标插件不符")
+        if field.kind == "select" and value not in field.choices:
+            raise AuthFailure(422, 42298, "配置选项无效")
+        if field.kind == "url" and value:
+            from app.modules.settings.urls import safe_url
+
+            safe_url(str(value))
+    if plugin.id == "core.cdn":
+        CdnFrontend.model_validate(values)
+    return values
+
+
+async def change_plugin(
+    service: SettingsService, node: str, plugin_id: str, payload: NodePluginChange, actor: UUID
+) -> PolicyState:
+    await lock_references(service.session)
+    site = await service.site(locked=True)
+    current = await service.policy(node)
+    if site.source_epoch != payload.source_epoch or current.revision != payload.expected_revision:
+        raise AuthFailure(409, 40920, "节点或配置版本已更改，请刷新后再保存")
+    if not current.delivery.enabled:
+        raise AuthFailure(409, 40925, "请先启用节点并绑定接收器")
+    row = await service.session.get(FrontendExtensionInventory, node)
+    inventory = ExtensionInventory.model_validate(row.data) if row else None
+    policy = current.value.plugins
+    if not inventory or not inventory.management or not policy:
+        raise AuthFailure(409, 40925, "请先升级前端并等待节点登记")
+    plugin = next((p for p in inventory.plugins if p.id == plugin_id), None)
+    if not plugin or plugin.build != payload.expected_build:
+        raise AuthFailure(409, 40920, "目标插件的安装清单已更改，请刷新")
+    enabled, services = set(policy.enabled), set(policy.services)
+    if payload.enabled is not None:
+        if payload.enabled:
+            if plugin.server_entry and plugin_id not in inventory.management.server_allowed:
+                raise AuthFailure(409, 40925, "请先在目标节点部署配置中授权此服务端插件")
+            backend = {p.id for p in installed_info(site.data)}
+            if plugin_id in backend and plugin_id not in enabled_ids(site.data):
+                raise AuthFailure(409, 40925, "请先启用此插件的后端服务")
+            enabled.add(plugin_id)
+            if plugin.server_entry:
+                services.add(plugin_id)
+        else:
+            enabled.discard(plugin_id)
+            services.discard(plugin_id)
+    options = dict(policy.options)
+    value = current.value.model_copy(deep=True)
+    if payload.options is not None:
+        try:
+            options[plugin_id] = checked_options(plugin, payload.options)
+            if plugin_id == "core.media-mirror":
+                prefix = payload.options.get("public_prefix")
+                value = CachePolicy.model_validate(
+                    {**value.model_dump(), "media_mirror_public_prefix": prefix}
+                )
+        except ValueError as exc:
+            raise AuthFailure(422, 42298, "插件配置值无效") from exc
+    value.plugins = NodePluginPolicy(
+        enabled=sorted(enabled), services=sorted(services), options=options
+    )
+    if len(json.dumps(value.model_dump(mode="json"), ensure_ascii=False).encode()) > 55000:
+        raise AuthFailure(413, 41320, "节点插件配置超过同步容量")
+    await service.stage_policy(
+        node,
+        SavePolicy(expected_revision=current.revision, value=value),
+        actor,
+        plugin_change=True,
+        may_change_mirror_prefix=True,
+    )
+    if plugin_id == "core.page-injections" and enabled != set(policy.enabled):
+        await service.session.flush()
+        active = any(
+            plugin_id in (p.data.get("plugins") or {}).get("enabled", [])
+            for p in await service.session.scalars(select(NodePolicy))
+        )
+        if active != bool(site.data.get("_node_page_injections")):
+            site.data = {**site.data, "_node_page_injections": active}
+            await service.publish_site_projection(site)
+    if plugin.page_ids and enabled != set(policy.enabled):
+        from app.modules.content.publication import ContentPublication
+
+        await ContentPublication(service.session, service.config).stage()
+    await service.session.commit()
+    return await service.policy(node)
+
+
+async def node_presence(service: SettingsService, request: Request) -> list[NodePresence]:
+    from app.modules.auth.router import auth_runtime
+    from app.modules.settings.cache_router import ReceiverFailure, receiver_request
+    from app.modules.settings.cache_schemas import CacheReceiverStatus, CacheReceiverTarget
+
+    runtime = auth_runtime(request)
+    site = await service.site()
+    targets = await read_targets(service.session, service.config)
+    reports = dict(
+        (
+            await service.session.execute(
+                select(FrontendExtensionInventory.node_id, FrontendExtensionInventory.reported_at)
+            )
+        ).all()
+    )
+    limit = asyncio.Semaphore(6)
+
+    async def check(node: str, target: NodeBinding) -> NodePresence:
+        recent = reports.get(node)
+        row = NodePresence(
+            node_id=node,
+            base_url=target.base_url,
+            reported_at=recent,
+            checked_at=datetime.now(UTC),
+            state="unknown",
+        )
+        if not target.enabled:
+            row.state = "disabled"
+        elif not target.settings_receiver_url:
+            row.state = "unconfigured"
+        else:
+            async with limit:
+                try:
+                    await receiver_request(
+                        runtime,
+                        target,
+                        CacheReceiverTarget(node_id=node, source_epoch=str(site.source_epoch)),
+                        CacheReceiverStatus,
+                    )
+                    row.state = "online"
+                except ReceiverFailure as exc:
+                    if exc.state in {"rejected", "identity_mismatch", "credential_missing"}:
+                        row.state = "rejected"
+                    elif exc.state == "unreachable":
+                        row.state = (
+                            "stale"
+                            if recent and recent > datetime.now(UTC) - timedelta(seconds=150)
+                            else "offline"
+                        )
+                    else:
+                        row.state = "stale" if recent else "unknown"
+        return row
+
+    return list(await asyncio.gather(*(check(node, target) for node, target in targets.items())))
