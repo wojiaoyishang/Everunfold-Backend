@@ -19,6 +19,7 @@ class NodePluginField(PublicModel):
     key: Key
     label: str = Field(min_length=1, max_length=80)
     kind: Literal["text", "url", "switch", "color", "css", "html", "select"] = "text"
+    public: bool = False
     choices: list[str] = Field(default_factory=list, max_length=32)
     hint: str = Field(default="", max_length=256)
 
@@ -51,6 +52,9 @@ class NodePluginPolicy(PublicModel):
 
 
 class WorkerPluginState(PublicModel):
+    builds: dict[ID, Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]] = Field(
+        default_factory=dict, max_length=100
+    )
     count: int = Field(ge=1, le=32)
     revision: int = Field(ge=0)
     enabled: Ids

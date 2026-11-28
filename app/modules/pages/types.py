@@ -47,7 +47,7 @@ async def registered_types(
         for p in await session.scalars(select(NodePolicy))
         if p.data.get("plugins") is not None
     }
-    disabled = await disabled_page_ids(session)
+    disabled = await disabled_page_ids(session, enabled)
     result = {}
     for type_id, rows in groups.items():
         active = [row for row in rows if row.node_id in enabled]

@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.core.config import FrontendConfig, InternalAuthConfig, Settings
+from app.core.config import InternalAuthConfig, Settings
 from app.entrypoints.api import create_app
 from app.modules.settings.defaults import public_settings, stored_settings
 from app.modules.settings.extensions_schemas import (
@@ -17,6 +17,7 @@ from app.modules.settings.extensions_schemas import (
     ExtensionPreferences,
     InstalledTheme,
 )
+from app.modules.settings.node_registry import NodeBinding
 
 
 def manifest() -> dict[str, Any]:
@@ -120,7 +121,7 @@ def test_internal_registration_requires_real_peer_and_token(
         update={
             "internal_auth": InternalAuthConfig(allowed_peer_ips=["127.0.0.1"]),
             "frontends": {
-                "test": FrontendConfig(
+                "test": NodeBinding(
                     base_url="http://127.0.0.1:3000",
                     enabled=True,
                     nextjs_to_fastapi_token_env="EXTENSION_TEST_NODE_TOKEN",
@@ -230,7 +231,7 @@ def test_sync_requires_current_node_credentials(
 
     monkeypatch.setenv("EXTENSION_TEST_NODE_TOKEN", "local-test-node-token")
     monkeypatch.setenv("EXTENSION_OTHER_NODE_TOKEN", "other-test-node-token")
-    test_target = FrontendConfig(
+    test_target = NodeBinding(
         base_url="http://127.0.0.1:3000",
         settings_receiver_url="http://127.0.0.1:3000",
         enabled=True,

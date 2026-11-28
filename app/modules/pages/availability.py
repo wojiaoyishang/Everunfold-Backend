@@ -8,9 +8,12 @@ from app.modules.settings.defaults import public_settings
 from app.modules.settings.extensions_schemas import ExtensionInventory
 from app.modules.settings.models import FrontendExtensionInventory, NodePolicy
 from app.modules.settings.node_plugin_schemas import NodePluginPolicy
+from app.modules.settings.node_registry import registry_directory, registry_record
 
 
-async def disabled_page_ids(session: AsyncSession) -> set[str]:
+async def disabled_page_ids(
+    session: AsyncSession, enabled_nodes: set[str] | None = None
+) -> set[str]:
     site = await session.get(SiteSettings, 1)
     preferences = public_settings(site.data if site else {}).extensions
     policies = {
@@ -18,12 +21,21 @@ async def disabled_page_ids(session: AsyncSession) -> set[str]:
         for p in await session.scalars(select(NodePolicy))
         if p.data.get("plugins") is not None
     }
+    if enabled_nodes is None:
+        registry = await registry_record(session)
+        if registry:
+            enabled_nodes = {
+                node
+                for node, target in registry_directory(registry).targets.items()
+                if target.enabled
+            }
     known: set[str] = set()
     available: set[str] = set()
     for row in await session.scalars(select(FrontendExtensionInventory)):
         policy = policies.get(row.node_id)
         for plugin in ExtensionInventory.model_validate(row.data).plugins:
             known.update(plugin.page_ids)
-            if plugin.id in policy.enabled if policy else preferences.enables(plugin.id):
+            active = plugin.id in policy.enabled if policy else preferences.enables(plugin.id)
+            if active and (enabled_nodes is None or row.node_id in enabled_nodes):
                 available.update(plugin.page_ids)
     return known - available

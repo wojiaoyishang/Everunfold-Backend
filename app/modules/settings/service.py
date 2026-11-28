@@ -477,6 +477,18 @@ class SettingsService:
             and value.media_mirror_public_prefix != before.media_mirror_public_prefix
         ):
             raise AuthFailure(403, 40364, "只有通过浏览器登录的站点管理员能管理媒体镜像")
+        if (
+            not plugin_change
+            and value.plugins
+            and value.media_mirror_public_prefix != before.media_mirror_public_prefix
+        ):
+            value = value.model_copy(deep=True)
+            assert value.plugins
+            options = value.plugins.options.setdefault("core.media-mirror", {})
+            if value.media_mirror_public_prefix is None:
+                options.pop("public_prefix", None)
+            else:
+                options["public_prefix"] = value.media_mirror_public_prefix
         if row is None:
             row = NodePolicy(node_id=node, revision=1, data=before.model_dump())
             self.session.add(row)

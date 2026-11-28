@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -41,22 +42,36 @@ async def adopt_node(
     if inventory.management.source_epoch != site.source_epoch:
         raise AuthFailure(409, 40925, "节点来源已更改，请重新配对")
     current = await service.policy(node)
-    if current.value.plugins is not None:
-        return
-    old = ExtensionPreferences.model_validate(site.data.get("extensions", {}))
     prior_ids = (
         {p.id for p in ExtensionInventory.model_validate(previous.data).plugins}
         if previous
         else set()
     )
-    policy = NodePluginPolicy(
-        enabled=sorted(p.id for p in inventory.plugins if p.id in prior_ids and old.enables(p.id)),
-        services=sorted(
-            p.id
-            for p in inventory.plugins
-            if p.id in prior_ids and p.server_entry and p.id in inventory.management.server_allowed
-        ),
-    )
+    if current.value.plugins is not None:
+        policy = current.value.plugins.model_copy(deep=True)
+        removed = prior_ids - {p.id for p in inventory.plugins}
+        if not removed.intersection(policy.enabled + policy.services):
+            return
+        policy.enabled = sorted(set(policy.enabled) - removed)
+        policy.services = sorted(set(policy.services) - removed)
+    else:
+        old = ExtensionPreferences.model_validate(site.data.get("extensions", {}))
+        policy = NodePluginPolicy(
+            enabled=sorted(
+                p.id for p in inventory.plugins if p.id in prior_ids and old.enables(p.id)
+            ),
+            services=sorted(
+                p.id
+                for p in inventory.plugins
+                if p.id in prior_ids
+                and p.server_entry
+                and p.id in inventory.management.server_allowed
+            ),
+        )
+        if current.value.media_mirror_public_prefix is not None:
+            policy.options["core.media-mirror"] = {
+                "public_prefix": current.value.media_mirror_public_prefix
+            }
     await service.stage_policy(
         node,
         SavePolicy(
@@ -76,12 +91,15 @@ def checked_options(plugin: FrontendPluginInfo, values: Values) -> Values:
             raise AuthFailure(422, 42298, "配置字段或类型与目标插件不符")
         if field.kind == "select" and value not in field.choices:
             raise AuthFailure(422, 42298, "配置选项无效")
+        if field.kind == "color" and value and not re.fullmatch(r"#[a-fA-F0-9]{6}", str(value)):
+            raise AuthFailure(422, 42298, "请选择有效的颜色")
         if field.kind == "url" and value:
             from app.modules.settings.urls import safe_url
 
             safe_url(str(value))
     if plugin.id == "core.cdn":
-        CdnFrontend.model_validate(values)
+        cdn = CdnFrontend.model_validate(values)
+        return {key: getattr(cdn, key) for key in values}
     return values
 
 
@@ -173,6 +191,9 @@ async def node_presence(service: SettingsService, request: Request) -> list[Node
             )
         ).all()
     )
+    epoch = str(site.source_epoch)
+    # Probing slow receivers must not hold a database connection.
+    await service.session.rollback()
     limit = asyncio.Semaphore(6)
 
     async def check(node: str, target: NodeBinding) -> NodePresence:
@@ -194,7 +215,7 @@ async def node_presence(service: SettingsService, request: Request) -> list[Node
                     await receiver_request(
                         runtime,
                         target,
-                        CacheReceiverTarget(node_id=node, source_epoch=str(site.source_epoch)),
+                        CacheReceiverTarget(node_id=node, source_epoch=epoch),
                         CacheReceiverStatus,
                     )
                     row.state = "online"

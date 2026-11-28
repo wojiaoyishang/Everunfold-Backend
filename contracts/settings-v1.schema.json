@@ -3744,6 +3744,11 @@
           "title": "Kind",
           "type": "string"
         },
+        "public": {
+          "default": false,
+          "title": "Public",
+          "type": "boolean"
+        },
         "choices": {
           "items": {
             "type": "string"
@@ -8767,6 +8772,20 @@
     "WorkerPluginState": {
       "additionalProperties": false,
       "properties": {
+        "builds": {
+          "maxProperties": 100,
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 100
+          },
+          "title": "Builds",
+          "type": "object"
+        },
         "count": {
           "maximum": 32,
           "minimum": 1,
@@ -9207,7 +9226,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.59.0",
+  "x-everunfold-contract-version": "1.59.1",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",

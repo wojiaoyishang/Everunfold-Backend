@@ -99,9 +99,10 @@ async def install_inventory(
     from app.modules.settings.backend_plugins import validate_names
 
     validate_names(plugin_catalog(), value)
-    # The page installer takes the same site lock as activation and preserves existing data.
-    await install_manifest(session, config, node, value.pages, commit=False)
     record = await session.get(FrontendExtensionInventory, node)
+    # Worker receipts and presence heartbeats do not change registered page types.
+    if record is None or record.data.get("pages") != value.pages.model_dump(mode="json"):
+        await install_manifest(session, config, node, value.pages, commit=False)
     await adopt_node(SettingsService(session, config), node, value, record)
     encoded = value.model_dump(mode="json")
     if record is None:
@@ -109,7 +110,9 @@ async def install_inventory(
             FrontendExtensionInventory(node_id=node, data=encoded, reported_at=datetime.now(UTC))
         )
     else:
-        record.data, record.reported_at = encoded, datetime.now(UTC)
+        if record.data != encoded:
+            record.data = encoded
+        record.reported_at = datetime.now(UTC)
     if public_url is not None and authorized_target is not None:
         registry = await registry_record(session, lock=True)
         if registry is not None and target.base_url != public_url:
