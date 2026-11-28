@@ -11,9 +11,22 @@ from app.modules.settings.schemas import SettingsContract
 def build_schema() -> dict[str, Any]:
     schema = SettingsContract.model_json_schema()
     schema["$schema"] = "http://json-schema.org/draft-07/schema#"
-    schema["x-everunfold-contract-version"] = "1.56.0"
+    schema["x-everunfold-contract-version"] = "1.57.0"
     schema["x-everunfold-language-regions"] = LANGUAGE_REGIONS
     schema["x-everunfold-operations"] = [
+        {
+            "name": "readCdnSettings",
+            "path": "/v1/admin/settings/cdn",
+            "method": "GET",
+            "response": "cdn_settings",
+        },
+        {
+            "name": "saveCdnSettings",
+            "path": "/v1/admin/settings/cdn",
+            "method": "PATCH",
+            "input": "save_cdn_settings",
+            "response": "cdn_settings",
+        },
         {
             "name": "readRequestIPPolicy",
             "path": "/v1/admin/settings/real-ip",

@@ -1,15 +1,17 @@
 """Authenticated management and read-only serving of committed public icon originals."""
 
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, Query, Request
-from sqlalchemy import select
-from starlette.responses import FileResponse, Response
+from sqlalchemy import func, null, select
+from starlette.responses import FileResponse, RedirectResponse, Response
 
 from app.core.responses import JSONResponseSuccess
 from app.core.schemas import ErrorResponse, PublicResponse
 from app.modules.auth.router import auth_runtime
 from app.modules.auth.service import AuthFailure
+from app.modules.content.models import SiteSettings
 from app.modules.media.fonts import FontCatalog, font_stylesheet, query_fonts
 from app.modules.media.management import MediaManagement
 from app.modules.media.media_validation import MAX_MEDIA_BYTES
@@ -35,6 +37,8 @@ from app.modules.media.schemas import (
 )
 from app.modules.media.service import MediaService
 from app.modules.media.storage import LocalObjectStorage
+from app.modules.settings.cdn_schemas import STORE_KEY, effective_cdn
+from app.modules.settings.extensions_schemas import ExtensionPreferences
 from app.modules.settings.router import Authorized
 
 router = APIRouter(
@@ -112,22 +116,64 @@ async def media_upload(
     )
 
 
-@router.get("/media/{object_key:path}", include_in_schema=False)
-async def serve(object_key: str, request: Request) -> FileResponse:
+@router.api_route("/media/{object_key:path}", methods=["GET", "HEAD"], include_in_schema=False)
+@router.api_route(
+    "/_cdn/origin/media/{object_key:path}",
+    methods=["GET", "HEAD"],
+    name="cdn_media_origin",
+    include_in_schema=False,
+)
+async def serve(object_key: str, request: Request) -> Response:
     runtime = auth_runtime(request)
-    async with runtime.database.session_factory() as session:
-        asset = await session.scalar(
-            select(MediaAsset).where(
-                MediaAsset.object_key == object_key,
-                MediaAsset.status == "ready",
-                MediaAsset.deleted_at.is_(None),
+    from_origin_path = request.scope["route"].name == "cdn_media_origin"
+    may_redirect = (
+        not from_origin_path
+        and not request.scope.get("query_string")
+        and "authorization" not in request.headers
+    )
+    config = (
+        select(
+            func.jsonb_build_object(
+                STORE_KEY,
+                SiteSettings.data[STORE_KEY],
+                "extensions",
+                SiteSettings.data["extensions"],
             )
         )
-        if asset is None:
+        .where(SiteSettings.id == 1)
+        .scalar_subquery()
+        if may_redirect
+        else null()
+    )
+    async with runtime.database.session_factory() as session:
+        result = (
+            await session.execute(
+                select(MediaAsset, config).where(
+                    MediaAsset.object_key == object_key,
+                    MediaAsset.status == "ready",
+                    MediaAsset.deleted_at.is_(None),
+                )
+            )
+        ).one_or_none()
+        if result is None:
             raise AuthFailure(404, 40430, "资源不存在")
+        asset, cdn_data = result
         path = LocalObjectStorage(runtime.settings.uploads_directory).path(asset.object_key)
         if not path.is_file():
             raise AuthFailure(404, 40430, "资源不存在")
+        if cdn_data:
+            extensions = ExtensionPreferences.model_validate(cdn_data["extensions"] or {})
+            policy = effective_cdn(cdn_data, extensions)
+            target = policy.media.for_asset(asset.mime, asset.object_key) if policy else ""
+            if target:
+                return RedirectResponse(
+                    target + "/_cdn/origin/media/" + quote(asset.object_key, safe="/"),
+                    status_code=307,
+                    headers={
+                        "Cache-Control": "no-store",
+                        "Access-Control-Allow-Origin": "*",
+                    },
+                )
         return FileResponse(
             path,
             media_type=asset.mime,
@@ -137,6 +183,7 @@ async def serve(object_key: str, request: Request) -> FileResponse:
                 "Content-Security-Policy": "default-src 'none'; style-src 'none'; sandbox",
                 "Cache-Control": "public, max-age=3600",
                 "Cross-Origin-Resource-Policy": "cross-origin",
+                **({"Access-Control-Allow-Origin": "*"} if from_origin_path else {}),
             },
         )
 

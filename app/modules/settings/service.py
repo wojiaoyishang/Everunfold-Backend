@@ -19,6 +19,7 @@ from app.modules.media.service import MediaService
 from app.modules.pages.models import ManagedPage
 from app.modules.settings.cache_event_schema import CacheChange
 from app.modules.settings.cache_events import stage_cache_events
+from app.modules.settings.cdn_schemas import frontend_cdn
 from app.modules.settings.defaults import public_page_injections, public_settings, stored_settings
 from app.modules.settings.languages import language_route_pattern
 from app.modules.settings.models import NodePolicy, SettingsAudit, SettingsDeliveryEvent
@@ -267,6 +268,7 @@ class SettingsService:
         payload.value.page_injections = public_page_injections(
             record.data, payload.value.extensions
         )
+        payload.value.cdn = frontend_cdn(record.data, payload.value.extensions)
         payload.value.comments_disabled = before.comments_disabled
         payload.value = await self.resolve(payload.value)
         from app.core.plugins.state import public_shortcodes

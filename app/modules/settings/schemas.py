@@ -48,6 +48,7 @@ from app.modules.settings.cache_schemas import (
     CacheReceiverStatus,
     CacheReceiverTarget,
 )
+from app.modules.settings.cdn_schemas import CdnFrontend, CdnState, SaveCdnSettings
 from app.modules.settings.extensions_schemas import (
     ExtensionCatalog,
     ExtensionPreferences,
@@ -471,6 +472,7 @@ class PublicSettings(SettingsModel):
     page_injections: list[PageInjection] = Field(
         default_factory=list, max_length=32, exclude_if=lambda value: not value
     )
+    cdn: CdnFrontend | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def active_theme_projection(self) -> Self:
@@ -602,6 +604,8 @@ class SettingsContract(PublicModel):
     icon: PublicResponse[IconAsset]
     settings: PublicResponse[SettingsState]
     save_settings: SaveSettings
+    cdn_settings: PublicResponse[CdnState]
+    save_cdn_settings: SaveCdnSettings
     page_injection_state: PublicResponse[PageInjectionState]
     page_injection_rules: PublicResponse[PageInjectionRules]
     save_page_injections: SavePageInjections

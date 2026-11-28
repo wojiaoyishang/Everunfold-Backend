@@ -759,6 +759,108 @@
       "title": "CacheReceiverTarget",
       "type": "object"
     },
+    "CdnFrontend": {
+      "additionalProperties": false,
+      "properties": {
+        "javascript": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Javascript",
+          "type": "string"
+        },
+        "css": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Css",
+          "type": "string"
+        },
+        "fonts": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Fonts",
+          "type": "string"
+        },
+        "images": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Images",
+          "type": "string"
+        }
+      },
+      "title": "CdnFrontend",
+      "type": "object"
+    },
+    "CdnMedia": {
+      "additionalProperties": false,
+      "properties": {
+        "images": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Images",
+          "type": "string"
+        },
+        "videos": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Videos",
+          "type": "string"
+        },
+        "audio": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Audio",
+          "type": "string"
+        },
+        "fonts": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Fonts",
+          "type": "string"
+        },
+        "attachments": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Attachments",
+          "type": "string"
+        }
+      },
+      "title": "CdnMedia",
+      "type": "object"
+    },
+    "CdnSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "media": {
+          "$ref": "#/$defs/CdnMedia"
+        },
+        "frontend": {
+          "$ref": "#/$defs/CdnFrontend"
+        }
+      },
+      "title": "CdnSettings",
+      "type": "object"
+    },
+    "CdnState": {
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "settings": {
+          "$ref": "#/$defs/CdnSettings"
+        }
+      },
+      "title": "CdnState",
+      "type": "object"
+    },
     "CodePreferences": {
       "additionalProperties": false,
       "properties": {
@@ -3967,6 +4069,34 @@
       "title": "PublicResponse[CacheRebuildResult]",
       "type": "object"
     },
+    "PublicResponse_CdnState_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/CdnState"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[CdnState]",
+      "type": "object"
+    },
     "PublicResponse_DiscussionSettings_": {
       "additionalProperties": false,
       "properties": {
@@ -4913,6 +5043,17 @@
           "maxItems": 32,
           "title": "Page Injections",
           "type": "array"
+        },
+        "cdn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CdnFrontend"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -6125,6 +6266,25 @@
         "error"
       ],
       "title": "RuntimeRun",
+      "type": "object"
+    },
+    "SaveCdnSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "settings": {
+          "$ref": "#/$defs/CdnSettings"
+        }
+      },
+      "required": [
+        "expected_revision",
+        "settings"
+      ],
+      "title": "SaveCdnSettings",
       "type": "object"
     },
     "SaveMailSettings": {
@@ -8144,6 +8304,12 @@
     "save_settings": {
       "$ref": "#/$defs/SaveSettings"
     },
+    "cdn_settings": {
+      "$ref": "#/$defs/PublicResponse_CdnState_"
+    },
+    "save_cdn_settings": {
+      "$ref": "#/$defs/SaveCdnSettings"
+    },
     "page_injection_state": {
       "$ref": "#/$defs/PublicResponse_PageInjectionState_"
     },
@@ -8285,6 +8451,8 @@
     "icon",
     "settings",
     "save_settings",
+    "cdn_settings",
+    "save_cdn_settings",
     "page_injection_state",
     "page_injection_rules",
     "save_page_injections",
@@ -8322,7 +8490,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.56.0",
+  "x-everunfold-contract-version": "1.57.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
@@ -8358,6 +8526,19 @@
     "sw": "TZ"
   },
   "x-everunfold-operations": [
+    {
+      "name": "readCdnSettings",
+      "path": "/v1/admin/settings/cdn",
+      "method": "GET",
+      "response": "cdn_settings"
+    },
+    {
+      "name": "saveCdnSettings",
+      "path": "/v1/admin/settings/cdn",
+      "method": "PATCH",
+      "input": "save_cdn_settings",
+      "response": "cdn_settings"
+    },
     {
       "name": "readRequestIPPolicy",
       "path": "/v1/admin/settings/real-ip",

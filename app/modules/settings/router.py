@@ -14,6 +14,8 @@ from app.modules.auth.router import auth_runtime, cookie
 from app.modules.auth.service import AuthService
 from app.modules.comments.discussion import save_discussion_settings, settings_from_data
 from app.modules.comments.discussion_schema import DiscussionSettings
+from app.modules.settings.cdn import require_cdn_admin, save_cdn
+from app.modules.settings.cdn_schemas import CdnState, SaveCdnSettings, configured_cdn
 from app.modules.settings.navigation import navigation_resources
 from app.modules.settings.page_injection_schemas import (
     PageInjectionRules,
@@ -63,6 +65,21 @@ async def access(request: Request) -> AsyncIterator[Access]:
 
 Authorized = Annotated[Access, Depends(access, scope="function")]
 PRIVATE_RULES = {"Cache-Control": "private, no-store"}
+
+
+@router.get("/settings/cdn", response_model=PublicResponse[CdnState])
+async def get_cdn_settings(ctx: Authorized) -> JSONResponseSuccess:
+    require_cdn_admin(ctx.actor)
+    return JSONResponseSuccess(
+        data=configured_cdn((await ctx.service.site()).data), headers=PRIVATE_RULES
+    )
+
+
+@router.patch("/settings/cdn", response_model=PublicResponse[CdnState])
+async def update_cdn_settings(payload: SaveCdnSettings, ctx: Authorized) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await save_cdn(ctx.service, ctx.actor, payload), headers=PRIVATE_RULES
+    )
 
 
 @router.get("/settings/page-injections", response_model=PublicResponse[PageInjectionState])

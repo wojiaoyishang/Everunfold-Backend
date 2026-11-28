@@ -156,6 +156,7 @@ def route_permission(path: str, method: str, body: dict[str, object]) -> tuple[s
         return ("settings:read", True) if method == "GET" else ("settings:write", False)
     if path in {
         "/v1/admin/content/cache",
+        "/v1/admin/settings/cdn",
         "/v1/admin/settings/discussion",
         "/v1/admin/settings/real-ip",
         "/v1/admin/settings/real-ip/diagnostics",
