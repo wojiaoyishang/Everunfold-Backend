@@ -9,6 +9,8 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import func, select, text
 from sqlalchemy.engine import make_url
 
@@ -17,6 +19,11 @@ from app.core.database import SCHEMA_REVISION, Database
 from app.modules.auth.models import User
 from app.modules.auth.security import hash_password, verify_password
 from app.modules.content.models import Comment, CommentLike, Content
+
+
+def test_runtime_schema_revision_matches_alembic_head() -> None:
+    config = Config(str(Path(__file__).resolve().parents[1] / "migrations" / "alembic.ini"))
+    assert ScriptDirectory.from_config(config).get_heads() == [SCHEMA_REVISION]
 
 
 @pytest.mark.skipif(
