@@ -66,6 +66,16 @@ async def plugin_artwork(plugin_id: str, filename: str) -> Response:
     raise HTTPException(status_code=404)
 
 
+@router.get("/v1/admin/extensions/active-backend", response_model=PublicResponse[list[str]])
+async def active_backend_plugins(ctx: Authorized) -> JSONResponseSuccess:
+    from app.core.plugins.state import enabled_ids
+
+    return JSONResponseSuccess(
+        data=sorted(enabled_ids((await ctx.service.site()).data)),
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
 @router.get("/v1/admin/extensions", response_model=PublicResponse[ExtensionCatalog])
 async def read_extensions(ctx: Authorized) -> JSONResponseSuccess:
     result = await catalog(ctx.service.session, ctx.service.config)

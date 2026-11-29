@@ -28,6 +28,9 @@ enabled = false
 session_secret_env = "EVERUNFOLD_NODES_SESSION_SECRET"
 session_seconds = 1800
 
+# Optional delegated admin. Route this wildcard host (HTTP and WebSocket) to FastAPI.
+# admin_workspace_origin = "https://{node}.workspace.example.org"
+
 [project]
 key = "lovepikachu"            # 唯一项目标识，前缀根为 lovepikachu:
 

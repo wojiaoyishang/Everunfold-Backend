@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import httpx2 as httpx
 from anyio import CapacityLimiter
 from redis.asyncio import Redis
 
@@ -22,6 +23,8 @@ class Runtime:
     query_cache_metrics: QueryCacheMetrics
     password_limiter: CapacityLimiter
 
+    workspace_http: httpx.AsyncClient | None = None
+
     @classmethod
     def create(cls, settings: Settings) -> Runtime:
         timeout = settings.runtime.health_check_timeout_seconds
@@ -38,9 +41,16 @@ class Runtime:
             query_cache=QueryCache(settings),
             query_cache_metrics=QueryCacheMetrics(redis, settings.redis_prefix),
             password_limiter=CapacityLimiter(2),
+            workspace_http=httpx.AsyncClient(
+                trust_env=False, timeout=httpx.Timeout(30, connect=4), follow_redirects=False
+            )
+            if settings.admin_workspace_origin
+            else None,
         )
 
     async def close(self) -> None:
+        if self.workspace_http is not None:
+            await self.workspace_http.aclose()
         await self.query_cache_metrics.close()
         await self.query_cache.close()
         await self.redis.aclose()

@@ -14,8 +14,10 @@ def router_init(ctx: object) -> dict[str, Any]:
     from app.modules.settings.router import router as settings_router
     from app.modules.settings.runtime_router import router as runtime_router
     from app.modules.settings.translation_router import router as translation_router
+    from app.modules.settings.workspace_sessions import router as workspace_router
 
     router = APIRouter()
+    router.include_router(workspace_router)
     router.include_router(mail_router)
     router.include_router(progress_router)
     router.include_router(runtime_router)

@@ -156,6 +156,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     mount_nodes_monitor(application, resolved)
     if monitoring:
         monitoring.install(application)
+    if resolved and resolved.admin_workspace_origin:
+        from app.modules.settings.workspace_gateway import WorkspaceGateway
+
+        application.add_middleware(WorkspaceGateway, template=resolved.admin_workspace_origin)
     application.state.ip_policy = ip_policy
     application.add_middleware(HTTPAccessMiddleware, policy=ip_policy, business=business)
 

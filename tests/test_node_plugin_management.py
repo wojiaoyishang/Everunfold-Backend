@@ -41,7 +41,6 @@ async def upgrade_and_uninstall():
     items = [package(allowed, server_entry=True), package(ui), package(extra)]
     report = {"source_epoch": epoch, "server_allowed": [allowed], "expected_workers": 2}
     incoming = inventory(items, management=report)
-    previous = SimpleNamespace(data=inventory(items[:2]).model_dump(mode="json"))
     site = SimpleNamespace(
         source_epoch=epoch, data={"extensions": {"enabled_plugins": [ui, extra]}}
     )
@@ -51,28 +50,28 @@ async def upgrade_and_uninstall():
         policy=AsyncMock(return_value=current),
         stage_policy=AsyncMock(),
     )
-    await adopt_node(service, "node-b", incoming, previous)
+    await adopt_node(service, "node-b", incoming)
     saved = service.stage_policy.await_args.args[1]
     assert saved.expected_revision == 7
     assert saved.value.plugins == NodePluginPolicy(
-        enabled=[ui], services=[allowed], options={"core.media-mirror": {"public_prefix": "/files"}}
+        enabled=[], services=[], options={"core.media-mirror": {"public_prefix": "/files"}}
     )
     service.stage_policy.reset_mock()
-    await adopt_node(service, "node-a", incoming, None)
+    await adopt_node(service, "node-a", incoming)
     fresh = service.stage_policy.await_args.args[1].value.plugins
     assert fresh.enabled == fresh.services == []
     current.value = saved.value
+    current.value.plugins.enabled = [ui]
     current.value.plugins.options[ui] = {"title": "Saved presentation"}
-    await adopt_node(service, "node-b", inventory([items[0]], management=report), previous)
-    removed = service.stage_policy.await_args.args[1].value.plugins
-    assert removed.enabled == [] and removed.services == [allowed]
-    assert removed.options[ui] == {"title": "Saved presentation"}
+    service.stage_policy.reset_mock()
+    await adopt_node(service, "node-b", inventory([items[0]], management=report))
+    service.stage_policy.assert_not_awaited()
+    assert current.value.plugins.enabled == [ui]
     with pytest.raises(AuthFailure):
         await adopt_node(
             service,
             "node-b",
             inventory(items, management={**report, "source_epoch": uuid4()}),
-            previous,
         )
 
 

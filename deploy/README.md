@@ -337,3 +337,7 @@ setup 的“日志”分组提供 `API_LOG_LEVEL`、`WORKER_LOG_LEVEL`、`SCHEDU
 在“进程”分组中，使用 ↑/↓ 和 Enter 选择 Celery 执行池。选择「多进程（prefork）」后，可以选择「固定并发」或「按任务量自动伸缩」。自动模式默认最小 1、最大 4；由 Celery 在任务积压时扩容，任务完成并空闲一段时间后缩回，执行中的任务不会因为缩容被中断。单进程（solo）始终逐个执行任务，已有配置继续使用固定并发。
 
 配置保存在根 YAML 的 `environment`。自动模式对应 `WORKER_POOL: "prefork"` 和 `WORKER_AUTOSCALE: "4,1"`（最大在前）。固定模式把 `WORKER_AUTOSCALE` 留空，并使用 `WORKER_CONCURRENCY`。Docker 首次启用此功能要更新后端源码并选择「构建并启动」以更新入口脚本；此后调整范围只需保存并重新创建容器。原生方式保存后重新启动。
+
+## 多前端后台切换
+
+在「节点控制台 → 远程后台工作区域名模板」中填写 `https://{node}.workspace.example.com`。把 `*.workspace.example.com` 的 DNS 和证书配置到反代，保留 Host，HTTP 与 WebSocket 均转发到后端端口。节点继续通过内部接收地址配对。配置示例见 [节点后台工作区](../docs/decisions/0196-node-admin-gateway.md)。

@@ -463,6 +463,17 @@ class Settings(ConfigModel):
     celery: CeleryConfig = Field(default_factory=CeleryConfig)
     internal_auth: InternalAuthConfig = Field(default_factory=InternalAuthConfig)
     frontends: dict[str, FrontendConfig] = Field(default_factory=dict)
+    admin_workspace_origin: str | None = None
+
+    @field_validator("admin_workspace_origin")
+    @classmethod
+    def valid_workspace_origin(cls, template: str | None) -> str | None:
+        if template is None or not template.strip():
+            return None
+        from app.core.workspace_address import validate_template
+
+        return validate_template(template)
+
     nodes_monitor: NodesMonitorConfig = Field(default_factory=NodesMonitorConfig)
     runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)
     http: HTTPConfig = Field(default_factory=HTTPConfig)

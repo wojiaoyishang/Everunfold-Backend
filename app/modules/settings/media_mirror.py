@@ -30,6 +30,8 @@ async def read_media_mirror(service: SettingsService, actor: Actor) -> MediaMirr
 
     require_media_mirror_admin(actor)
     site = await service.site()
+    if MIRROR_SENDER not in enabled_ids(site.data):
+        raise AuthFailure(409, 40925, "请先启用媒体镜像发送插件")
     current = configured_media_mirror(site.data, service.config.media_mirror)
     directory = await read_directory(service.session, service.config)
     targets = current.settings.targets
@@ -54,6 +56,8 @@ async def save_media_mirror(
 ) -> MediaMirrorSettingsState:
     require_media_mirror_admin(actor)
     site = await service.site(locked=True)
+    if MIRROR_SENDER not in enabled_ids(site.data):
+        raise AuthFailure(409, 40925, "请先启用媒体镜像发送插件")
     deployment = service.config.media_mirror
     current = configured_media_mirror(site.data, deployment)
     if current.revision != change.expected_revision:

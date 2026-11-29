@@ -103,7 +103,7 @@ async def install_inventory(
     # Worker receipts and presence heartbeats do not change registered page types.
     if record is None or record.data.get("pages") != value.pages.model_dump(mode="json"):
         await install_manifest(session, config, node, value.pages, commit=False)
-    await adopt_node(SettingsService(session, config), node, value, record)
+    await adopt_node(SettingsService(session, config), node, value)
     encoded = value.model_dump(mode="json")
     if record is None:
         session.add(
@@ -167,19 +167,10 @@ async def validate_activation(
             raise AuthFailure(422, 42298, "主题尚未在所有启用节点部署，请先完成部署登记")
     for plugin_id in sorted(value.changed_plugins(before)):
         if not value.enables(plugin_id):
-            consumers = [n.node_id for n in enabled if n.policy and plugin_id in n.policy.enabled]
-            if plugin_id in backend_ids and consumers:
-                raise AuthFailure(409, 40925, "请先停用这些前端上的插件：" + "、".join(consumers))
             continue
         if plugin_id in backend_ids:
             if not inventories.backend_in_sync:
                 raise AuthFailure(422, 42298, "后端插件尚未完成部署登记，请先同步插件目录")
-            if not any(
-                node.inventory and any(p.id == plugin_id for p in node.inventory.plugins)
-                for node in enabled
-            ):
-                continue
-        if plugin_id in backend_ids and all(node.policy is not None for node in enabled):
             continue
         plugin_definitions = [
             next((plugin for plugin in node.inventory.plugins if plugin.id == plugin_id), None)

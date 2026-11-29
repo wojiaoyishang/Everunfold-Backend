@@ -10,7 +10,6 @@ from uuid import UUID
 from fastapi import Request
 from sqlalchemy import select
 
-from app.core.plugins.state import enabled_ids, installed_info
 from app.modules.auth.service import AuthFailure
 from app.modules.content.models import SiteSettings
 from app.modules.media.locking import lock_references
@@ -53,7 +52,6 @@ async def adopt_node(
     service: SettingsService,
     node: str,
     inventory: ExtensionInventory,
-    previous: FrontendExtensionInventory | None,
 ) -> None:
     if not inventory.management:
         return
@@ -61,36 +59,14 @@ async def adopt_node(
     if inventory.management.source_epoch != site.source_epoch:
         raise AuthFailure(409, 40925, "节点来源已更改，请重新配对")
     current = await service.policy(node)
-    prior_ids = (
-        {p.id for p in ExtensionInventory.model_validate(previous.data).plugins}
-        if previous
-        else set()
-    )
     if current.value.plugins is not None:
-        policy = current.value.plugins.model_copy(deep=True)
-        removed = prior_ids - {p.id for p in inventory.plugins}
-        if not removed.intersection(policy.enabled + policy.services):
-            return
-        policy.enabled = sorted(set(policy.enabled) - removed)
-        policy.services = sorted(set(policy.services) - removed)
-    else:
-        old = ExtensionPreferences.model_validate(site.data.get("extensions", {}))
-        policy = NodePluginPolicy(
-            enabled=sorted(
-                p.id for p in inventory.plugins if p.id in prior_ids and old.enables(p.id)
-            ),
-            services=sorted(
-                p.id
-                for p in inventory.plugins
-                if p.id in prior_ids
-                and p.server_entry
-                and p.id in inventory.management.server_allowed
-            ),
-        )
-        if current.value.media_mirror_public_prefix is not None:
-            policy.options["core.media-mirror"] = {
-                "public_prefix": current.value.media_mirror_public_prefix
-            }
+        return
+    # An inventory, deployment allowlist, or shared settings write cannot grant activation.
+    policy = NodePluginPolicy()
+    if current.value.media_mirror_public_prefix is not None:
+        policy.options["core.media-mirror"] = {
+            "public_prefix": current.value.media_mirror_public_prefix
+        }
     await service.stage_policy(
         node,
         SavePolicy(
@@ -100,13 +76,6 @@ async def adopt_node(
         None,
         plugin_change=True,
     )
-    old_policy = current.value.plugins
-    if (
-        old_policy
-        and "core.page-injections" in old_policy.enabled
-        and "core.page-injections" not in policy.enabled
-    ):
-        await update_injection_projection(service, site)
 
 
 def checked_options(plugin: FrontendPluginInfo, values: Values) -> Values:
@@ -150,11 +119,6 @@ async def change_plugin(
     enabled, services = set(policy.enabled), set(policy.services)
     if payload.enabled is not None:
         if payload.enabled:
-            if plugin.server_entry and plugin_id not in inventory.management.server_allowed:
-                raise AuthFailure(409, 40925, "请先在目标节点部署配置中授权此服务端插件")
-            backend = {p.id for p in installed_info(site.data)}
-            if plugin_id in backend and plugin_id not in enabled_ids(site.data):
-                raise AuthFailure(409, 40925, "请先启用此插件的后端服务")
             enabled.add(plugin_id)
             if plugin.server_entry:
                 services.add(plugin_id)

@@ -5,11 +5,23 @@ import re
 import secrets
 
 from config_context import Context
-from config_validation import ip_address
+from config_validation import ip_address, workspace_origin_template
 
 
 def add_node_console_fields(ctx: Context, add, value):
     frontend = ctx.role == "frontend"
+    if not frontend:
+        add(
+            "workspace_origin",
+            "远程后台工作区域名模板",
+            ctx.config.get("admin_workspace_origin") or "",
+            group="节点控制台",
+            valid=workspace_origin_template,
+            hint=(
+                "例如 https://{node}.workspace.example.com。"
+                "将泛域名的 HTTPS 和 WebSocket 转发到后端，保留 Host。留空使用本机后台。"
+            ),
+        )
     monitor = ctx.config.get("nodes_monitor", {})
     password_hash = monitor.get("password_hash")
     password_key = (
@@ -72,6 +84,11 @@ def add_node_console_fields(ctx: Context, add, value):
 
     def save(environment: dict[str, str]) -> None:
         nonlocal password_hash, saved_password
+        if not frontend:
+            if template := value("workspace_origin"):
+                ctx.config["admin_workspace_origin"] = template
+            else:
+                ctx.config.pop("admin_workspace_origin", None)
         current = ctx.config.setdefault("nodes_monitor", {})
         current["enabled"] = value("monitor_enabled") == "1"
         # The deployment's published URL is authoritative; never pin an old listener URL.
