@@ -74,6 +74,7 @@ from app.modules.settings.node_plugin_schemas import (
     NodePluginPolicy,
     NodePresence,
     NodeWorkspace,
+    WorkspaceTicket,
 )
 from app.modules.settings.nodes_schemas import (
     MonitorStatus,
@@ -605,6 +606,8 @@ class SettingsContract(PublicModel):
     backend_plugin_change: BackendPluginChange
     node_site_overrides: SaveNodeSiteOverrides
     node_plugin_change: NodePluginChange
+    active_backend_plugins: PublicResponse[list[str]]
+    workspace_ticket: PublicResponse[WorkspaceTicket]
     node_workspace: PublicResponse[NodeWorkspace]
     node_presence: PublicResponse[list[NodePresence]]
     watch_task: WatchTask

@@ -5790,6 +5790,34 @@
       "title": "PublicResponse[TranslationState]",
       "type": "object"
     },
+    "PublicResponse_WorkspaceTicket_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/WorkspaceTicket"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[WorkspaceTicket]",
+      "type": "object"
+    },
     "PublicResponse_list_NodePresence__": {
       "additionalProperties": false,
       "properties": {
@@ -5820,6 +5848,38 @@
         "data"
       ],
       "title": "PublicResponse[list[NodePresence]]",
+      "type": "object"
+    },
+    "PublicResponse_list_str__": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Data",
+          "type": "array"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[list[str]]",
       "type": "object"
     },
     "PublicSettings": {
@@ -9208,6 +9268,25 @@
       "title": "WorkspacePage",
       "type": "object"
     },
+    "WorkspaceTicket": {
+      "additionalProperties": false,
+      "properties": {
+        "origin": {
+          "title": "Origin",
+          "type": "string"
+        },
+        "ticket": {
+          "title": "Ticket",
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin",
+        "ticket"
+      ],
+      "title": "WorkspaceTicket",
+      "type": "object"
+    },
     "WritingPreferences": {
       "additionalProperties": false,
       "properties": {
@@ -9271,6 +9350,12 @@
     },
     "node_plugin_change": {
       "$ref": "#/$defs/NodePluginChange"
+    },
+    "active_backend_plugins": {
+      "$ref": "#/$defs/PublicResponse_list_str__"
+    },
+    "workspace_ticket": {
+      "$ref": "#/$defs/PublicResponse_WorkspaceTicket_"
     },
     "node_workspace": {
       "$ref": "#/$defs/PublicResponse_NodeWorkspace_"
@@ -9514,6 +9599,8 @@
     "backend_plugin_change",
     "node_site_overrides",
     "node_plugin_change",
+    "active_backend_plugins",
+    "workspace_ticket",
     "node_workspace",
     "node_presence",
     "watch_task",
@@ -9597,7 +9684,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.60.0",
+  "x-everunfold-contract-version": "1.61.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
@@ -9639,6 +9726,18 @@
       "method": "PATCH",
       "input": "backend_plugin_change",
       "response": "extensions"
+    },
+    {
+      "name": "readActiveBackendPlugins",
+      "path": "/v1/admin/extensions/active-backend",
+      "method": "GET",
+      "response": "active_backend_plugins"
+    },
+    {
+      "name": "openNodeWorkspace",
+      "path": "/v1/admin/frontend-nodes/{node_id}/workspace-session",
+      "method": "POST",
+      "response": "workspace_ticket"
     },
     {
       "name": "readNodeWorkspace",
