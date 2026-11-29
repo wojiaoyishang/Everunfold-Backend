@@ -15,7 +15,8 @@ BUSINESS_LOGGER = "everunfold.business"
 def request_log_path(target: str) -> str | None:
     if not target.startswith("/") or target.startswith("//"):
         return None
-    return target.partition("?")[0].partition("#")[0][:2048]
+    path = target.partition("?")[0].partition("#")[0][:2048]
+    return re.sub(r"^(/__workspace/assets/)[^/]+", r"\1[redacted]", path)
 
 
 def request_log_message(method: str, path: str | None, result: int | str) -> str:

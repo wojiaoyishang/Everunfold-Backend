@@ -116,7 +116,9 @@ async def query_fonts(session: AsyncSession, settings: Settings, query: IconQuer
     )
 
 
-async def font_stylesheet(session: AsyncSession, settings: Settings) -> str:
+async def font_stylesheet(
+    session: AsyncSession, settings: Settings, *, media_base: str | None = None
+) -> str:
     assets = await session.scalars(
         select(MediaAsset)
         .where(
@@ -130,7 +132,8 @@ async def font_stylesheet(session: AsyncSession, settings: Settings) -> str:
     for asset in assets:
         font = font_dto(asset, settings)
         # URL is configured, never assembled from a supplied font name or a browser CSS string.
-        url = font.url.replace("\\", "%5C").replace('"', "%22").replace("\n", "").replace("\r", "")
+        url = media_base + "/" + asset.object_key if media_base else font.url
+        url = url.replace("\\", "%5C").replace('"', "%22").replace("\n", "").replace("\r", "")
         info = font.info
         rules.append(
             f'@font-face{{font-family:"{font.css_family}";'

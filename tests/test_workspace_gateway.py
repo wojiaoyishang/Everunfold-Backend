@@ -49,8 +49,17 @@ def test_private_relay_never_uses_the_browser_host_to_select_a_node(monkeypatch)
         assert "x-workspace-session" not in req.headers
         return JSONResponse({"node": "b"}, headers={"set-cookie": "primary=private-cookie"})
 
+    async def media(req: Request):
+        assert not req.cookies and "authorization" not in req.headers
+        assert req.scope["workspace_font_media_base"] == "../media"
+        return Response("public", headers={"Set-Cookie": "unexpected=1"})
+
     app = Starlette(
-        routes=[Route("/v1/admin/frontend-nodes/b/site-overrides", business, methods=["PATCH"])]
+        routes=[
+            Route("/v1/admin/frontend-nodes/b/site-overrides", business, methods=["PATCH"]),
+            Route("/_cdn/origin/media/file", media),
+            Route("/v1/fonts.css", media),
+        ]
     )
     app.state.runtime = runtime
     app.add_middleware(gateway.WorkspaceGateway)
@@ -91,6 +100,16 @@ def test_private_relay_never_uses_the_browser_host_to_select_a_node(monkeypatch)
         )
         base = "/__workspace/assets/" + assets
         assert client.get(base + "/_next/static/chunks/b.js").text == "b:/_next/static/chunks/b.js"
+        assert client.get(base + "/_next/image?url=https://invalid.test/").status_code == 400
+        for path in ("/media/file", "/v1/fonts.css"):
+            public = client.get(
+                base + path, headers={"cookie": "other=x", "authorization": "Bearer x"}
+            )
+            assert public.text == "public" and "set-cookie" not in public.headers
+            assert "sandbox" in public.headers["content-security-policy"]
+        from app.core.process_logging import request_log_path
+
+        assert assets not in (request_log_path(base + "/media/file") or "")
         assert client.get(base + "/v1/auth/session").status_code == 404
         assert (
             client.get(

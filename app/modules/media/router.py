@@ -60,7 +60,9 @@ async def fonts(query: IconQuery, ctx: Authorized) -> JSONResponseSuccess:
 async def fonts_css(request: Request) -> Response:
     runtime = auth_runtime(request)
     async with runtime.database.session_factory() as session:
-        css = await font_stylesheet(session, runtime.settings)
+        css = await font_stylesheet(
+            session, runtime.settings, media_base=request.scope.get("workspace_font_media_base")
+        )
     return Response(
         css,
         media_type="text/css",

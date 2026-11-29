@@ -44,6 +44,30 @@ STATIC = (
 )
 
 
+def check_image(scope: Scope) -> None:
+    image = HTTPConnection(scope).query_params.get("url", "")
+    if not (image.startswith(STATIC) and safe_path(urlsplit(image).path)):
+        raise AuthFailure(400, 40001, "图片路径无效")
+
+
+def private_response(send: Send) -> Send:
+    async def wrapped(message: Message) -> None:
+        if message["type"] == "http.response.start":
+            out = MutableHeaders(scope=message)
+            for key in (
+                "set-cookie",
+                "access-control-allow-origin",
+                "access-control-allow-credentials",
+            ):
+                if key in out:
+                    del out[key]
+            out.update(PRIVATE)
+            out["content-security-policy"] = "sandbox; default-src 'none'; frame-ancestors 'none'"
+        await send(message)
+
+    return wrapped
+
+
 async def current_target(
     runtime: Runtime, grant: WorkspaceGrant, *, probe: bool = False
 ) -> NodeBinding:
@@ -133,7 +157,10 @@ class WorkspaceGateway:
         if path.startswith("/__workspace/assets/") and not ws and method in {"GET", "HEAD"}:
             asset_id, _, tail = path.removeprefix("/__workspace/assets/").partition("/")
             logical = "/" + tail
-            if not safe_path(logical) or not logical.startswith(STATIC):
+            public_media = logical.startswith("/media/") or logical == "/v1/fonts.css"
+            if not safe_path(logical) or not (
+                logical.startswith(STATIC) or logical == "/_next/image" or public_media
+            ):
                 raise AuthFailure(404, 40420, "工作区资源不存在")
             assets = await load_grant(runtime, "assets", asset_id)
             if not assets:
@@ -142,8 +169,25 @@ class WorkspaceGateway:
             prefix = ("/__workspace/assets/" + asset_id).encode()
             if not scope["raw_path"].startswith(prefix + b"/"):
                 raise AuthFailure(400, 40001, "工作区地址无效")
+            raw = scope["raw_path"][len(prefix) :]
+            if logical == "/_next/image":
+                check_image(scope)
+            if public_media:
+                media_scope = {
+                    **scope,
+                    "path": "/_cdn/origin" + logical if logical.startswith("/media/") else logical,
+                    "raw_path": b"/_cdn/origin" + raw if logical.startswith("/media/") else raw,
+                    "headers": [
+                        (k, v)
+                        for k, v in scope["headers"]
+                        if k.lower()
+                        in {b"accept", b"range", b"if-none-match", b"if-modified-since"}
+                    ],
+                    "workspace_font_media_base": "../media",
+                }
+                return await self.app(media_scope, receive, private_response(send))
             return await forward_document(
-                {**scope, "path": logical, "raw_path": scope["raw_path"][len(prefix) :]},
+                {**scope, "path": logical, "raw_path": raw},
                 receive,
                 send,
                 owner,
@@ -172,20 +216,7 @@ class WorkspaceGateway:
         if not safe_path(path):
             raise AuthFailure(404, 40420, "此地址不可用")
         if path == "/_next/image" and not ws and method in {"GET", "HEAD"}:
-            image = HTTPConnection(scope).query_params.get("url", "")
-            if not (
-                image.startswith(
-                    (
-                        "/themes/",
-                        "/__plugins/assets/",
-                        "/__plugins/admin/assets/",
-                        "/content-features/",
-                        "/_next/static/",
-                    )
-                )
-                and safe_path(urlsplit(image).path)
-            ):
-                raise AuthFailure(400, 40001, "图片路径无效")
+            check_image(scope)
             return await forward_document(scope, receive, send, target, runtime, grant)
         if (
             not ws
@@ -223,7 +254,9 @@ class WorkspaceGateway:
             plugin = plugin_route_policy(scope, method)
             if plugin is not None:
                 api = plugin.access in {"session", "permission", "public"}
-        if path.startswith("/v1/account/notifications") and method == "GET":
+        if method == "GET" and (
+            path == "/v1/account/languages" or path.startswith("/v1/account/notifications")
+        ):
             api = True
         if path == "/v1/auth/session" and method == "GET":
             api = True
@@ -268,22 +301,7 @@ class WorkspaceGateway:
         h["host"] = urlsplit(runtime.settings.BACKEND_BASE_URL or grant.parent).netloc
         h["origin"] = grant.parent
 
-        async def private_send(message: Message) -> None:
-            if message["type"] == "http.response.start":
-                out = MutableHeaders(scope=message)
-                for key in (
-                    "set-cookie",
-                    "access-control-allow-origin",
-                    "access-control-allow-credentials",
-                ):
-                    if key in out:
-                        del out[key]
-                out.update(PRIVATE)
-                out["content-security-policy"] = (
-                    "sandbox; default-src 'none'; frame-ancestors 'none'"
-                )
-            await send(message)
-
+        private_send = private_response(send)
         if ws:
             async with asyncio.timeout(SESSION_SECONDS):
                 return await self.app(delegated, receive, private_send)
