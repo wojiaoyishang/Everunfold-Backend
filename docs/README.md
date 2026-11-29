@@ -1,5 +1,7 @@
 # Everunfold 文档入口
 
+[后端 AOCI 与协作规范](../AGENTS.md)：后端架构所有权、契约发布、插件和交付规则，以及如何在新机器接入。
+
 [三仓审计与优化 Todo](handoff/optimization-todo.md)：部署、插件、前端组件及跨仓质量检查的优先级、源码依据和验收条件。
 
 [节点后台工作区](decisions/0196-node-admin-gateway.md)说明如何通过既有内网配对切换节点后台。
