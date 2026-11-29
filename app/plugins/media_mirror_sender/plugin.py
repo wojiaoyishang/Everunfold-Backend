@@ -45,6 +45,6 @@ plugin = define_plugin(
     version="1.0.0",
     author="Everunfold",
     preview="asset:assets/preview.webp",
-    readme="在前端工作区启用「媒体镜像接收」后，从「设置 → 媒体镜像」配置发送目标并查看投递状态。",
+    readme="在「设置 → 内容分发 → 媒体镜像发送」预设推送目标，启用发送后可查看投递状态。",
     setup=setup,
 )
