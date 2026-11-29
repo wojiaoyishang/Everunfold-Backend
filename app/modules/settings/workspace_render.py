@@ -50,7 +50,8 @@ RESPONSE_HEADERS = {
 }
 PRIVATE = {
     "cache-control": "private, no-store",
-    "referrer-policy": "no-referrer",
+    # Same-origin HTML form POSTs must retain their Origin for the gateway CSRF check.
+    "referrer-policy": "same-origin",
     "x-content-type-options": "nosniff",
     "x-robots-tag": "noindex, nofollow",
 }

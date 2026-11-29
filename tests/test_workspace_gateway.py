@@ -95,6 +95,7 @@ def test_browser_handoff_and_scoped_business_api(monkeypatch: pytest.MonkeyPatch
         )
         response = client.patch(path, headers={"origin": origin, "authorization": "ignored"})
         assert response.json() == {"node": "b"} and "set-cookie" not in response.headers
+        assert response.headers["referrer-policy"] == "same-origin"
         assert client.get("/internal/settings/status").status_code == 403
         assert client.get("/metrics").status_code == 403
         assert client.get("/admin", headers={"host": "a.work.example.org"}).status_code == 401
