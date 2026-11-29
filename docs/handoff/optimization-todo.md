@@ -22,9 +22,9 @@
 
 ## 后端 Todo
 
-- [ ] **BE-01 · P1 · 让 API 和部署助手对迁移就绪给出同一个答案。** [运行时检查](../../app/core/database.py#L39)用 `scalar()` 读一行，[部署检查](../../deploy/config_probes.py#L68)比较全部版本；若数据库同时有目标 head 和另一行，API 可能就绪而部署助手拒绝启动。保留[源码迁移 head 测试](../../tests/test_database_init.py#L24)，另为数据库实际版本集合制定同一判定。
+- [x] **BE-01 · P1 · 让 API 和部署助手对迁移就绪给出同一个答案。** [运行时](../../app/core/database.py#L39)现在与[预检](../../deploy/config_probes.py#L68)都要求版本集合仅含目标 head。[隔离 PostgreSQL 回归](../../tests/test_readiness_postgres.py)验证了空表、旧版、目标版和两种插入顺序的混合版本。
   **验收：** 无版本、旧版本、仅目标版本、含目标的多版本分别覆盖；只有「仅目标」可以就绪；`/health/ready` 和部署预检一致。使用隔离库，不自动修复或改写迁移记录。
-- [ ] **BE-02 · P1 · 让 UTF-8 资源读取不依赖操作系统区域设置。** [语言包加载器](../../app/core/i18n.py#L44)读取 TOML、JSON 时未声明编码。中文 Windows 下导入 API 时在第 52 行出现 `UnicodeDecodeError`，同一组测试加 `-X utf8` 后通过。先修仓库明确为 UTF-8 的资源及相应导出工具，不改用户上传内容的编码约定。
+- [x] **BE-02 · P1 · 让 UTF-8 资源读取不依赖操作系统区域设置。** [语言包加载器](../../app/core/i18n.py#L44)以二进制读取标准 TOML、以 UTF-8 读取 JSON；运营和页面契约导出也固定 UTF-8/LF。没有改变用户上传内容。
   **验收：** Windows 默认中文代码页、不设置 `PYTHONUTF8` 能加载中英文语言包并完成公开接口测试；Linux 也通过。记录真实文件路径，但错误信息不回显私有配置。
 - [ ] **BE-03 · P2 · 明确哪些第一方插件可移除，消除未声明的强依赖。** [维护服务](../../app/modules/maintenance/service.py#L30)、[AI 写作](../../app/plugins/ai_writing/service.py#L23)和 [Alembic 环境](../../migrations/env.py#L33)直接导入具体插件模块。后台「停用」与从发行包「移除源码」不是同一回事。先列宿主必带、可选、仅迁移需要的依赖，再给可选调用建立窄接口；不把 ORM 整体放进 SDK。
   **验收：** 最小发行包能装配 API 并读取历史迁移；缺少可选插件时，仅对应能力不可用或得到具名诊断。既有数据和迁移历史不删除，已启用插件的行为不变。

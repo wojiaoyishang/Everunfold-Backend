@@ -177,7 +177,9 @@ def build_schema() -> dict[str, Any]:
 
 def main() -> None:
     (Path(__file__).resolve().parents[1] / "contracts/pages-v1.schema.json").write_text(
-        json.dumps(build_schema(), ensure_ascii=False, indent=2) + "\n"
+        json.dumps(build_schema(), ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
 
 

@@ -38,6 +38,8 @@ Everunfold 是一个 **vibe coding 项目**。项目发起人 [@wojiaoyishang](h
 
 ## 部署与本地运行
 
+同机运行前后端，使用[独立部署向导](https://github.com/wojiaoyishang/Everunfold-Deploy)；仅部署后端节点时使用下表。本仓向导与统一向导不要管理同一实例。
+
 前后端各自提供统一的根目录入口，生成并维护根目录 `config.yaml`。密钥自动生成且可编辑，PostgreSQL / Redis 与后端就绪情况可在彩色配置助手中检测。
 
 | 部署方式        | 在本仓库根目录执行    |

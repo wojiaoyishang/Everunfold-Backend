@@ -41,7 +41,8 @@ class I18n:
         root = Path(__file__).resolve().parents[1]
         owners = [("core", root / "locales")]
         for manifest in sorted((root / "modules").glob("*/manifest.toml")):
-            meta = tomllib.loads(manifest.read_text())
+            with manifest.open("rb") as stream:
+                meta = tomllib.load(stream)
             owners.append((meta["id"], manifest.parent / "locales"))
         catalogs: dict[str, dict[str, str]] = {locale: {} for locale in LOCALES}
         for namespace, folder in owners:
@@ -49,7 +50,7 @@ class I18n:
                 path = folder / f"{locale}.json"
                 if not path.exists():
                     continue
-                for key, value in json.loads(path.read_text()).items():
+                for key, value in json.loads(path.read_text(encoding="utf-8")).items():
                     full = f"{namespace}.{key}"
                     if full in catalogs[locale] or not isinstance(value, str):
                         raise RuntimeError("Invalid or duplicate translation key")

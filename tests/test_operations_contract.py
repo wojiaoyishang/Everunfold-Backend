@@ -12,7 +12,7 @@ from tools.export_operations_contract import build_schema
 
 
 def test_operations_contract_and_permissions() -> None:
-    assert json.loads(Path("contracts/operations-v1.schema.json").read_text()) == build_schema()
+    assert json.loads(Path("contracts/operations-v1.schema.json").read_bytes()) == build_schema()
     assert route_permission("/v1/admin/comments/query", "POST", {}) == ("comments:read", True)
     assert route_permission("/v1/admin/comments/moderate", "POST", {}) == (
         "comments:moderate",

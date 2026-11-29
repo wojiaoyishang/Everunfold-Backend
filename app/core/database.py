@@ -38,8 +38,8 @@ class Database:
 
     async def schema_is_current(self) -> bool:
         async with self.engine.connect() as connection:
-            revision = await connection.scalar(text("SELECT version_num FROM alembic_version"))
-            return bool(revision == SCHEMA_REVISION)
+            revisions = await connection.scalars(text("SELECT version_num FROM alembic_version"))
+            return set(revisions) == {SCHEMA_REVISION}
 
     async def close(self) -> None:
         await self.engine.dispose()

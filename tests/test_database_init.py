@@ -6,6 +6,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -13,6 +14,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import func, select, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.core.config import DatabaseConfig, load_settings
 from app.core.database import SCHEMA_REVISION, Database
@@ -24,6 +26,26 @@ from app.modules.content.models import Comment, CommentLike, Content
 def test_runtime_schema_revision_matches_alembic_head() -> None:
     config = Config(str(Path(__file__).resolve().parents[1] / "migrations" / "alembic.ini"))
     assert ScriptDirectory.from_config(config).get_heads() == [SCHEMA_REVISION]
+
+
+@pytest.mark.parametrize(
+    ("revisions", "expected"),
+    [
+        ([], False),
+        (["old"], False),
+        ([SCHEMA_REVISION], True),
+        ([SCHEMA_REVISION, "old"], False),
+        (["old", SCHEMA_REVISION], False),
+    ],
+)
+def test_readiness_requires_the_complete_revision_set(revisions: list[str], expected: bool) -> None:
+    database = Database.__new__(Database)
+    database.engine = MagicMock(spec=AsyncEngine)
+    connection = MagicMock(spec=AsyncConnection)
+    database.engine.connect.return_value.__aenter__.return_value = connection
+    connection.scalars.return_value = iter(revisions)
+    assert asyncio.run(database.schema_is_current()) is expected
+    connection.scalars.assert_awaited_once()
 
 
 @pytest.mark.skipif(

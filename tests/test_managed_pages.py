@@ -700,7 +700,7 @@ def test_page_contract_matches_published_source() -> None:
 
     from tools.export_pages_contract import build_schema
 
-    assert json.loads(Path("contracts/pages-v1.schema.json").read_text()) == build_schema()
+    assert json.loads(Path("contracts/pages-v1.schema.json").read_bytes()) == build_schema()
 
 
 def test_page_source_can_exceed_small_settings_transport_limit(pages: AccountsTest) -> None:
