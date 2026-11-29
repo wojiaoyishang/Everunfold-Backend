@@ -58,6 +58,8 @@ def test_monitor_requires_separate_credentials_and_loads_without_storage(
             assert_envelope(client.get("/_nodes/query-cache?hours=1"), 401)
             assert_envelope(client.get("/_nodes/sync-access?minutes=invalid"), 401)
             assert_envelope(client.get("/_nodes/status"), 401)
+            assert_envelope(client.get("/_nodes/workspace-domain"), 401)
+            assert_envelope(client.post("/_nodes/workspace-domain", json={}), 401)
             assert_envelope(client.post("/_nodes/manage", json={}), 401)
             assert_envelope(client.post("/_nodes/login", data={"password": PASSWORD}), 403)
             assert (
@@ -100,6 +102,13 @@ def test_monitor_requires_separate_credentials_and_loads_without_storage(
                 client.post("/_nodes/manage", headers={"Origin": ORIGIN}, content="wrong"), 415
             )
             assert_envelope(client.post("/_nodes/manage", headers={"Origin": ORIGIN}, json={}), 422)
+            path = "/_nodes/workspace-domain"
+            assert_envelope(client.get(path), 503)
+            assert_envelope(
+                client.post(path, json={}, headers={"Origin": "https://other.example"}), 403
+            )
+            assert_envelope(client.post(path, content="x", headers={"Origin": ORIGIN}), 415)
+            assert_envelope(client.post(path, json={}, headers={"Origin": ORIGIN}), 422)
             assert client.post("/_nodes/logout", headers={"Origin": ORIGIN}).status_code == 200
             assert COOKIE_NAME not in client.cookies
             assert client.get("/_nodes/status").status_code == 401

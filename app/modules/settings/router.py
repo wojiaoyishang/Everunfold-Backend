@@ -11,7 +11,7 @@ from app.core.schemas import ErrorResponse, PublicResponse
 from app.modules.auth.business_auth import authorize_business
 from app.modules.auth.permissions import Actor
 from app.modules.auth.router import auth_runtime, cookie
-from app.modules.auth.service import AuthService
+from app.modules.auth.service import AuthFailure, AuthService
 from app.modules.comments.discussion import save_discussion_settings, settings_from_data
 from app.modules.comments.discussion_schema import DiscussionSettings
 from app.modules.settings.cdn import require_cdn_admin, save_cdn
@@ -73,6 +73,11 @@ async def access(request: Request) -> AsyncIterator[Access]:
 
 Authorized = Annotated[Access, Depends(access, scope="function")]
 PRIVATE_RULES = {"Cache-Control": "private, no-store"}
+
+
+def require_site_admin(ctx: Authorized) -> None:
+    if ctx.actor.role != "admin" or ctx.actor.auth_method != "session":
+        raise AuthFailure(403, 40364, "仅限通过浏览器登录的站点管理员")
 
 
 @router.get("/settings/cdn", response_model=PublicResponse[CdnState])

@@ -340,4 +340,4 @@ setup 的“日志”分组提供 `API_LOG_LEVEL`、`WORKER_LOG_LEVEL`、`SCHEDU
 
 ## 多前端后台切换
 
-在「节点控制台 → 远程后台工作区域名模板」中填写 `https://{node}.workspace.example.com`。把 `*.workspace.example.com` 的 DNS 和证书配置到反代，保留 Host，HTTP 与 WebSocket 均转发到后端端口。节点继续通过内部接收地址配对。配置示例见 [节点后台工作区](../docs/decisions/0196-node-admin-gateway.md)。
+后台「设置 → 节点状态与维护」和后端 `/_nodes` 可以在线修改此模板。部署助手「节点控制台」提供默认值，例如 `https://{node}.workspace.example.com`。把 `*.workspace.example.com` 的 DNS 和证书配置到反代，保留 Host，HTTP 与 WebSocket 均转发到后端端口。节点继续通过内部接收地址配对。配置示例见 [节点后台工作区](../docs/decisions/0196-node-admin-gateway.md)。

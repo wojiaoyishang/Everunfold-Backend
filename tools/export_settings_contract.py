@@ -11,7 +11,7 @@ from app.modules.settings.schemas import SettingsContract
 def build_schema() -> dict[str, Any]:
     schema = SettingsContract.model_json_schema()
     schema["$schema"] = "http://json-schema.org/draft-07/schema#"
-    schema["x-everunfold-contract-version"] = "1.61.0"
+    schema["x-everunfold-contract-version"] = "1.62.0"
     schema["x-everunfold-language-regions"] = LANGUAGE_REGIONS
     schema["x-everunfold-operations"] = [
         {
@@ -26,6 +26,19 @@ def build_schema() -> dict[str, Any]:
             "path": "/v1/admin/extensions/active-backend",
             "method": "GET",
             "response": "active_backend_plugins",
+        },
+        {
+            "name": "readWorkspaceDomain",
+            "path": "/v1/admin/settings/workspace-domain",
+            "method": "GET",
+            "response": "workspace_domain",
+        },
+        {
+            "name": "saveWorkspaceDomain",
+            "path": "/v1/admin/settings/workspace-domain",
+            "method": "PATCH",
+            "input": "save_workspace_domain",
+            "response": "workspace_domain",
         },
         {
             "name": "openNodeWorkspace",

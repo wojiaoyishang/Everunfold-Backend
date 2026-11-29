@@ -19,7 +19,8 @@ def add_node_console_fields(ctx: Context, add, value):
             valid=workspace_origin_template,
             hint=(
                 "例如 https://{node}.workspace.example.com。"
-                "将泛域名的 HTTPS 和 WebSocket 转发到后端，保留 Host。留空使用本机后台。"
+                "这是部署默认值。后台「节点状态与维护」和后端 /_nodes 可覆盖。"
+                "将泛域名转发到后端并保留 Host。"
             ),
         )
     monitor = ctx.config.get("nodes_monitor", {})

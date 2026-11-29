@@ -16,6 +16,9 @@ BACKEND_BASE_URL = "http://127.0.0.1:8001"
 # 相对路径以本配置文件所在目录为准。
 # frontend_nodes_file = "./frontend-nodes.toml"
 
+# 远程后台工作区域名的部署默认值。站点设置和后端 /_nodes 可在线覆盖。
+# admin_workspace_origin = "https://{node}.workspace.example.org"
+
 [nodes_monitor]
 enabled = false
 # 控制台优先使用 BACKEND_BASE_URL；setup 可配置启用开关、密码和会话密钥。
@@ -27,9 +30,6 @@ enabled = false
 # password_hash = "在本地填写工具输出的哈希"
 session_secret_env = "EVERUNFOLD_NODES_SESSION_SECRET"
 session_seconds = 1800
-
-# Optional delegated admin. Route this wildcard host (HTTP and WebSocket) to FastAPI.
-# admin_workspace_origin = "https://{node}.workspace.example.org"
 
 [project]
 key = "lovepikachu"            # 唯一项目标识，前缀根为 lovepikachu:

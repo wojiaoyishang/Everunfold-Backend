@@ -61,6 +61,11 @@
     .resource dd { text-align: right; font-variant-numeric: tabular-nums; }
     .detail { margin-top: .4rem; color: var(--muted); overflow-wrap: anywhere; }
     .query-panel { margin: .85rem 0; padding: 1rem; }
+    .workspace-fields { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; border: 0; padding: 0; margin: .8rem 0; min-width: 0; }
+    .workspace-fields label { display: grid; gap: .25rem; min-width: 0; }
+    .workspace-fields [hidden] { display: none; }
+    .workspace-fields .template { flex: 1 1 20rem; }
+    #workspace-effective { overflow-wrap: anywhere; }
     .query-panel select { padding: .4rem .6rem; background: var(--panel); color: var(--text); }
     .query-caption { margin: .45rem 0; font-size: .88rem; }
     .query-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: .75rem 1rem; }
@@ -115,6 +120,30 @@
       <p id="notice" role="status"></p>
       <p id="operation" role="status"></p>
       <dl id="health" class="health"></dl>
+      <section class="panel query-panel" aria-labelledby="workspace-heading">
+        <header class="node-heading">
+          <h2 id="workspace-heading">远程后台工作区域名模板</h2>
+          <button id="workspace-reload" type="button">重新读取</button>
+        </header>
+        <p class="query-caption muted">当前生效模板　<code id="workspace-effective">—</code></p>
+        <form id="workspace-form">
+          <fieldset id="workspace-fields" class="workspace-fields" disabled>
+            <label>配置方式
+              <select id="workspace-mode">
+                <option value="deployment">使用部署默认值</option>
+                <option value="custom">自定义域名模板</option>
+                <option value="disabled">停用远程后台</option>
+              </select>
+            </label>
+            <label id="workspace-custom" class="template" hidden>域名模板
+              <input id="workspace-template" placeholder="https://{node}.workspace.example.com" maxlength="300" spellcheck="false" autocomplete="off" aria-describedby="workspace-hint">
+            </label>
+            <button id="workspace-save" type="submit" class="primary" disabled>保存更改</button>
+          </fieldset>
+          <p id="workspace-hint" class="query-caption muted">将 {node} 放在最左侧子域，并将通配 DNS、HTTPS 证书和反向代理配置到后端。更换域名后，已打开的远程后台需要重新连接。</p>
+          <p id="workspace-message" role="status"></p>
+        </form>
+      </section>
       <section class="panel query-panel" aria-labelledby="sync-access-heading">
         <header class="node-heading">
           <h2 id="sync-access-heading">同步来访记录</h2>
@@ -205,6 +234,66 @@
     }
     if (document.body.dataset.mode === "dashboard") {
       const byId = (id) => document.getElementById(id);
+      const workspaceMode = byId("workspace-mode");
+      const workspaceTemplate = byId("workspace-template");
+      let workspace = null;
+      let workspaceBusy = false;
+
+      function workspaceFields() {
+        const custom = workspaceMode.value === "custom";
+        byId("workspace-custom").hidden = !custom;
+        workspaceTemplate.disabled = !custom;
+        workspaceTemplate.required = custom;
+        byId("workspace-fields").disabled = workspaceBusy || !workspace;
+        byId("workspace-reload").disabled = workspaceBusy;
+        byId("workspace-save").disabled = !workspace || workspaceBusy || (
+          workspaceMode.value === workspace.mode && (!custom || workspaceTemplate.value.trim() === workspace.template)
+        );
+      }
+
+      async function requestWorkspace(save = false) {
+        if (workspaceBusy || (save && !workspace)) return;
+        workspaceBusy = true;
+        workspaceFields();
+        const message = byId("workspace-message");
+        message.className = "muted";
+        message.textContent = save ? "正在保存…" : "正在读取配置…";
+        try {
+          const options = { cache: "no-store" };
+          if (save) Object.assign(options, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              expected_revision: workspace.revision, mode: workspaceMode.value,
+              template: workspaceMode.value === "custom" ? workspaceTemplate.value.trim() : null,
+            }),
+          });
+          const response = await fetch("/_nodes/workspace-domain", options);
+          if (response.status === 401) { location.replace("/_nodes"); return; }
+          const envelope = await response.json();
+          if (!response.ok || !envelope.success) throw new Error(envelope.msg || "未能读取配置。");
+          workspace = envelope.data;
+          workspaceMode.value = workspace.mode;
+          workspaceTemplate.value = workspace.template ?? workspace.deployment_template ?? "";
+          byId("workspace-effective").textContent = workspace.effective_template ?? "未启用";
+          message.className = "good";
+          message.textContent = save ? "已保存。" : "";
+        } catch (error) {
+          message.className = "bad";
+          message.textContent = error.message || "连接失败，请重试。";
+        } finally {
+          workspaceBusy = false;
+          workspaceFields();
+        }
+      }
+      byId("workspace-reload").addEventListener("click", () => void requestWorkspace());
+      workspaceMode.addEventListener("change", workspaceFields);
+      workspaceTemplate.addEventListener("input", workspaceFields);
+      byId("workspace-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        void requestWorkspace(true);
+      });
+      void requestWorkspace();
+
       const editor = byId("editor");
       let revision = null;
       let action = null;

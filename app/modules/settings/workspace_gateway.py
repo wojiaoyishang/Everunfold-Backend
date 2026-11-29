@@ -16,11 +16,13 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.core.plugins.routes import plugin_route_policy
 from app.core.responses import JSONResponseFail
 from app.core.runtime import Runtime
-from app.core.workspace_address import workspace_host, workspace_origin
+from app.core.workspace_address import issued_workspace_host, workspace_host, workspace_origin
 from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure, AuthService
 from app.modules.content.models import SiteSettings
 from app.modules.settings.node_registry import NodeBinding, read_targets
+from app.modules.settings.service import SettingsService
+from app.modules.settings.workspace_domain import read_workspace_domain
 from app.modules.settings.workspace_render import PRIVATE, forward_document, render_path, safe_path
 from app.modules.settings.workspace_sessions import (
     SESSION_SECONDS,
@@ -124,16 +126,20 @@ async def current_target(runtime: Runtime, grant: WorkspaceGrant) -> NodeBinding
 
 
 class WorkspaceGateway:
-    def __init__(self, app: ASGIApp, template: str):
+    def __init__(self, app: ASGIApp, template: str | None, primary_origin: str | None = None):
         self.app = app
-        self.template = template
+        self.deployment_template = template
+        self.primary_host = urlsplit(primary_origin or "").netloc.lower()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in {"http", "websocket"}:
             return await self.app(scope, receive, send)
         headers = Headers(scope=scope)
         host = headers.get("host", "").lower()
-        if not workspace_host(self.template, host):
+        if host == self.primary_host or (
+            not issued_workspace_host(host)
+            and not (self.deployment_template and workspace_host(self.deployment_template, host))
+        ):
             return await self.app(scope, receive, send)
         started = False
 
@@ -167,9 +173,20 @@ class WorkspaceGateway:
         self, scope: Scope, receive: Receive, send: Send, headers: Headers, host: str
     ) -> None:
         runtime: Runtime = scope["app"].state.runtime
-        origin = self.template.split(":", 1)[0] + "://" + host
         path, method = scope["path"], scope.get("method", "GET")
         ws = scope["type"] == "websocket"
+        cookies = HTTPConnection(scope).cookies
+        if path != BOOT and not any(
+            name in cookies
+            for name in ("__Host-everunfold-workspace", "everunfold-workspace-local")
+        ):
+            raise AuthFailure(401, 40128, "请从站点后台打开工作区")
+        async with runtime.database.session_factory() as db:
+            domain = await read_workspace_domain(SettingsService(db, runtime.settings))
+        template = domain.effective_template
+        if not template or not workspace_host(template, host):
+            raise AuthFailure(401, 40128, "工作区域名已变更，请从站点后台重新连接")
+        origin = template.split(":", 1)[0] + "://" + host
         if path == BOOT and not ws:
             response = await exchange(scope, receive, runtime, origin)
             return await response(scope, receive, send)
@@ -178,12 +195,9 @@ class WorkspaceGateway:
             (ws or method not in {"GET", "HEAD"}) and browser_origin != origin
         ):
             raise AuthFailure(403, 40310, "工作区请求来源无效")
-        token = HTTPConnection(scope).cookies.get(workspace_cookie(origin), "")
+        token = cookies.get(workspace_cookie(origin), "")
         grant = await load_grant(runtime, "session", token, origin)
-        if (
-            not grant
-            or workspace_origin(self.template, grant.node, grant.parent, grant.user) != origin
-        ):
+        if not grant or workspace_origin(template, grant.node, grant.parent, grant.user) != origin:
             raise AuthFailure(401, 40128, "工作区会话已过期")
         target = await current_target(runtime, grant)
         if path == KEEP and method == "POST" and not ws:
@@ -258,6 +272,7 @@ class WorkspaceGateway:
                 "/v1/admin/access",
                 "/v1/admin/api-key-applications",
                 "/v1/admin/maintenance/",
+                "/v1/admin/settings/workspace-domain",
             )
         ) and method not in {"GET", "HEAD"}:
             api = False

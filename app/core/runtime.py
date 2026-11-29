@@ -43,9 +43,7 @@ class Runtime:
             password_limiter=CapacityLimiter(2),
             workspace_http=httpx.AsyncClient(
                 trust_env=False, timeout=httpx.Timeout(30, connect=4), follow_redirects=False
-            )
-            if settings.admin_workspace_origin
-            else None,
+            ),
         )
 
     async def close(self) -> None:

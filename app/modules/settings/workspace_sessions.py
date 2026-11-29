@@ -14,12 +14,14 @@ from app.core.plugins.frontend_identity import verify_frontend_node
 from app.core.responses import JSONResponseSuccess
 from app.core.runtime import Runtime
 from app.core.schemas import PublicResponse
-from app.core.workspace_address import workspace_host, workspace_origin
+from app.core.workspace_address import issued_workspace_host, workspace_host, workspace_origin
 from app.modules.auth.router import auth_runtime, cookie
 from app.modules.auth.service import AuthFailure
 from app.modules.settings.node_plugin_schemas import WorkspaceTicket
 from app.modules.settings.node_registry import NodeId, read_targets
-from app.modules.settings.router import Authorized
+from app.modules.settings.router import PRIVATE_RULES, Authorized, require_site_admin
+from app.modules.settings.workspace_domain import read_workspace_domain, save_workspace_domain
+from app.modules.settings.workspace_domain_schemas import SaveWorkspaceDomain, WorkspaceDomainState
 
 router = APIRouter(tags=["extensions"])
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -62,6 +64,25 @@ async def load_grant(runtime: Runtime, kind: str, token: str, origin: str) -> Wo
     return grant if grant.origin == origin else None
 
 
+@router.get(
+    "/v1/admin/settings/workspace-domain", response_model=PublicResponse[WorkspaceDomainState]
+)
+async def get_workspace_domain(ctx: Authorized) -> JSONResponseSuccess:
+    require_site_admin(ctx)
+    return JSONResponseSuccess(data=await read_workspace_domain(ctx.service), headers=PRIVATE_RULES)
+
+
+@router.patch(
+    "/v1/admin/settings/workspace-domain", response_model=PublicResponse[WorkspaceDomainState]
+)
+async def update_workspace_domain(
+    payload: SaveWorkspaceDomain, ctx: Authorized
+) -> JSONResponseSuccess:
+    require_site_admin(ctx)
+    state = await save_workspace_domain(ctx.service, payload, user_id=ctx.actor.id)
+    return JSONResponseSuccess(data=state, headers=PRIVATE_RULES)
+
+
 @router.post(
     "/v1/admin/frontend-nodes/{node_id}/workspace-session",
     response_model=PublicResponse[WorkspaceTicket],
@@ -70,12 +91,13 @@ async def open_workspace(node_id: NodeId, request: Request, ctx: Authorized) -> 
     runtime = auth_runtime(request)
     parent = request.headers.get("origin", "")
     primary = cookie(request)
-    template = runtime.settings.admin_workspace_origin
     if ctx.actor.auth_method != "session" or not primary or not parent:
         raise AuthFailure(403, 40310, "工作区需要已登录的后台会话")
+    template = (await read_workspace_domain(ctx.service)).effective_template
     if not template:
-        raise AuthFailure(409, 40927, "部署尚未配置节点工作区域名")
-    if workspace_host(template, urlsplit(parent).netloc):
+        raise AuthFailure(409, 40927, "远程后台工作区域名尚未启用")
+    parent_host = urlsplit(parent).netloc
+    if issued_workspace_host(parent_host) and workspace_host(template, parent_host):
         raise AuthFailure(403, 40310, "请从站点后台切换节点")
     target = (await read_targets(ctx.service.session, runtime.settings)).get(node_id)
     if not target or not target.enabled or not target.settings_receiver_url:

@@ -25,7 +25,7 @@ from app.modules.auth.service import AuthFailure
 from app.modules.content.models import SiteSettings
 from app.modules.settings.models import SettingsAudit
 from app.modules.settings.node_registry import read_targets
-from app.modules.settings.router import Authorized
+from app.modules.settings.router import Authorized, require_site_admin
 
 router = APIRouter(prefix="/v1/admin/settings/real-ip", tags=["settings"])
 PRIVATE = {"Cache-Control": "private, no-store"}
@@ -48,14 +48,9 @@ async def refresh_ip_policy(runtime: Runtime, cache: RequestIPCache) -> None:
         await asyncio.sleep(REFRESH_SECONDS)
 
 
-def require_admin(ctx: Authorized) -> None:
-    if ctx.actor.role != "admin" or ctx.actor.auth_method != "session":
-        raise AuthFailure(403, 40364, "仅限通过浏览器登录的站点管理员")
-
-
 @router.get("", response_model=PublicResponse[SavedRequestIPPolicy])
 async def get_policy(ctx: Authorized) -> JSONResponseSuccess:
-    require_admin(ctx)
+    require_site_admin(ctx)
     return JSONResponseSuccess(data=await read_ip_policy(ctx.service.session), headers=PRIVATE)
 
 
@@ -63,7 +58,7 @@ async def get_policy(ctx: Authorized) -> JSONResponseSuccess:
 async def save_policy(
     payload: SaveRequestIPPolicy, ctx: Authorized, request: Request
 ) -> JSONResponseSuccess:
-    require_admin(ctx)
+    require_site_admin(ctx)
     site = await ctx.service.site(locked=True)
     prior = SavedRequestIPPolicy.model_validate(site.data.get(STORE_KEY, {}))
     if prior.revision != payload.expected_revision:
@@ -87,7 +82,7 @@ async def save_policy(
 
 @router.get("/diagnostics", response_model=PublicResponse[RequestIPDiagnostic])
 async def diagnostics(request: Request, ctx: Authorized, node_id: str = "") -> JSONResponseSuccess:
-    require_admin(ctx)
+    require_site_admin(ctx)
     ticket = None
     if node_id:
         node = (await read_targets(ctx.service.session, ctx.service.config)).get(node_id)

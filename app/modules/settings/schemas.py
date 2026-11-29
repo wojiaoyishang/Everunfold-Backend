@@ -100,6 +100,7 @@ from app.modules.settings.translation_schemas import (
     TranslationState as TranslationSettingsState,
 )
 from app.modules.settings.urls import safe_url as safe_url
+from app.modules.settings.workspace_domain_schemas import SaveWorkspaceDomain, WorkspaceDomainState
 from app.modules.shortcodes.schemas import (
     PreviewShortcode,
     PublicShortcode,
@@ -608,6 +609,8 @@ class SettingsContract(PublicModel):
     node_plugin_change: NodePluginChange
     active_backend_plugins: PublicResponse[list[str]]
     workspace_ticket: PublicResponse[WorkspaceTicket]
+    workspace_domain: PublicResponse[WorkspaceDomainState]
+    save_workspace_domain: SaveWorkspaceDomain
     node_workspace: PublicResponse[NodeWorkspace]
     node_presence: PublicResponse[list[NodePresence]]
     watch_task: WatchTask
