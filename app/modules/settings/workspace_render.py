@@ -50,8 +50,7 @@ RESPONSE_HEADERS = {
 }
 PRIVATE = {
     "cache-control": "private, no-store",
-    # Same-origin HTML form POSTs must retain their Origin for the gateway CSRF check.
-    "referrer-policy": "same-origin",
+    "referrer-policy": "no-referrer",
     "x-content-type-options": "nosniff",
     "x-robots-tag": "noindex, nofollow",
 }
@@ -114,7 +113,7 @@ async def forward_document(
             "authorization": "Bearer " + secret,
             "accept-encoding": "identity",
             "x-everunfold-workspace-path": path,
-            "x-everunfold-workspace-origin": grant.origin,
+            "x-everunfold-workspace-origin": grant.parent,
             "x-everunfold-workspace-parent": grant.parent,
             "x-everunfold-node-id": grant.node,
             "x-everunfold-source-epoch": grant.epoch,
@@ -150,17 +149,17 @@ async def forward_document(
         if location := upstream.headers.get("location"):
             parts = urlsplit(location)
             if (
-                parts.netloc and f"{parts.scheme}://{parts.netloc}" != grant.origin
+                parts.netloc and f"{parts.scheme}://{parts.netloc}" != grant.parent
             ) or not safe_path(parts.path):
                 raise AuthFailure(502, 50227, "目标节点返回了工作区之外的跳转")
             out["location"] = location
         out.update(PRIVATE)
-        # Separate CSP policies are intersected, preserving the renderer's own directives.
+        # Relay responses are data, never top-level executable documents.
         response_headers = list(Headers(out).raw)
         response_headers.append(
             (
                 b"content-security-policy",
-                f"frame-ancestors 'self' {grant.parent}; object-src 'none'".encode(),
+                b"sandbox; default-src 'none'; frame-ancestors 'none'",
             )
         )
         await send(

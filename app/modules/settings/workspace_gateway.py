@@ -1,32 +1,30 @@
-"""Route each dedicated workspace origin to its paired renderer and the shared API."""
+"""Relay an isolated workspace through the entry site's existing backend connection."""
 
 import asyncio
 import re
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 import httpx2 as httpx
-from fastapi import Request
 from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import HTTPConnection
-from starlette.responses import RedirectResponse, Response
+from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core.plugins.frontend_identity import verify_frontend_node
 from app.core.plugins.routes import plugin_route_policy
 from app.core.responses import JSONResponseFail
 from app.core.runtime import Runtime
-from app.core.workspace_address import issued_workspace_host, workspace_host, workspace_origin
 from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure, AuthService
 from app.modules.content.models import SiteSettings
 from app.modules.settings.node_registry import NodeBinding, read_targets
-from app.modules.settings.service import SettingsService
-from app.modules.settings.workspace_domain import read_workspace_domain
 from app.modules.settings.workspace_render import PRIVATE, forward_document, render_path, safe_path
 from app.modules.settings.workspace_sessions import (
     SESSION_SECONDS,
     WorkspaceGrant,
+    binding_id,
     grant_key,
     load_grant,
     store_grant,
@@ -36,72 +34,19 @@ BOOT = "/__workspace/open"
 KEEP = "/__workspace/renew"
 
 
-def workspace_cookie(origin: str) -> str:
-    return (
-        "__Host-everunfold-workspace"
-        if origin.startswith("https://")
-        else "everunfold-workspace-local"
-    )
+RELAY = "/__workspace/request"
+STATIC = (
+    "/_next/static/",
+    "/themes/",
+    "/content-features/",
+    "/__plugins/assets/",
+    "/__plugins/admin/assets/",
+)
 
 
-def set_workspace_cookie(response: Response, origin: str, value: str) -> None:
-    secure = origin.startswith("https://")
-    response.set_cookie(
-        workspace_cookie(origin),
-        value,
-        max_age=SESSION_SECONDS,
-        path="/",
-        secure=secure,
-        httponly=True,
-        samesite="none" if secure else "lax",
-    )
-    if secure:
-        # Supported browsers partition the session by the embedding site.
-        response.headers["set-cookie"] += "; Partitioned"
-
-
-async def exchange(scope: Scope, receive: Receive, runtime: Runtime, origin: str) -> Response:
-    request = Request(scope, receive)
-    if (
-        request.method != "POST"
-        or request.headers.get("content-type", "").split(";")[0]
-        != "application/x-www-form-urlencoded"
-    ):
-        raise AuthFailure(405, 40501, "请从站点后台打开工作区")
-    body = bytearray()
-    async for chunk in request.stream():
-        body.extend(chunk)
-        if len(body) > 8192:
-            raise AuthFailure(413, 41320, "请求过大")
-    try:
-        form = parse_qs(body.decode("ascii"), max_num_fields=2, strict_parsing=True)
-        ticket, path = form["ticket"][0], form["path"][0]
-        target = urlsplit(path)
-        if (
-            target.scheme
-            or target.netloc
-            or (path != KEEP and not re.fullmatch(r"/admin(?:/[^?#]*)?", target.path))
-            or not safe_path(target.path)
-            or target.path.startswith("/admin/_nodes")
-            or "\\" in path
-            or any(ord(c) < 32 or ord(c) == 127 for c in path)
-        ):
-            raise ValueError
-    except (KeyError, UnicodeError, ValueError):
-        raise AuthFailure(400, 40001, "工作区地址无效") from None
-    grant = await load_grant(runtime, "ticket", ticket, origin)
-    if not grant or grant.parent != request.headers.get("origin"):
-        raise AuthFailure(403, 40310, "工作区凭证已失效")
-    response = (
-        Response(content="", media_type="text/html", headers=PRIVATE)
-        if path == KEEP
-        else RedirectResponse(path, 303, headers=PRIVATE)
-    )
-    set_workspace_cookie(response, origin, await store_grant(runtime, "session", grant))
-    return response
-
-
-async def current_target(runtime: Runtime, grant: WorkspaceGrant) -> NodeBinding:
+async def current_target(
+    runtime: Runtime, grant: WorkspaceGrant, *, probe: bool = False
+) -> NodeBinding:
     async with runtime.database.session_factory() as db:
         user = await AuthService(db, runtime.settings.auth, runtime.password_limiter).require_user(
             grant.credential, None, write=False
@@ -118,28 +63,25 @@ async def current_target(runtime: Runtime, grant: WorkspaceGrant) -> NodeBinding
             not target
             or not target.enabled
             or not target.settings_receiver_url
+            or binding_id(target, runtime, grant.node) != grant.binding
             or not site
             or str(site.source_epoch) != grant.epoch
         ):
             raise AuthFailure(409, 40925, "节点配对已变更")
+        if probe:
+            await verify_frontend_node(runtime, db, grant.node)
         return target
 
 
 class WorkspaceGateway:
-    def __init__(self, app: ASGIApp, template: str | None, primary_origin: str | None = None):
+    def __init__(self, app: ASGIApp):
         self.app = app
-        self.deployment_template = template
-        self.primary_host = urlsplit(primary_origin or "").netloc.lower()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in {"http", "websocket"}:
             return await self.app(scope, receive, send)
         headers = Headers(scope=scope)
-        host = headers.get("host", "").lower()
-        if host == self.primary_host or (
-            not issued_workspace_host(host)
-            and not (self.deployment_template and workspace_host(self.deployment_template, host))
-        ):
+        if not scope["path"].startswith("/__workspace/"):
             return await self.app(scope, receive, send)
         started = False
 
@@ -150,7 +92,7 @@ class WorkspaceGateway:
             await send(message)
 
         try:
-            await self.workspace(scope, receive, track, headers, host)
+            await self.workspace(scope, receive, track, headers)
             return
         except AuthFailure as exc:
             status, code, message = exc.status, exc.code, exc.message
@@ -169,46 +111,66 @@ class WorkspaceGateway:
                 scope, receive, send
             )
 
-    async def workspace(
-        self, scope: Scope, receive: Receive, send: Send, headers: Headers, host: str
-    ) -> None:
+    async def workspace(self, scope: Scope, receive: Receive, send: Send, headers: Headers) -> None:
         runtime: Runtime = scope["app"].state.runtime
         path, method = scope["path"], scope.get("method", "GET")
         ws = scope["type"] == "websocket"
-        cookies = HTTPConnection(scope).cookies
-        if path != BOOT and not any(
-            name in cookies
-            for name in ("__Host-everunfold-workspace", "everunfold-workspace-local")
-        ):
-            raise AuthFailure(401, 40128, "请从站点后台打开工作区")
-        async with runtime.database.session_factory() as db:
-            domain = await read_workspace_domain(SettingsService(db, runtime.settings))
-        template = domain.effective_template
-        if not template or not workspace_host(template, host):
-            raise AuthFailure(401, 40128, "工作区域名已变更，请从站点后台重新连接")
-        origin = template.split(":", 1)[0] + "://" + host
-        if path == BOOT and not ws:
-            response = await exchange(scope, receive, runtime, origin)
+        if headers.get("service-worker") == "script":
+            raise AuthFailure(403, 40364, "工作区不支持注册服务工作线程")
+        if path == BOOT and not ws and method == "POST":
+            grant = await load_grant(runtime, "ticket", headers.get("x-workspace-ticket", ""))
+            if not grant or grant.parent != headers.get("origin"):
+                raise AuthFailure(403, 40310, "工作区凭证已失效")
+            await current_target(runtime, grant)
+            response = JSONResponse(
+                {
+                    "session": await store_grant(runtime, "session", grant),
+                    "assets": await store_grant(runtime, "assets", grant),
+                },
+                headers=PRIVATE,
+            )
             return await response(scope, receive, send)
-        browser_origin = headers.get("origin")
-        if (browser_origin and browser_origin != origin) or (
-            (ws or method not in {"GET", "HEAD"}) and browser_origin != origin
-        ):
-            raise AuthFailure(403, 40310, "工作区请求来源无效")
-        token = cookies.get(workspace_cookie(origin), "")
-        grant = await load_grant(runtime, "session", token, origin)
-        if not grant or workspace_origin(template, grant.node, grant.parent, grant.user) != origin:
+        if path.startswith("/__workspace/assets/") and not ws and method in {"GET", "HEAD"}:
+            asset_id, _, tail = path.removeprefix("/__workspace/assets/").partition("/")
+            logical = "/" + tail
+            if not safe_path(logical) or not logical.startswith(STATIC):
+                raise AuthFailure(404, 40420, "工作区资源不存在")
+            assets = await load_grant(runtime, "assets", asset_id)
+            if not assets:
+                raise AuthFailure(401, 40128, "工作区资源已过期")
+            owner = await current_target(runtime, assets)
+            prefix = ("/__workspace/assets/" + asset_id).encode()
+            if not scope["raw_path"].startswith(prefix + b"/"):
+                raise AuthFailure(400, 40001, "工作区地址无效")
+            return await forward_document(
+                {**scope, "path": logical, "raw_path": scope["raw_path"][len(prefix) :]},
+                receive,
+                send,
+                owner,
+                runtime,
+                assets,
+            )
+        token = headers.get("x-workspace-session", "")
+        grant = await load_grant(runtime, "session", token)
+        if not grant or headers.get("origin") != grant.parent:
             raise AuthFailure(401, 40128, "工作区会话已过期")
-        target = await current_target(runtime, grant)
+        target = await current_target(runtime, grant, probe=(path == KEEP))
         if path == KEEP and method == "POST" and not ws:
             await runtime.redis.expire(grant_key(runtime, "session", token), SESSION_SECONDS)
+            asset_id = headers.get("x-workspace-assets", "")
+            if asset_id and await load_grant(runtime, "assets", asset_id) == grant:
+                await runtime.redis.expire(grant_key(runtime, "assets", asset_id), SESSION_SECONDS)
             response = Response(status_code=204, headers=PRIVATE)
-            set_workspace_cookie(response, origin, token)
             return await response(scope, receive, send)
+        if not path.startswith(RELAY + "/"):
+            raise AuthFailure(404, 40420, "此地址不可用")
+        path = path[len(RELAY) :]
+        raw = scope.get("raw_path", b"")
+        if not raw.startswith(RELAY.encode() + b"/"):
+            raise AuthFailure(400, 40001, "工作区地址无效")
+        scope = {**scope, "path": path, "raw_path": raw[len(RELAY) :]}
         if not safe_path(path):
             raise AuthFailure(404, 40420, "此地址不可用")
-        if headers.get("service-worker") == "script":
-            raise AuthFailure(403, 40364, "工作区域名保留给当前后台会话")
         if path == "/_next/image" and not ws and method in {"GET", "HEAD"}:
             image = HTTPConnection(scope).query_params.get("url", "")
             if not (
@@ -272,7 +234,6 @@ class WorkspaceGateway:
                 "/v1/admin/access",
                 "/v1/admin/api-key-applications",
                 "/v1/admin/maintenance/",
-                "/v1/admin/settings/workspace-domain",
             )
         ) and method not in {"GET", "HEAD"}:
             api = False
@@ -289,7 +250,17 @@ class WorkspaceGateway:
         delegated["headers"] = [
             (k, v)
             for k, v in scope["headers"]
-            if k.lower() not in {b"authorization", b"cookie", b"origin", b"host", b"forwarded"}
+            if k.lower()
+            not in {
+                b"authorization",
+                b"cookie",
+                b"origin",
+                b"host",
+                b"forwarded",
+                b"x-workspace-session",
+                b"x-workspace-ticket",
+                b"x-workspace-assets",
+            }
             and not k.lower().startswith(b"x-forwarded-")
         ]
         h = MutableHeaders(scope=delegated)
@@ -308,6 +279,9 @@ class WorkspaceGateway:
                     if key in out:
                         del out[key]
                 out.update(PRIVATE)
+                out["content-security-policy"] = (
+                    "sandbox; default-src 'none'; frame-ancestors 'none'"
+                )
             await send(message)
 
         if ws:

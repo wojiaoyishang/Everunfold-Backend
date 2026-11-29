@@ -1,6 +1,6 @@
 # Everunfold 文档入口
 
-[节点后台工作区](decisions/0196-node-admin-gateway.md)说明工作区域名的在线配置和反向代理要求。
+[节点后台工作区](decisions/0196-node-admin-gateway.md)说明如何通过既有内网配对切换节点后台。
 
 [跨前端节点管理插件](development/node-plugin-management.md)说明节点选择、逐节点设置和 worker 重载。[ADR 0194](decisions/0194-node-plugin-management.md)
 

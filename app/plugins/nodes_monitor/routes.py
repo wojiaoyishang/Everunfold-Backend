@@ -20,10 +20,7 @@ from app.core.responses import JSONResponseFail, JSONResponseSuccess
 from app.core.runtime import Runtime
 from app.modules.auth.service import AuthFailure
 from app.modules.settings.nodes_schemas import MonitorStatus
-from app.modules.settings.service import SettingsService
 from app.modules.settings.sync_access import SYNC_WINDOWS, read_sync_access
-from app.modules.settings.workspace_domain import read_workspace_domain, save_workspace_domain
-from app.modules.settings.workspace_domain_schemas import SaveWorkspaceDomain
 
 from .deployment_schemas import DeploymentNodeChange
 from .management import manage_node
@@ -244,36 +241,6 @@ def monitor_router(access: MonitorAccess | None) -> APIRouter:
                     raise AuthFailure(413, 41320, "请求过大")
                 body.extend(chunk)
         return body
-
-    @router.api_route("/workspace-domain", methods=["GET", "POST"])
-    async def workspace_domain(request: Request) -> Response:
-        blocked = management_access(request)
-        if blocked is not None:
-            return blocked
-        runtime: Runtime | None = getattr(request.app.state, "runtime", None)
-        if runtime is None:
-            return JSONResponseFail(msg="节点管理暂不可用", status_code=503, headers=headers)
-        try:
-            async with runtime.database.session_factory() as session:
-                service = SettingsService(session, runtime.settings)
-                if request.method == "POST":
-                    change = SaveWorkspaceDomain.model_validate_json(await command_body(request))
-                    state = await save_workspace_domain(service, change, user_id=None)
-                else:
-                    state = await read_workspace_domain(service)
-        except (ValidationError, ClientDisconnect, TimeoutError):
-            return JSONResponseFail(
-                msg="请检查配置方式和域名模板，例如 https://{node}.workspace.example.com。",
-                status_code=422,
-                headers=headers,
-            )
-        except AuthFailure as exc:
-            return JSONResponseFail(
-                msg=exc.message, status_code=exc.status, code=exc.code, headers=headers
-            )
-        except (SQLAlchemyError, OSError):
-            return JSONResponseFail(msg="工作区域名配置暂不可用", status_code=503, headers=headers)
-        return JSONResponseSuccess(data=state, headers=headers)
 
     @router.post("/manage")
     async def manage(request: Request) -> Response:

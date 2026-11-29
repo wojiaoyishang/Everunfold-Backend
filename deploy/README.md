@@ -340,4 +340,4 @@ setup 的“日志”分组提供 `API_LOG_LEVEL`、`WORKER_LOG_LEVEL`、`SCHEDU
 
 ## 多前端后台切换
 
-后台「设置 → 节点状态与维护」和后端 `/_nodes` 可以在线修改此模板。部署助手「节点控制台」提供默认值，例如 `https://{node}.workspace.example.com`。把 `*.workspace.example.com` 的 DNS 和证书配置到反代，保留 Host，HTTP 与 WebSocket 均转发到后端端口。节点继续通过内部接收地址配对。配置示例见 [节点后台工作区](../docs/decisions/0196-node-admin-gateway.md)。
+从入口后台选择已启用、已配对的目标节点。入口前端通过现有连接访问后端，后端通过该节点的内部接收地址访问目标。工作区不需要额外域名或监听端口。升级及旧草稿注意事项见[节点后台工作区](../docs/decisions/0196-node-admin-gateway.md)。

@@ -463,17 +463,6 @@ class Settings(ConfigModel):
     celery: CeleryConfig = Field(default_factory=CeleryConfig)
     internal_auth: InternalAuthConfig = Field(default_factory=InternalAuthConfig)
     frontends: dict[str, FrontendConfig] = Field(default_factory=dict)
-    admin_workspace_origin: str | None = None
-
-    @field_validator("admin_workspace_origin")
-    @classmethod
-    def valid_workspace_origin(cls, template: str | None) -> str | None:
-        if template is None or not template.strip():
-            return None
-        from app.core.workspace_address import validate_template
-
-        return validate_template(template)
-
     nodes_monitor: NodesMonitorConfig = Field(default_factory=NodesMonitorConfig)
     runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)
     http: HTTPConfig = Field(default_factory=HTTPConfig)
@@ -486,6 +475,13 @@ class Settings(ConfigModel):
     media_mirror: MediaMirrorConfig = Field(default_factory=MediaMirrorConfig)
     _config_directory: Path = PrivateAttr(default=PROJECT_ROOT)
     _setup_frontend: tuple[str, FrontendConfig] | None = PrivateAttr(default=None)
+
+    @model_validator(mode="before")
+    @classmethod
+    def discard_retired_workspace_setting(cls, value: object) -> object:
+        if isinstance(value, dict) and "admin_workspace_origin" in value:
+            return {k: v for k, v in value.items() if k != "admin_workspace_origin"}
+        return value
 
     @property
     def setup_frontend(self) -> tuple[str, FrontendConfig] | None:

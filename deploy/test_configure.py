@@ -92,17 +92,9 @@ class Fixtures:
 
 class ModelTests(Fixtures, unittest.TestCase):
     @unittest.skipUnless(BACKEND, "Backend workspace setting")
-    def test_workspace_origin_roundtrip(self):
+    def test_workspace_requires_no_domain_setting(self):
         model = self.complete()
-        with self.assertRaises(ValueError):
-            self.edit(model, "workspace_origin", "http://{node}.work.example.org")
-        value = "https://{node}.work.example.org"
-        self.edit(model, "workspace_origin", value)
         model.save()
-        self.assertEqual(self.materialize().config["admin_workspace_origin"], value)
-        restored = self.model()
-        self.edit(restored, "workspace_origin", "")
-        restored.save()
         self.assertNotIn("admin_workspace_origin", self.materialize().config)
 
     def test_metrics_allowlist_resolves_docker_subnets(self):

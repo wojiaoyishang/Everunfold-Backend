@@ -5790,34 +5790,6 @@
       "title": "PublicResponse[TranslationState]",
       "type": "object"
     },
-    "PublicResponse_WorkspaceDomainState_": {
-      "additionalProperties": false,
-      "properties": {
-        "success": {
-          "default": true,
-          "title": "Success",
-          "type": "boolean"
-        },
-        "code": {
-          "default": 200,
-          "title": "Code",
-          "type": "integer"
-        },
-        "msg": {
-          "default": "请求成功",
-          "title": "Msg",
-          "type": "string"
-        },
-        "data": {
-          "$ref": "#/$defs/WorkspaceDomainState"
-        }
-      },
-      "required": [
-        "data"
-      ],
-      "title": "PublicResponse[WorkspaceDomainState]",
-      "type": "object"
-    },
     "PublicResponse_WorkspaceTicket_": {
       "additionalProperties": false,
       "properties": {
@@ -7452,44 +7424,6 @@
         "changes"
       ],
       "title": "SaveTranslations",
-      "type": "object"
-    },
-    "SaveWorkspaceDomain": {
-      "additionalProperties": false,
-      "properties": {
-        "mode": {
-          "enum": [
-            "deployment",
-            "custom",
-            "disabled"
-          ],
-          "title": "Mode",
-          "type": "string"
-        },
-        "template": {
-          "anyOf": [
-            {
-              "maxLength": 300,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Template"
-        },
-        "expected_revision": {
-          "minimum": 0,
-          "title": "Expected Revision",
-          "type": "integer"
-        }
-      },
-      "required": [
-        "mode",
-        "expected_revision"
-      ],
-      "title": "SaveWorkspaceDomain",
       "type": "object"
     },
     "SavedRequestIPPolicy": {
@@ -9204,68 +9138,6 @@
       "title": "WorkerPluginState",
       "type": "object"
     },
-    "WorkspaceDomainState": {
-      "additionalProperties": false,
-      "properties": {
-        "mode": {
-          "enum": [
-            "deployment",
-            "custom",
-            "disabled"
-          ],
-          "title": "Mode",
-          "type": "string"
-        },
-        "template": {
-          "anyOf": [
-            {
-              "maxLength": 300,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Template"
-        },
-        "revision": {
-          "minimum": 0,
-          "title": "Revision",
-          "type": "integer"
-        },
-        "deployment_template": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Deployment Template"
-        },
-        "effective_template": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Effective Template"
-        }
-      },
-      "required": [
-        "mode",
-        "revision",
-        "deployment_template",
-        "effective_template"
-      ],
-      "title": "WorkspaceDomainState",
-      "type": "object"
-    },
     "WorkspaceGroup": {
       "additionalProperties": false,
       "properties": {
@@ -9399,17 +9271,12 @@
     "WorkspaceTicket": {
       "additionalProperties": false,
       "properties": {
-        "origin": {
-          "title": "Origin",
-          "type": "string"
-        },
         "ticket": {
           "title": "Ticket",
           "type": "string"
         }
       },
       "required": [
-        "origin",
         "ticket"
       ],
       "title": "WorkspaceTicket",
@@ -9484,12 +9351,6 @@
     },
     "workspace_ticket": {
       "$ref": "#/$defs/PublicResponse_WorkspaceTicket_"
-    },
-    "workspace_domain": {
-      "$ref": "#/$defs/PublicResponse_WorkspaceDomainState_"
-    },
-    "save_workspace_domain": {
-      "$ref": "#/$defs/SaveWorkspaceDomain"
     },
     "node_workspace": {
       "$ref": "#/$defs/PublicResponse_NodeWorkspace_"
@@ -9735,8 +9596,6 @@
     "node_plugin_change",
     "active_backend_plugins",
     "workspace_ticket",
-    "workspace_domain",
-    "save_workspace_domain",
     "node_workspace",
     "node_presence",
     "watch_task",
@@ -9820,7 +9679,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.62.0",
+  "x-everunfold-contract-version": "1.63.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
@@ -9868,19 +9727,6 @@
       "path": "/v1/admin/extensions/active-backend",
       "method": "GET",
       "response": "active_backend_plugins"
-    },
-    {
-      "name": "readWorkspaceDomain",
-      "path": "/v1/admin/settings/workspace-domain",
-      "method": "GET",
-      "response": "workspace_domain"
-    },
-    {
-      "name": "saveWorkspaceDomain",
-      "path": "/v1/admin/settings/workspace-domain",
-      "method": "PATCH",
-      "input": "save_workspace_domain",
-      "response": "workspace_domain"
     },
     {
       "name": "openNodeWorkspace",

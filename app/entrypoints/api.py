@@ -159,11 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if resolved:
         from app.modules.settings.workspace_gateway import WorkspaceGateway
 
-        application.add_middleware(
-            WorkspaceGateway,
-            template=resolved.admin_workspace_origin,
-            primary_origin=resolved.nodes_monitor_origin,
-        )
+        application.add_middleware(WorkspaceGateway)
     application.state.ip_policy = ip_policy
     application.add_middleware(HTTPAccessMiddleware, policy=ip_policy, business=business)
 

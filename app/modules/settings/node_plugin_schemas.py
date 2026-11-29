@@ -158,5 +158,4 @@ class NodePresence(PublicModel):
 
 
 class WorkspaceTicket(PublicModel):
-    origin: str
     ticket: str
