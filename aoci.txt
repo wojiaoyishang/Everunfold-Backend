@@ -1,7 +1,7 @@
 #AOCI-ROOT-MANIFEST: 1
 #Format-Version: cognition-volumes/v1
 #Locale: zh-CN
-#Project: Everunfold-Backend
-#Global-Invariants: -
+#Project: Everunfold 的 FastAPI 后端与契约发布仓，为独立部署的博客和轻量 CMS 提供身份授权、草稿与协同、发布、媒体、扩展和节点同步。
+#Global-Invariants: PostgreSQL 是业务事实来源；请求与任务独立持有会话，业务、审计和可靠 Outbox 同事务，网络副作用在事务外。FastAPI、Worker 和单进程 Scheduler 分离，Scheduler 只调度，应用启动不迁移已有库。公开快照是已提交内容的派生投影，不反写业务库、不泄露受限正文或私有数据；内部入站同时校验真实连接来源和节点凭据。跨仓变更由本仓权威模型导出版本化契约，前端按提交和摘要锁定。可信扩展按稳定身份显式登记，卸载源码不删除历史数据。
 #Volume: id=meta kind=meta path=aoci.meta.txt format=meta-v1 depends=- state=enabled
 #Volume: id=code kind=code path=aoci.code.txt format=object-fras-v2 depends=meta state=enabled
