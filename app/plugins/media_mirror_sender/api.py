@@ -3,10 +3,8 @@
 from fastapi import APIRouter
 
 from app.modules.content.models import SiteSettings
-from app.modules.settings.media_mirror_schemas import (
-    MediaMirrorNodeStatus,
-    configured_media_mirror,
-)
+from app.modules.settings.media_mirror_schemas import MediaMirrorNodeStatus
+from app.modules.settings.media_mirror_targets import desired_nodes
 from app.plugin_sdk import JSONResponseSuccess, PluginRequest, PublicResponse
 
 from .outbox import queue_status
@@ -20,6 +18,6 @@ async def status(ctx: PluginRequest) -> JSONResponseSuccess:
     if site is None:
         return JSONResponseSuccess(data={})
     config = ctx.runtime.settings
-    targets = configured_media_mirror(site.data, config.media_mirror).settings.targets
-    summaries = await queue_status(ctx.session, config, site.source_epoch, list(targets))
+    nodes = await desired_nodes(ctx.session, config)
+    summaries = await queue_status(ctx.session, config, site.source_epoch, nodes)
     return JSONResponseSuccess(data=summaries)

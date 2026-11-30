@@ -12,7 +12,8 @@ from app.core.config import Settings
 from app.core.jobs.service import now
 from app.modules.content.models import SiteSettings
 from app.modules.media.models import MediaAsset
-from app.modules.settings.media_mirror_schemas import MediaMirrorNodeStatus, configured_media_mirror
+from app.modules.settings.media_mirror_schemas import MediaMirrorNodeStatus
+from app.modules.settings.media_mirror_targets import desired_nodes
 
 from .models import MediaMirrorDelivery, MediaMirrorScan
 
@@ -66,7 +67,7 @@ async def stage_media_change(
         return
     site = await session.get(SiteSettings, 1)
     if site is not None:
-        targets = configured_media_mirror(site.data, settings.media_mirror).settings.targets
+        targets = await desired_nodes(session, settings)
         if not targets:
             return
         needs_original = operation == "visibility" and media.deleted_at and not media.purge_pending

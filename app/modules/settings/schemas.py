@@ -65,7 +65,8 @@ from app.modules.settings.mail_schemas import (
 )
 from app.modules.settings.media_mirror_schemas import (
     MediaMirrorSettingsState,
-    SaveMediaMirrorSettings,
+    MediaMirrorSyncReceipt,
+    SyncMediaMirror,
     valid_mirror_public_prefix,
 )
 from app.modules.settings.node_plugin_schemas import (
@@ -653,7 +654,8 @@ class SettingsContract(PublicModel):
     cdn_settings: PublicResponse[CdnState]
     save_cdn_settings: SaveCdnSettings
     media_mirror_settings: PublicResponse[MediaMirrorSettingsState]
-    save_media_mirror_settings: SaveMediaMirrorSettings
+    sync_media_mirror: SyncMediaMirror
+    media_mirror_sync_receipt: PublicResponse[MediaMirrorSyncReceipt]
     page_injection_state: PublicResponse[PageInjectionState]
     page_injection_rules: PublicResponse[PageInjectionRules]
     save_page_injections: SavePageInjections

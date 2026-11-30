@@ -184,9 +184,13 @@ class FrontendConfig(ConfigModel):
     def valid_receiver(self) -> Self:
         value = self.settings_receiver_url
         if value is not None:
-            validate_http_base(value)
+            if re.search(r"[\\\s\x00-\x1f\x7f]", value):
+                raise ValueError("invalid receiver URL characters")
+            self.settings_receiver_url = validate_http_base(value)
             parsed = urlsplit(value)
             host = parsed.hostname or ""
+            if parsed.port == 0 or host in {"0.0.0.0", "::"}:
+                raise ValueError("invalid receiver address")
             private = host == "host.docker.internal" or bool(
                 re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", host)
             )
@@ -411,47 +415,16 @@ class MediaConfig(ConfigModel):
         return value
 
 
-class MediaMirrorTarget(ConfigModel):
-    receiver_url: str = Field(max_length=512)
-    token_env: str
-    allow_private_http: bool = False
-
-    @field_validator("token_env")
-    @classmethod
-    def token_reference(cls, value: str) -> str:
-        if not _ENV_REFERENCE.fullmatch(value):
-            raise ValueError("requires a dedicated environment variable reference")
-        return value
-
-    @model_validator(mode="after")
-    def validate_receiver(self) -> Self:
-        if re.search(r"[\\\s\x00-\x1f\x7f]", self.receiver_url):
-            raise ValueError("invalid receiver URL characters")
-        value = validate_http_base(self.receiver_url)
-        address = urlsplit(value)
-        host = address.hostname or ""
-        if address.port == 0 or host in {"0.0.0.0", "::"}:
-            raise ValueError("invalid receiver address")
-        if address.scheme != "https" and not (
-            is_loopback_host(host) or (self.allow_private_http and is_private_network_host(host))
-        ):
-            raise ValueError("media synchronization requires HTTPS or explicit private HTTP")
-        self.receiver_url = value
-        return self
-
-
 class MediaMirrorConfig(ConfigModel):
-    targets: dict[str, MediaMirrorTarget] = Field(default_factory=dict, max_length=128)
     request_timeout_seconds: int = Field(default=180, ge=10, le=240)
 
-    @field_validator("targets")
+    @model_validator(mode="before")
     @classmethod
-    def validate_targets(cls, value: dict[str, MediaMirrorTarget]) -> dict[str, MediaMirrorTarget]:
-        if any(not _IDENTIFIER.fullmatch(node) for node in value):
-            raise ValueError("invalid media mirror node identifier")
-        if len({target.token_env for target in value.values()}) != len(value):
-            raise ValueError("each media mirror node requires its own token reference")
-        return value
+    def discard_retired_targets(cls, value: object) -> object:
+        # Existing deployments may still contain obsolete destinations. Never use them.
+        return (
+            {k: v for k, v in value.items() if k != "targets"} if isinstance(value, dict) else value
+        )
 
 
 class Settings(ConfigModel):

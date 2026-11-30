@@ -161,6 +161,7 @@ def route_permission(path: str, method: str, body: dict[str, object]) -> tuple[s
         "/v1/admin/settings/cdn",
         "/v1/admin/settings/discussion",
         "/v1/admin/settings/media-mirror",
+        "/v1/admin/frontend-nodes/{node_id}/media-mirror/sync",
         "/v1/admin/settings/real-ip",
         "/v1/admin/settings/real-ip/diagnostics",
         "/v1/admin/captcha",

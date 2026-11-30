@@ -30,7 +30,7 @@ from app.modules.settings.node_plugin_schemas import (
     WorkspacePackage,
 )
 from app.modules.settings.node_registry import NodeBinding, read_targets
-from app.modules.settings.schemas import CachePolicy, PolicyState, SavePolicy
+from app.modules.settings.schemas import PolicyState, SavePolicy
 from app.modules.settings.service import SettingsService
 
 
@@ -128,6 +128,8 @@ async def change_plugin(
     options = dict(policy.options)
     value = current.value.model_copy(deep=True)
     if payload.options is not None:
+        if plugin_id == "core.media-mirror" and "public_prefix" in payload.options:
+            raise AuthFailure(422, 42298, "媒体同步不再接受公开访问路径设置")
         try:
             visible = {
                 f.key
@@ -138,11 +140,6 @@ async def change_plugin(
                 raise AuthFailure(422, 42298, "字段在目标节点不可用")
             retained = {k: v for k, v in options.get(plugin_id, {}).items() if k not in visible}
             options[plugin_id] = {**retained, **checked_options(plugin, payload.options)}
-            if plugin_id == "core.media-mirror":
-                prefix = options[plugin_id].get("public_prefix")
-                value = CachePolicy.model_validate(
-                    {**value.model_dump(), "media_mirror_public_prefix": prefix}
-                )
         except ValueError as exc:
             raise AuthFailure(422, 42298, "插件配置值无效") from exc
     value.plugins = NodePluginPolicy(
@@ -158,7 +155,6 @@ async def change_plugin(
         SavePolicy(expected_revision=current.revision, value=value),
         actor,
         plugin_change=True,
-        may_change_mirror_prefix=True,
     )
     if plugin_id == "core.page-injections" and visibility_changed:
         await update_injection_projection(service, site)

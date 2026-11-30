@@ -7,13 +7,14 @@ from uuid import UUID, uuid4
 
 import httpx2 as httpx
 from sqlalchemy import or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.database import Database
 from app.core.jobs.service import available, now
 from app.modules.content.models import SiteSettings
 from app.modules.media.storage import LocalObjectStorage
-from app.modules.settings.media_mirror_schemas import configured_media_mirror
+from app.modules.settings.media_mirror_targets import Destination, receivers
 
 from .models import MediaMirrorDelivery
 from .outbox import backfill_page, queue_status, reset_deliveries
@@ -24,16 +25,22 @@ PARALLEL_DELIVERIES = 4
 
 
 async def active_configuration(
-    database: Database, config: Settings
-) -> tuple[UUID, Settings] | None:
-    async with database.session() as session:
-        if PLUGIN_ID not in await available(session):
-            return None
-        site = await session.get(SiteSettings, 1)
-        if site is None:
-            return None
-        current = configured_media_mirror(site.data, config.media_mirror).settings
-        return site.source_epoch, config.model_copy(update={"media_mirror": current})
+    session: AsyncSession, config: Settings, node: str | None = None
+) -> tuple[UUID, dict[str, Destination]] | None:
+    if PLUGIN_ID not in await available(session):
+        return None
+    site = await session.get(SiteSettings, 1)
+    if site is None:
+        return None
+    states = await receivers(session, config, site.source_epoch, node)
+    return site.source_epoch, {n: r.destination for n, r in states.items() if r.destination}
+
+
+async def still_authorized(
+    session: AsyncSession, config: Settings, row: MediaMirrorDelivery, target: Destination
+) -> bool:
+    active = await active_configuration(session, config, row.node_id)
+    return bool(active and active[0] == row.source_epoch and active[1].get(row.node_id) == target)
 
 
 async def claim(
@@ -79,7 +86,11 @@ async def claim(
 
 
 async def complete(
-    database: Database, config: Settings, row: MediaMirrorDelivery, error: str | None
+    database: Database,
+    config: Settings,
+    row: MediaMirrorDelivery,
+    target: Destination,
+    error: str | None,
 ) -> bool:
     current = now()
     async with database.session() as session, session.begin():
@@ -97,6 +108,9 @@ async def complete(
             # An overlapping transaction saved a newer visibility state, or reclaimed the lease.
             return False
         existing.lease = existing.lease_until = None
+        if not await still_authorized(session, config, row, target):
+            existing.attempts -= 1
+            return False
         existing.error = error
         if error is None:
             existing.delivered_at = current
@@ -109,17 +123,17 @@ async def complete(
 async def deliver(config: Settings) -> dict[str, Any]:
     database = Database(config.database.url.get_secret_value())
     try:
-        active = await active_configuration(database, config)
+        async with database.session() as session:
+            active = await active_configuration(session, config)
         if active is None:
             return {"processed": 0, "nodes": {}}
-        epoch, config = active
-        targets = config.media_mirror.targets
+        epoch, targets = active
         if not targets:
             return {"processed": 0, "nodes": {}}
         scanned = 0
         for node, target in sorted(targets.items()):
             async with database.session() as session, session.begin():
-                scanned += await backfill_page(session, epoch, node, target.receiver_url)
+                scanned += await backfill_page(session, epoch, node, target.origin)
         storage = LocalObjectStorage(config.uploads_directory)
         timeout = config.media_mirror.request_timeout_seconds
         async with httpx.AsyncClient(
@@ -130,8 +144,20 @@ async def deliver(config: Settings) -> dict[str, Any]:
         ) as client:
 
             async def run(row: MediaMirrorDelivery) -> bool:
-                error = await send(client, row, targets[row.node_id], storage, timeout)
-                return await complete(database, config, row, error) and error is None
+                target = targets[row.node_id]
+                async with database.session() as session:
+                    job = await session.get(
+                        MediaMirrorDelivery, (row.node_id, epoch, row.object_key)
+                    )
+                    if not job or job.lease != row.lease or job.event_id != row.event_id:
+                        return False
+                    authorized = await still_authorized(session, config, row, target)
+                error = (
+                    await send(client, row, target, storage, timeout)
+                    if authorized
+                    else "binding_changed"
+                )
+                return await complete(database, config, row, target, error) and error is None
 
             loop = asyncio.get_running_loop()
             deadline = loop.time() + 15
@@ -161,11 +187,12 @@ async def deliver(config: Settings) -> dict[str, Any]:
 async def retry(config: Settings, parameters: RetryParameters) -> dict[str, int]:
     database = Database(config.database.url.get_secret_value())
     try:
-        active = await active_configuration(database, config)
+        async with database.session() as session:
+            active = await active_configuration(session, config)
         if active is None:
             return {"queued": 0}
-        epoch, config = active
-        nodes = list(config.media_mirror.targets)
+        epoch, targets = active
+        nodes = list(targets)
         if parameters.node_id:
             if parameters.node_id not in nodes:
                 raise ValueError("unknown media mirror node")

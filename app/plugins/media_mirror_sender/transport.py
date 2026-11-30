@@ -11,9 +11,8 @@ from urllib.parse import quote
 
 import httpx2 as httpx
 
-from app.core.config import MediaMirrorTarget
 from app.modules.media.storage import LocalObjectStorage
-from app.modules.settings.media_mirror_schemas import valid_mirror_token
+from app.modules.settings.media_mirror_targets import Destination
 
 from .models import MediaMirrorDelivery
 
@@ -60,13 +59,12 @@ async def receipt(response: httpx.Response, row: MediaMirrorDelivery) -> str | N
 async def exchange(
     client: httpx.AsyncClient,
     row: MediaMirrorDelivery,
-    target: MediaMirrorTarget,
+    target: Destination,
     path: Path,
-    token: str,
 ) -> str | None:
-    url = object_url(target.receiver_url, row.object_key)
+    url = object_url(target.origin, row.object_key)
     headers = {
-        "Authorization": f"Bearer {token}",
+        "Authorization": f"Bearer {target.token}",
         "Accept-Encoding": "identity",
         "X-Everunfold-Node": row.node_id,
         "X-Everunfold-Source-Epoch": str(row.source_epoch),
@@ -105,16 +103,13 @@ async def exchange(
 async def send(
     client: httpx.AsyncClient,
     row: MediaMirrorDelivery,
-    target: MediaMirrorTarget,
+    target: Destination,
     storage: LocalObjectStorage,
     timeout: int,
 ) -> str | None:
-    token = os.environ.get(target.token_env, "")
-    if not valid_mirror_token(token):
-        return "token_unconfigured"
     try:
         async with asyncio.timeout(timeout):
-            return await exchange(client, row, target, storage.path(row.object_key), token)
+            return await exchange(client, row, target, storage.path(row.object_key))
     except FileNotFoundError:
         return "source_missing"
     except OSError:

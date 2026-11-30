@@ -10,8 +10,9 @@ import httpx2 as httpx
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import MediaMirrorConfig, MediaMirrorTarget
+from app.core.config import FrontendConfig
 from app.modules.media.storage import LocalObjectStorage
+from app.modules.settings.media_mirror_targets import Destination
 from app.plugins.media_mirror_sender.models import MediaMirrorDelivery
 from app.plugins.media_mirror_sender.transport import OBJECTS_PATH, send
 
@@ -39,14 +40,11 @@ def response(status: int, payload: dict[str, object]) -> httpx.Response:
     return httpx.Response(status, stream=httpx.ByteStream(json.dumps(payload).encode()))
 
 
-def test_restore_resends_the_original_if_the_receiver_needs_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_restore_resends_the_original_if_the_receiver_needs_it(tmp_path: Path) -> None:
     storage = LocalObjectStorage(tmp_path / "uploads")
     row = delivery("visibility")
     storage.publish(OBJECT_KEY, PAYLOAD, row.sha256)
-    target = MediaMirrorTarget(receiver_url="http://127.0.0.1:3001", token_env="MIRROR_TEST_TOKEN")
-    monkeypatch.setenv(target.token_env, "fixture-token-" + "x" * 40)
+    target = Destination("http://127.0.0.1:3001", "fixture-token-" + "x" * 40)
     requests: list[httpx.Request] = []
 
     async def receive(request: httpx.Request) -> httpx.Response:
@@ -73,14 +71,9 @@ def test_restore_resends_the_original_if_the_receiver_needs_it(
     assert [item.method for item in requests] == ["PATCH", "PUT"]
 
 
-def test_only_an_exact_receipt_completes_a_delete(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_only_an_exact_receipt_completes_a_delete(tmp_path: Path) -> None:
     row = delivery("delete")
-    target = MediaMirrorTarget(
-        receiver_url="https://frontend.example", token_env="MIRROR_TEST_TOKEN"
-    )
-    monkeypatch.setenv(target.token_env, "x" * 43)
+    target = Destination("https://frontend.example", "x" * 43)
 
     async def receive(request: httpx.Request) -> httpx.Response:
         assert request.method == "DELETE"
@@ -111,12 +104,8 @@ def test_only_an_exact_receipt_completes_a_delete(
 )
 def test_receiver_origin_validation(url: str) -> None:
     with pytest.raises(ValidationError):
-        MediaMirrorTarget(receiver_url=url, token_env="MIRROR_TEST_TOKEN")
-
-
-def test_each_target_uses_a_dedicated_secret_reference() -> None:
-    target = MediaMirrorTarget(
-        receiver_url="http://10.2.3.4", token_env="MIRROR_TEST_TOKEN", allow_private_http=True
-    )
-    with pytest.raises(ValidationError):
-        MediaMirrorConfig(targets={"frontend-b": target, "frontend-c": target})
+        FrontendConfig(
+            settings_receiver_url=url,
+            nextjs_to_fastapi_token_env="IN_TOKEN",
+            fastapi_to_nextjs_token_env="OUT_TOKEN",
+        )

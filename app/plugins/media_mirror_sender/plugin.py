@@ -42,12 +42,12 @@ plugin = define_plugin(
     id=PLUGIN_ID,
     title="媒体镜像发送",
     description="向指定节点异步投递已登记媒体及其回收、恢复和清理状态。",
-    version="1.0.0",
+    version="1.1.0",
     author="Everunfold",
     preview="asset:assets/preview.webp",
     readme=(
-        "启用后，在「设置 → 内容分发 → 媒体镜像」设置全站推送目标和查看投递状态。"
-        "各前端的接收插件独立启用。"
+        "在「设置 → 内容分发 → 媒体同步」启用节点接收，查看状态或立即同步。"
+        "发送使用节点已有的内部配对。"
     ),
     setup=setup,
 )

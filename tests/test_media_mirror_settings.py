@@ -3,32 +3,21 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import MediaMirrorConfig, MediaMirrorTarget
+from app.core.config import MediaMirrorConfig
 from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
 from app.modules.settings.defaults import public_settings
 from app.modules.settings.media_mirror import require_media_mirror_admin
-from app.modules.settings.media_mirror_schemas import (
-    MIRROR_SETTINGS_KEY,
-    StoredMediaMirrorSettings,
-    configured_media_mirror,
-)
+from app.modules.settings.media_mirror_schemas import SyncMediaMirror
 from app.modules.settings.schemas import CachePolicy, SavePolicy
 
 
-def test_saved_targets_override_deployment_without_entering_public_settings() -> None:
-    deployment = MediaMirrorConfig(
-        targets={
-            "receiver": MediaMirrorTarget(
-                receiver_url="https://mirror.example.test", token_env="DEPLOYED_TOKEN"
-            )
-        }
-    )
-    assert configured_media_mirror({}, deployment).settings == deployment
-    saved = StoredMediaMirrorSettings(revision=2, settings=MediaMirrorConfig())
-    data = {MIRROR_SETTINGS_KEY: saved.model_dump(mode="json")}
-    assert configured_media_mirror(data, deployment) == saved
-    assert MIRROR_SETTINGS_KEY not in public_settings(data).model_dump(mode="json")
+def test_legacy_mirror_targets_are_inert_and_commands_do_not_accept_urls() -> None:
+    old = {"targets": {"former": {"receiver_url": "https://retired.invalid", "token_env": "OLD"}}}
+    assert MediaMirrorConfig.model_validate(old) == MediaMirrorConfig()
+    assert "_media_mirror" not in public_settings({"_media_mirror": old}).model_dump()
+    with pytest.raises(ValidationError):
+        SyncMediaMirror.model_validate({"source_epoch": uuid4(), "expected_revision": 1, **old})
 
 
 @pytest.mark.parametrize(

@@ -18,11 +18,12 @@ from app.modules.settings.cdn import require_cdn_admin, save_cdn
 from app.modules.settings.cdn_schemas import CdnState, SaveCdnSettings, configured_cdn
 from app.modules.settings.media_mirror import (
     read_media_mirror,
-    save_media_mirror,
+    sync_media_mirror,
 )
 from app.modules.settings.media_mirror_schemas import (
     MediaMirrorSettingsState,
-    SaveMediaMirrorSettings,
+    MediaMirrorSyncReceipt,
+    SyncMediaMirror,
 )
 from app.modules.settings.navigation import navigation_resources
 from app.modules.settings.page_injection_schemas import (
@@ -96,18 +97,23 @@ async def update_cdn_settings(payload: SaveCdnSettings, ctx: Authorized) -> JSON
 
 
 @router.get("/settings/media-mirror", response_model=PublicResponse[MediaMirrorSettingsState])
-async def get_media_mirror_settings(ctx: Authorized) -> JSONResponseSuccess:
+async def get_media_mirror_settings(request: Request, ctx: Authorized) -> JSONResponseSuccess:
     return JSONResponseSuccess(
-        data=await read_media_mirror(ctx.service, ctx.actor), headers=PRIVATE_RULES
+        data=await read_media_mirror(ctx.service, ctx.actor, auth_runtime(request)),
+        headers=PRIVATE_RULES,
     )
 
 
-@router.patch("/settings/media-mirror", response_model=PublicResponse[MediaMirrorSettingsState])
-async def update_media_mirror_settings(
-    payload: SaveMediaMirrorSettings, ctx: Authorized
+@router.post(
+    "/frontend-nodes/{node_id}/media-mirror/sync",
+    response_model=PublicResponse[MediaMirrorSyncReceipt],
+)
+async def queue_media_mirror_sync(
+    node_id: str, payload: SyncMediaMirror, ctx: Authorized
 ) -> JSONResponseSuccess:
     return JSONResponseSuccess(
-        data=await save_media_mirror(ctx.service, ctx.actor, payload), headers=PRIVATE_RULES
+        data=await sync_media_mirror(ctx.service, ctx.actor, node_id, payload),
+        headers=PRIVATE_RULES,
     )
 
 
@@ -213,8 +219,6 @@ async def save_policy(node_id: str, payload: SavePolicy, ctx: Authorized) -> JSO
             node_id,
             payload,
             ctx.actor.id,
-            may_change_mirror_prefix=ctx.actor.role == "admin"
-            and ctx.actor.auth_method == "session",
         )
     )
 

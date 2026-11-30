@@ -61,7 +61,7 @@ async def receiver_request[Result: PublicModel](
     identity: CacheReceiverTarget,
     response_type: type[Result],
     *,
-    operation: Literal["status", "identity", "prune", "clear"] = "status",
+    operation: Literal["status", "identity", "prune", "clear", "media-status"] = "status",
 ) -> Result:
     if target is None or not target.settings_receiver_url:
         raise ReceiverFailure("not_configured")
@@ -70,7 +70,20 @@ async def receiver_request[Result: PublicModel](
     secret = target.token(runtime.settings, identity.node_id, "outbound")
     if len(secret) < 32:
         raise ReceiverFailure("credential_missing")
-    url = target.settings_receiver_url + f"/internal/cache/v1/{operation}"
+    path = (
+        "/internal/plugins/core.media-mirror/v1/status"
+        if operation == "media-status"
+        else f"/internal/cache/v1/{operation}"
+    )
+    url = target.settings_receiver_url.rstrip("/") + path
+    headers = {"Authorization": "Bearer " + secret, "Accept-Encoding": "identity"}
+    if operation == "media-status":
+        headers.update(
+            {
+                "X-Everunfold-Node": identity.node_id,
+                "X-Everunfold-Source-Epoch": identity.source_epoch,
+            }
+        )
     timeout = {"clear": 30, "prune": 8}.get(
         operation, runtime.settings.runtime.health_check_timeout_seconds
     )
@@ -82,7 +95,7 @@ async def receiver_request[Result: PublicModel](
             client.stream(
                 "POST" if write else "GET",
                 url,
-                headers={"Authorization": "Bearer " + secret, "Accept-Encoding": "identity"},
+                headers=headers,
                 json=identity.model_dump(mode="json") if write else None,
             ) as response,
         ):

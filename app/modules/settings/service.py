@@ -447,12 +447,8 @@ class SettingsService:
         node: str,
         payload: SavePolicy,
         actor: uuid.UUID,
-        *,
-        may_change_mirror_prefix: bool = False,
     ) -> PolicyState:
-        await self.stage_policy(
-            node, payload, actor, may_change_mirror_prefix=may_change_mirror_prefix
-        )
+        await self.stage_policy(node, payload, actor)
         await self.session.commit()
         return await self.policy(node)
 
@@ -462,7 +458,6 @@ class SettingsService:
         payload: SavePolicy,
         actor: uuid.UUID | None,
         *,
-        may_change_mirror_prefix: bool = False,
         plugin_change: bool = False,
         site_overrides_change: bool = False,
     ) -> None:
@@ -489,23 +484,8 @@ class SettingsService:
             value = value.model_copy(
                 update={"media_mirror_public_prefix": before.media_mirror_public_prefix}
             )
-        elif (
-            not may_change_mirror_prefix
-            and value.media_mirror_public_prefix != before.media_mirror_public_prefix
-        ):
-            raise AuthFailure(403, 40364, "只有通过浏览器登录的站点管理员能管理媒体镜像")
-        if (
-            not plugin_change
-            and value.plugins
-            and value.media_mirror_public_prefix != before.media_mirror_public_prefix
-        ):
-            value = value.model_copy(deep=True)
-            assert value.plugins
-            options = value.plugins.options.setdefault("core.media-mirror", {})
-            if value.media_mirror_public_prefix is None:
-                options.pop("public_prefix", None)
-            else:
-                options["public_prefix"] = value.media_mirror_public_prefix
+        elif value.media_mirror_public_prefix != before.media_mirror_public_prefix:
+            raise AuthFailure(422, 42298, "媒体同步不再接受公开访问路径设置")
         if row is None:
             row = NodePolicy(node_id=node, revision=1, data=before.model_dump())
             self.session.add(row)
