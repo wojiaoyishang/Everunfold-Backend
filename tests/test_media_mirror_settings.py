@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -13,8 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import MediaMirrorConfig, Settings
 from app.entrypoints.api import create_app
-from app.modules.auth.permissions import Actor
-from app.modules.auth.service import AuthFailure
+from app.modules.auth import business_auth
+from app.modules.auth.models import BrowserSession, User
+from app.modules.auth.permissions import BUILTIN_APP, Actor, ResourceScope
+from app.modules.auth.security import csrf_token, new_session_token
+from app.modules.auth.service import AuthFailure, AuthService
 from app.modules.settings import cache_router, media_mirror
 from app.modules.settings import router as settings_router
 from app.modules.settings.defaults import public_settings
@@ -31,7 +34,6 @@ from app.modules.settings.media_mirror_schemas import (
 )
 from app.modules.settings.media_mirror_targets import Destination, Receiver
 from app.modules.settings.schemas import CachePolicy, SavePolicy
-from app.modules.settings.service import SettingsService
 from app.plugins.media_mirror_sender import full_sync
 from tools.export_settings_contract import build_schema
 
@@ -40,20 +42,51 @@ NODE_MIRROR_PATH = "/v1/admin/frontend-nodes/web-remote/media-mirror"
 
 
 @contextmanager
-def _media_mirror_client(settings: Settings, actor: Actor) -> Iterator[TestClient]:
+def _media_mirror_client(
+    settings: Settings, actor: Actor, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
     application = create_app(settings)
-    application.state.runtime = SimpleNamespace(settings=settings)
-
-    async def access() -> AsyncIterator[settings_router.Access]:
-        async with AsyncSession() as session:
-            yield settings_router.Access(SettingsService(session, settings), actor)
-
-    application.dependency_overrides[settings_router.access] = access
-    # Use the real HTTP handlers without starting process resources or connecting to storage.
+    application.state.runtime = SimpleNamespace(
+        settings=settings,
+        database=SimpleNamespace(session_factory=AsyncSession),
+        password_limiter=None,
+    )
     origin = settings.BACKEND_BASE_URL
     assert origin is not None
-    with closing(TestClient(application, headers={"Origin": origin})) as client:
-        yield client
+    headers = {"Origin": origin}
+    # Stub credential storage, not the authorization dependency or its CSRF check.
+    with monkeypatch.context() as patch:
+        if actor.auth_method == "session":
+            token = new_session_token()
+            user = User(
+                id=actor.id,
+                username=actor.username,
+                display_name=actor.display_name,
+                role=actor.role,
+                active=True,
+                must_change_password=False,
+                grants={BUILTIN_APP: actor.permissions},
+            )
+            record = BrowserSession(user_id=user.id)
+            patch.setattr(
+                AuthService,
+                "_existing",
+                AsyncMock(
+                    side_effect=lambda supplied, *_args, **_kwargs: (
+                        (record, user) if supplied == token else (None, None)
+                    )
+                ),
+            )
+            headers["Cookie"] = f"{settings.auth.cookie_name}={token}"
+            headers["X-CSRF-Token"] = csrf_token(token)
+        else:
+            identity = SimpleNamespace(
+                key=SimpleNamespace(audience=BUILTIN_APP), actor=lambda: actor
+            )
+            patch.setattr(business_auth, "identity_by_token", AsyncMock(return_value=identity))
+            headers["Authorization"] = "Bearer efk_test"
+        with closing(TestClient(application, headers=headers)) as client:
+            yield client
 
 
 def test_legacy_mirror_targets_are_inert_and_commands_do_not_accept_urls() -> None:
@@ -172,7 +205,7 @@ def test_media_mirror_http_views_preserve_legacy_status_and_expose_configuration
     read_state = AsyncMock(return_value=state)
     monkeypatch.setattr(settings_router, "read_media_mirror", read_state)
 
-    with _media_mirror_client(test_settings, actor) as client:
+    with _media_mirror_client(test_settings, actor, monkeypatch) as client:
         legacy = client.get(MEDIA_MIRROR_PATH)
         configured = client.get(MEDIA_MIRROR_PATH, params={"view": "configuration"})
         for view in ("", "unknown"):
@@ -208,14 +241,15 @@ def test_media_mirror_http_views_preserve_legacy_status_and_expose_configuration
 
 
 def test_media_mirror_http_does_not_open_either_view_to_non_admin_sessions_or_keys(
-    test_settings: Settings,
+    test_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    permissions: dict[str, ResourceScope] = {"settings:read": "all", "settings:write": "all"}
     actors = (
-        Actor(uuid4(), "user", "User", "user", {"settings:read": "all"}),
-        Actor(uuid4(), "admin", "Admin", "admin", {"settings:read": "all"}, "api_key"),
+        Actor(uuid4(), "user", "User", "user", permissions),
+        Actor(uuid4(), "admin", "Admin", "admin", permissions, "api_key"),
     )
     for actor in actors:
-        with _media_mirror_client(test_settings, actor) as client:
+        with _media_mirror_client(test_settings, actor, monkeypatch) as client:
             legacy = client.get(MEDIA_MIRROR_PATH)
             configured = client.get(MEDIA_MIRROR_PATH, params={"view": "configuration"})
             progress = client.get(NODE_MIRROR_PATH + "/progress")
@@ -315,9 +349,16 @@ def test_media_mirror_scoped_progress_and_full_sync_receipt(
         "expected_revision": 5,
         "request_id": str(request_id),
     }
-    with _media_mirror_client(test_settings, actor) as client:
+    with _media_mirror_client(test_settings, actor, monkeypatch) as client:
+        anonymous = client.get(NODE_MIRROR_PATH + "/progress", headers={"Cookie": ""})
         old_receiver = client.get(NODE_MIRROR_PATH + "/progress")
         current_receiver = client.get(NODE_MIRROR_PATH + "/progress")
+        rejected = client.post(
+            NODE_MIRROR_PATH + "/full-sync", json=payload, headers={"X-CSRF-Token": "invalid"}
+        )
+        wrong_origin = client.post(
+            NODE_MIRROR_PATH + "/full-sync", json=payload, headers={"Origin": "https://other.test"}
+        )
         invalid = client.post(
             NODE_MIRROR_PATH + "/full-sync", json={**payload, "receiver_url": "https://x.invalid"}
         )
@@ -326,6 +367,9 @@ def test_media_mirror_scoped_progress_and_full_sync_receipt(
     for response in (old_receiver, current_receiver, created, repeated):
         assert response.status_code == 200
         assert response.headers["Cache-Control"] == "private, no-store"
+    assert anonymous.status_code == 401
+    for response in (rejected, wrong_origin):
+        assert response.status_code == 403 and response.json()["code"] == 40310
     assert invalid.status_code == 422
     assert select_target.await_count == start.await_count == 2
     assert start.await_args_list[-1].args[1:] == (source_epoch, "web-remote", target, request_id)

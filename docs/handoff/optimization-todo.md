@@ -8,6 +8,7 @@
 - [x] **显示发送配置并支持节点接收位置和资源路径。** [ADR 0198](../decisions/0198-media-sync-receiver-settings.md)保留配对投递，目录变化时重新投递已确认对象；[交接状态](STATUS.md)记录 PostgreSQL 与 Node 的隔离实测。
 - [x] **避免媒体状态在跨版本升级时被客户端拒绝。** [ADR 0199](../decisions/0199-media-sync-api-compatibility.md)保留旧状态接口，新客户端显式读取完整配置；[定向测试](../../tests/test_media_mirror_settings.py)覆盖响应和管理员权限。
 - [x] **增设按节点全量投递与实况。** [ADR 0200](../decisions/0200-media-mirror-full-sync.md)区分已入队和接收确认；[配对回归](../../tests/test_paired_media_flow.py)验证已确认文件重传、真实接收目录与独立节点范围。生产未迁移。
+- [x] **修复管理员读取媒体同步进度时误报无权限。** 补登记进度读取与全量同步路由；[HTTP 回归](../../tests/test_media_mirror_settings.py)通过真实鉴权依赖验证会话、角色和 CSRF，不放宽非管理员或 API Key 权限。
 
 | 负责仓库 | 待办 | 第一件事 |
 | --- | --- | --- |
