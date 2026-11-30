@@ -64,6 +64,8 @@ from app.modules.settings.mail_schemas import (
     SendTestMail,
 )
 from app.modules.settings.media_mirror_schemas import (
+    MediaMirrorConfigurationQuery,
+    MediaMirrorLegacySettingsState,
     MediaMirrorSettingsState,
     MediaMirrorSyncReceipt,
     SyncMediaMirror,
@@ -653,7 +655,11 @@ class SettingsContract(PublicModel):
     save_settings: SaveSettings
     cdn_settings: PublicResponse[CdnState]
     save_cdn_settings: SaveCdnSettings
-    media_mirror_settings: PublicResponse[MediaMirrorSettingsState]
+    media_mirror_settings: PublicResponse[MediaMirrorLegacySettingsState]
+    media_mirror_configuration_query: MediaMirrorConfigurationQuery
+    media_mirror_configuration: PublicResponse[
+        MediaMirrorSettingsState | MediaMirrorLegacySettingsState
+    ]
     sync_media_mirror: SyncMediaMirror
     media_mirror_sync_receipt: PublicResponse[MediaMirrorSyncReceipt]
     page_injection_state: PublicResponse[PageInjectionState]

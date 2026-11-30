@@ -46,18 +46,20 @@ class MediaMirrorNodeStatus(TypedDict):
     errors: dict[str, int]
 
 
-MirrorReadiness = Literal[
+LegacyMirrorReadiness = Literal[
     "node_disabled",
     "unpaired",
     "credential_missing",
     "not_installed",
     "deployment_denied",
     "disabled",
-    "receiver_upgrade_required",
-    "receiver_config_error",
     "awaiting_receiver",
     "ready",
 ]
+MirrorReadiness = Literal[
+    LegacyMirrorReadiness, "receiver_upgrade_required", "receiver_config_error"
+]
+MediaMirrorView = Literal["configuration"]
 
 
 class MediaMirrorReceiverSettings(PublicModel):
@@ -88,27 +90,71 @@ class MediaMirrorSenderSettings(PublicModel):
     batch_size: int
 
 
-class MediaMirrorNode(PublicModel):
+class _MediaMirrorNodeState(PublicModel):
     node_id: NodeId
     receiver_enabled: bool
-    readiness: MirrorReadiness
     policy_revision: int
     build: str | None
     scan_pending: bool
     queue: MediaMirrorNodeStatus
-    receiver_settings: MediaMirrorReceiverSettings
-    paths_configurable: bool
     connection: Literal["not_checked", "online", "unreachable", "rejected"] = "not_checked"
 
 
-class MediaMirrorSettingsState(PublicModel):
+class MediaMirrorLegacyNode(_MediaMirrorNodeState):
+    readiness: LegacyMirrorReadiness
+
+    @classmethod
+    def from_node(cls, node: "MediaMirrorNode") -> "MediaMirrorLegacyNode":
+        readiness = node.readiness
+        if readiness == "receiver_upgrade_required" or readiness == "receiver_config_error":
+            readiness = "awaiting_receiver"
+        return cls(
+            node_id=node.node_id,
+            receiver_enabled=node.receiver_enabled,
+            policy_revision=node.policy_revision,
+            build=node.build,
+            scan_pending=node.scan_pending,
+            queue=node.queue,
+            connection=node.connection,
+            readiness=readiness,
+        )
+
+
+class MediaMirrorNode(_MediaMirrorNodeState):
+    readiness: MirrorReadiness
+    receiver_settings: MediaMirrorReceiverSettings
+    paths_configurable: bool
+
+
+class _MediaMirrorSettingsState(PublicModel):
     revision: int
     source_epoch: UUID
     sender_enabled: bool
     sender_available: bool
     delivery_enabled: bool
+
+
+class MediaMirrorLegacySettingsState(_MediaMirrorSettingsState):
+    nodes: list[MediaMirrorLegacyNode]
+
+
+class MediaMirrorSettingsState(_MediaMirrorSettingsState):
     sender_settings: MediaMirrorSenderSettings
     nodes: list[MediaMirrorNode]
+
+    def legacy_status(self) -> MediaMirrorLegacySettingsState:
+        return MediaMirrorLegacySettingsState(
+            revision=self.revision,
+            source_epoch=self.source_epoch,
+            sender_enabled=self.sender_enabled,
+            sender_available=self.sender_available,
+            delivery_enabled=self.delivery_enabled,
+            nodes=[MediaMirrorLegacyNode.from_node(node) for node in self.nodes],
+        )
+
+
+class MediaMirrorConfigurationQuery(PublicModel):
+    view: MediaMirrorView
 
 
 class SyncMediaMirror(PublicModel):

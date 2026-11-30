@@ -21,8 +21,10 @@ from app.modules.settings.media_mirror import (
     sync_media_mirror,
 )
 from app.modules.settings.media_mirror_schemas import (
+    MediaMirrorLegacySettingsState,
     MediaMirrorSettingsState,
     MediaMirrorSyncReceipt,
+    MediaMirrorView,
     SyncMediaMirror,
 )
 from app.modules.settings.navigation import navigation_resources
@@ -96,10 +98,16 @@ async def update_cdn_settings(payload: SaveCdnSettings, ctx: Authorized) -> JSON
     )
 
 
-@router.get("/settings/media-mirror", response_model=PublicResponse[MediaMirrorSettingsState])
-async def get_media_mirror_settings(request: Request, ctx: Authorized) -> JSONResponseSuccess:
+@router.get(
+    "/settings/media-mirror",
+    response_model=PublicResponse[MediaMirrorSettingsState | MediaMirrorLegacySettingsState],
+)
+async def get_media_mirror_settings(
+    request: Request, ctx: Authorized, view: MediaMirrorView | None = None
+) -> JSONResponseSuccess:
+    state = await read_media_mirror(ctx.service, ctx.actor, auth_runtime(request))
     return JSONResponseSuccess(
-        data=await read_media_mirror(ctx.service, ctx.actor, auth_runtime(request)),
+        data=state if view == "configuration" else state.legacy_status(),
         headers=PRIVATE_RULES,
     )
 
