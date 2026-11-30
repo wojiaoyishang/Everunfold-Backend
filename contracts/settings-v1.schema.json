@@ -2809,6 +2809,120 @@
       "title": "MediaMirrorConfigurationQuery",
       "type": "object"
     },
+    "MediaMirrorFullSyncProgress": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "running",
+            "completed",
+            "partial",
+            "cancelled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "total": {
+          "minimum": 0,
+          "title": "Total",
+          "type": "integer"
+        },
+        "queued": {
+          "minimum": 0,
+          "title": "Queued",
+          "type": "integer"
+        },
+        "confirmed": {
+          "minimum": 0,
+          "title": "Confirmed",
+          "type": "integer"
+        },
+        "failed": {
+          "minimum": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "skipped": {
+          "minimum": 0,
+          "title": "Skipped",
+          "type": "integer"
+        },
+        "pending": {
+          "minimum": 0,
+          "title": "Pending",
+          "type": "integer"
+        },
+        "errors": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Errors",
+          "type": "object"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Finished At"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "total",
+        "queued",
+        "confirmed",
+        "failed",
+        "skipped",
+        "pending",
+        "errors",
+        "started_at",
+        "finished_at"
+      ],
+      "title": "MediaMirrorFullSyncProgress",
+      "type": "object"
+    },
+    "MediaMirrorFullSyncReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "node_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "created": {
+          "title": "Created",
+          "type": "boolean"
+        },
+        "progress": {
+          "$ref": "#/$defs/MediaMirrorFullSyncProgress"
+        }
+      },
+      "required": [
+        "node_id",
+        "created",
+        "progress"
+      ],
+      "title": "MediaMirrorFullSyncReceipt",
+      "type": "object"
+    },
     "MediaMirrorLegacyNode": {
       "additionalProperties": false,
       "properties": {
@@ -3044,6 +3158,173 @@
         "errors"
       ],
       "title": "MediaMirrorNodeStatus",
+      "type": "object"
+    },
+    "MediaMirrorProgressNode": {
+      "additionalProperties": false,
+      "properties": {
+        "node_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "title": "Node Id",
+          "type": "string"
+        },
+        "receiver_enabled": {
+          "title": "Receiver Enabled",
+          "type": "boolean"
+        },
+        "policy_revision": {
+          "title": "Policy Revision",
+          "type": "integer"
+        },
+        "build": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Build"
+        },
+        "scan_pending": {
+          "title": "Scan Pending",
+          "type": "boolean"
+        },
+        "queue": {
+          "$ref": "#/$defs/MediaMirrorNodeStatus"
+        },
+        "connection": {
+          "default": "not_checked",
+          "enum": [
+            "not_checked",
+            "online",
+            "unreachable",
+            "rejected"
+          ],
+          "title": "Connection",
+          "type": "string"
+        },
+        "readiness": {
+          "enum": [
+            "node_disabled",
+            "unpaired",
+            "credential_missing",
+            "not_installed",
+            "deployment_denied",
+            "disabled",
+            "awaiting_receiver",
+            "ready",
+            "receiver_upgrade_required",
+            "receiver_config_error"
+          ],
+          "title": "Readiness",
+          "type": "string"
+        },
+        "receiver_settings": {
+          "$ref": "#/$defs/MediaMirrorReceiverSettings"
+        },
+        "paths_configurable": {
+          "title": "Paths Configurable",
+          "type": "boolean"
+        },
+        "full_sync": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MediaMirrorFullSyncProgress"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "default_receive_directory": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Default Receive Directory"
+        },
+        "effective_receive_directory": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Effective Receive Directory"
+        }
+      },
+      "required": [
+        "node_id",
+        "receiver_enabled",
+        "policy_revision",
+        "build",
+        "scan_pending",
+        "queue",
+        "readiness",
+        "receiver_settings",
+        "paths_configurable",
+        "full_sync",
+        "default_receive_directory",
+        "effective_receive_directory"
+      ],
+      "title": "MediaMirrorProgressNode",
+      "type": "object"
+    },
+    "MediaMirrorProgressState": {
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "title": "Revision",
+          "type": "integer"
+        },
+        "source_epoch": {
+          "format": "uuid",
+          "title": "Source Epoch",
+          "type": "string"
+        },
+        "sender_enabled": {
+          "title": "Sender Enabled",
+          "type": "boolean"
+        },
+        "sender_available": {
+          "title": "Sender Available",
+          "type": "boolean"
+        },
+        "delivery_enabled": {
+          "title": "Delivery Enabled",
+          "type": "boolean"
+        },
+        "sender_settings": {
+          "$ref": "#/$defs/MediaMirrorSenderSettings"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/MediaMirrorProgressNode"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Nodes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "revision",
+        "source_epoch",
+        "sender_enabled",
+        "sender_available",
+        "delivery_enabled",
+        "sender_settings",
+        "nodes"
+      ],
+      "title": "MediaMirrorProgressState",
       "type": "object"
     },
     "MediaMirrorReceiverSettings": {
@@ -5383,6 +5664,34 @@
       "title": "PublicResponse[MediaItem]",
       "type": "object"
     },
+    "PublicResponse_MediaMirrorFullSyncReceipt_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/MediaMirrorFullSyncReceipt"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[MediaMirrorFullSyncReceipt]",
+      "type": "object"
+    },
     "PublicResponse_MediaMirrorLegacySettingsState_": {
       "additionalProperties": false,
       "properties": {
@@ -5409,6 +5718,34 @@
         "data"
       ],
       "title": "PublicResponse[MediaMirrorLegacySettingsState]",
+      "type": "object"
+    },
+    "PublicResponse_MediaMirrorProgressState_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/MediaMirrorProgressState"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[MediaMirrorProgressState]",
       "type": "object"
     },
     "PublicResponse_MediaMirrorSyncReceipt_": {
@@ -8522,6 +8859,33 @@
       "title": "SitePreferences",
       "type": "object"
     },
+    "StartMediaMirrorFullSync": {
+      "additionalProperties": false,
+      "properties": {
+        "source_epoch": {
+          "format": "uuid",
+          "title": "Source Epoch",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 1,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "request_id": {
+          "format": "uuid",
+          "title": "Request Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_epoch",
+        "expected_revision",
+        "request_id"
+      ],
+      "title": "StartMediaMirrorFullSync",
+      "type": "object"
+    },
     "SyncCheck": {
       "additionalProperties": false,
       "properties": {
@@ -9796,11 +10160,20 @@
     "media_mirror_configuration": {
       "$ref": "#/$defs/PublicResponse_Union_MediaMirrorSettingsState__MediaMirrorLegacySettingsState__"
     },
+    "media_mirror_progress": {
+      "$ref": "#/$defs/PublicResponse_MediaMirrorProgressState_"
+    },
     "sync_media_mirror": {
       "$ref": "#/$defs/SyncMediaMirror"
     },
     "media_mirror_sync_receipt": {
       "$ref": "#/$defs/PublicResponse_MediaMirrorSyncReceipt_"
+    },
+    "start_media_mirror_full_sync": {
+      "$ref": "#/$defs/StartMediaMirrorFullSync"
+    },
+    "media_mirror_full_sync_receipt": {
+      "$ref": "#/$defs/PublicResponse_MediaMirrorFullSyncReceipt_"
     },
     "page_injection_state": {
       "$ref": "#/$defs/PublicResponse_PageInjectionState_"
@@ -9955,8 +10328,11 @@
     "media_mirror_settings",
     "media_mirror_configuration_query",
     "media_mirror_configuration",
+    "media_mirror_progress",
     "sync_media_mirror",
     "media_mirror_sync_receipt",
+    "start_media_mirror_full_sync",
+    "media_mirror_full_sync_receipt",
     "page_injection_state",
     "page_injection_rules",
     "save_page_injections",
@@ -9994,7 +10370,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.66.0",
+  "x-everunfold-contract-version": "1.67.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
@@ -10102,11 +10478,24 @@
       "response": "media_mirror_configuration"
     },
     {
+      "name": "readMediaMirrorProgress",
+      "path": "/v1/admin/frontend-nodes/{node_id}/media-mirror/progress",
+      "method": "GET",
+      "response": "media_mirror_progress"
+    },
+    {
       "name": "syncMediaMirror",
       "path": "/v1/admin/frontend-nodes/{node_id}/media-mirror/sync",
       "method": "POST",
       "input": "sync_media_mirror",
       "response": "media_mirror_sync_receipt"
+    },
+    {
+      "name": "startMediaMirrorFullSync",
+      "path": "/v1/admin/frontend-nodes/{node_id}/media-mirror/full-sync",
+      "method": "POST",
+      "input": "start_media_mirror_full_sync",
+      "response": "media_mirror_full_sync_receipt"
     },
     {
       "name": "readRequestIPPolicy",

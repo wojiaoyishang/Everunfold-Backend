@@ -1,6 +1,7 @@
 """Media mirror configuration shared by the settings API and delivery worker."""
 
 import re
+from datetime import datetime
 from typing import Literal, TypedDict
 from uuid import UUID
 
@@ -153,6 +154,31 @@ class MediaMirrorSettingsState(_MediaMirrorSettingsState):
         )
 
 
+class MediaMirrorFullSyncProgress(PublicModel):
+    id: UUID
+    status: Literal["queued", "running", "completed", "partial", "cancelled"]
+    total: int = Field(ge=0)
+    queued: int = Field(ge=0)
+    confirmed: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    skipped: int = Field(ge=0)
+    pending: int = Field(ge=0)
+    errors: dict[str, int]
+    started_at: datetime
+    finished_at: datetime | None
+
+
+class MediaMirrorProgressNode(MediaMirrorNode):
+    full_sync: MediaMirrorFullSyncProgress | None
+    default_receive_directory: str | None
+    effective_receive_directory: str | None
+
+
+class MediaMirrorProgressState(_MediaMirrorSettingsState):
+    sender_settings: MediaMirrorSenderSettings
+    nodes: list[MediaMirrorProgressNode] = Field(min_length=1, max_length=1)
+
+
 class MediaMirrorConfigurationQuery(PublicModel):
     view: MediaMirrorView
 
@@ -162,10 +188,20 @@ class SyncMediaMirror(PublicModel):
     expected_revision: int = Field(ge=1)
 
 
+class StartMediaMirrorFullSync(SyncMediaMirror):
+    request_id: UUID
+
+
 class MediaMirrorSyncReceipt(PublicModel):
     node_id: NodeId
     status: Literal["queued"]
     requeued: int
+
+
+class MediaMirrorFullSyncReceipt(PublicModel):
+    node_id: NodeId
+    created: bool
+    progress: MediaMirrorFullSyncProgress
 
 
 def valid_mirror_public_prefix(value: str | None) -> str | None:

@@ -65,9 +65,12 @@ from app.modules.settings.mail_schemas import (
 )
 from app.modules.settings.media_mirror_schemas import (
     MediaMirrorConfigurationQuery,
+    MediaMirrorFullSyncReceipt,
     MediaMirrorLegacySettingsState,
+    MediaMirrorProgressState,
     MediaMirrorSettingsState,
     MediaMirrorSyncReceipt,
+    StartMediaMirrorFullSync,
     SyncMediaMirror,
     valid_mirror_public_prefix,
 )
@@ -660,8 +663,11 @@ class SettingsContract(PublicModel):
     media_mirror_configuration: PublicResponse[
         MediaMirrorSettingsState | MediaMirrorLegacySettingsState
     ]
+    media_mirror_progress: PublicResponse[MediaMirrorProgressState]
     sync_media_mirror: SyncMediaMirror
     media_mirror_sync_receipt: PublicResponse[MediaMirrorSyncReceipt]
+    start_media_mirror_full_sync: StartMediaMirrorFullSync
+    media_mirror_full_sync_receipt: PublicResponse[MediaMirrorFullSyncReceipt]
     page_injection_state: PublicResponse[PageInjectionState]
     page_injection_rules: PublicResponse[PageInjectionRules]
     save_page_injections: SavePageInjections
