@@ -484,8 +484,11 @@ class SettingsService:
             value = value.model_copy(
                 update={"media_mirror_public_prefix": before.media_mirror_public_prefix}
             )
-        elif value.media_mirror_public_prefix != before.media_mirror_public_prefix:
-            raise AuthFailure(422, 42298, "媒体同步不再接受公开访问路径设置")
+        elif (
+            not plugin_change
+            and value.media_mirror_public_prefix != before.media_mirror_public_prefix
+        ):
+            raise AuthFailure(422, 42298, "请通过媒体同步的节点设置修改资源路径")
         if row is None:
             row = NodePolicy(node_id=node, revision=1, data=before.model_dump())
             self.session.add(row)

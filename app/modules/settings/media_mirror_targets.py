@@ -1,5 +1,6 @@
 """Resolve media receivers from node membership, desired policy and worker reports."""
 
+import hashlib
 from dataclasses import dataclass, field
 from uuid import UUID
 
@@ -8,7 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.modules.settings.extensions_schemas import ExtensionInventory
-from app.modules.settings.media_mirror_schemas import MIRROR_RECEIVER, MirrorReadiness
+from app.modules.settings.media_mirror_schemas import (
+    MIRROR_RECEIVER,
+    MediaMirrorReceiverSettings,
+    MirrorReadiness,
+)
 from app.modules.settings.models import FrontendExtensionInventory, NodePolicy
 from app.modules.settings.node_plugin_schemas import NodePluginPolicy
 from app.modules.settings.node_registry import NodeBinding, read_directory
@@ -18,6 +23,17 @@ from app.modules.settings.node_registry import NodeBinding, read_directory
 class Destination:
     origin: str
     token: str = field(repr=False)
+    receive_directory: str = ""
+
+    @property
+    def scan_binding(self) -> str:
+        # Preserve existing checkpoints on upgrade; changing only a public path needs no replay.
+        if not self.receive_directory:
+            return self.origin
+        return (
+            "storage:"
+            + hashlib.sha256(f"{self.origin}\n{self.receive_directory}".encode()).hexdigest()
+        )
 
 
 @dataclass(frozen=True)
@@ -27,6 +43,8 @@ class Receiver:
     build: str | None
     readiness: MirrorReadiness
     destination: Destination | None = None
+    settings: MediaMirrorReceiverSettings = field(default_factory=MediaMirrorReceiverSettings)
+    paths_configurable: bool = False
 
 
 def wants_media(policy: NodePluginPolicy) -> bool:
@@ -65,6 +83,15 @@ def receiver(
         else None
     )
     build = package.build if package and report and report.source_epoch == epoch else None
+    options = desired.options.get(MIRROR_RECEIVER, {})
+    settings = MediaMirrorReceiverSettings.model_validate(
+        {
+            "receive_directory": options.get("receive_directory", ""),
+            "public_prefix": (policy.data.get("media_mirror_public_prefix") if policy else None),
+        }
+    )
+    fields = {f.key for f in package.management.fields} if package and package.management else set()
+    paths_configurable = bool(build and {"public_prefix", "receive_directory"} <= fields)
     state: MirrorReadiness
     target = None
     if not active:
@@ -81,6 +108,10 @@ def receiver(
         state = "deployment_denied"
     elif not enabled:
         state = "disabled"
+    elif settings.receive_directory and not paths_configurable:
+        state = "receiver_upgrade_required"
+    elif any(w.error == "reload_failed" for w in report.workers):
+        state = "receiver_config_error"
     elif (
         sum(
             worker.count
@@ -96,8 +127,18 @@ def receiver(
         state = "awaiting_receiver"
     else:
         state = "ready"
-        target = Destination(binding.settings_receiver_url.rstrip("/"), token)
-    return Receiver(enabled, revision, build, state, target)
+        target = Destination(
+            binding.settings_receiver_url.rstrip("/"), token, settings.receive_directory
+        )
+    return Receiver(
+        enabled,
+        revision,
+        build,
+        state,
+        target,
+        settings,
+        paths_configurable,
+    )
 
 
 async def receivers(

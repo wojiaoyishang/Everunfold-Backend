@@ -104,19 +104,19 @@ def reconciliation_operation(asset: MediaAsset) -> Operation:
     return "put"
 
 
-async def backfill_page(session: AsyncSession, epoch: UUID, node: str, receiver_url: str) -> int:
+async def backfill_page(session: AsyncSession, epoch: UUID, node: str, binding: str) -> int:
     current = now()
     await session.execute(
         insert(MediaMirrorScan)
-        .values(node_id=node, source_epoch=epoch, receiver_url=receiver_url, next_scan_at=current)
+        .values(node_id=node, source_epoch=epoch, receiver_url=binding, next_scan_at=current)
         .on_conflict_do_nothing()
     )
     scan = await session.get(MediaMirrorScan, (node, epoch), with_for_update=True)
     assert scan is not None
-    if scan.receiver_url != receiver_url:
-        # A replacement receiver needs the already acknowledged objects as well.
+    if scan.receiver_url != binding:
+        # A new receiver or storage location needs the already acknowledged objects as well.
         await reset_deliveries(session, epoch, [node], include_delivered=True, revoke_lease=True)
-        scan.receiver_url, scan.after_id, scan.next_scan_at = receiver_url, None, current
+        scan.receiver_url, scan.after_id, scan.next_scan_at = binding, None, current
     if scan.next_scan_at > current:
         return 0
     query = (

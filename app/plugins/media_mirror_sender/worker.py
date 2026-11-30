@@ -133,7 +133,7 @@ async def deliver(config: Settings) -> dict[str, Any]:
         scanned = 0
         for node, target in sorted(targets.items()):
             async with database.session() as session, session.begin():
-                scanned += await backfill_page(session, epoch, node, target.origin)
+                scanned += await backfill_page(session, epoch, node, target.scan_binding)
         storage = LocalObjectStorage(config.uploads_directory)
         timeout = config.media_mirror.request_timeout_seconds
         async with httpx.AsyncClient(

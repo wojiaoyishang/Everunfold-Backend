@@ -8,6 +8,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import Request
+from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.modules.auth.service import AuthFailure
@@ -20,6 +21,7 @@ from app.modules.settings.extensions_schemas import (
     ExtensionPreferences,
     FrontendPluginInfo,
 )
+from app.modules.settings.media_mirror_schemas import MIRROR_RECEIVER, MediaMirrorReceiverSettings
 from app.modules.settings.models import FrontendExtensionInventory, NodePolicy
 from app.modules.settings.node_plugin_schemas import (
     NodePluginChange,
@@ -128,8 +130,6 @@ async def change_plugin(
     options = dict(policy.options)
     value = current.value.model_copy(deep=True)
     if payload.options is not None:
-        if plugin_id == "core.media-mirror" and "public_prefix" in payload.options:
-            raise AuthFailure(422, 42298, "媒体同步不再接受公开访问路径设置")
         try:
             visible = {
                 f.key
@@ -138,10 +138,19 @@ async def change_plugin(
             }
             if payload.options.keys() - visible:
                 raise AuthFailure(422, 42298, "字段在目标节点不可用")
-            retained = {k: v for k, v in options.get(plugin_id, {}).items() if k not in visible}
-            options[plugin_id] = {**retained, **checked_options(plugin, payload.options)}
+            checked = checked_options(plugin, payload.options)
         except ValueError as exc:
             raise AuthFailure(422, 42298, "插件配置值无效") from exc
+        if plugin_id == MIRROR_RECEIVER:
+            try:
+                mirror = MediaMirrorReceiverSettings.model_validate(checked)
+            except ValidationError as exc:
+                raise AuthFailure(422, 42298, "接收目录或前端资源路径无效") from exc
+            if "public_prefix" in visible:
+                # Older receivers still read the top-level policy field.
+                value.media_mirror_public_prefix = mirror.public_prefix
+        retained = {k: v for k, v in options.get(plugin_id, {}).items() if k not in visible}
+        options[plugin_id] = {**retained, **checked}
     value.plugins = NodePluginPolicy(
         enabled=sorted(enabled), services=sorted(services), options=options
     )

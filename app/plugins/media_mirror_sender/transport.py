@@ -72,6 +72,8 @@ async def exchange(
         "X-Everunfold-Event-Id": str(row.event_id),
         "X-Everunfold-Sha256": row.sha256,
     }
+    if target.receive_directory:
+        headers["X-Everunfold-Mirror-Location"] = target.receive_directory
     if row.operation == "delete":
         async with client.stream("DELETE", url, headers=headers) as response:
             return await receipt(response, row)

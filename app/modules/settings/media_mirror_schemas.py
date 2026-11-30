@@ -4,7 +4,7 @@ import re
 from typing import Literal, TypedDict
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.core.schemas import PublicModel
 from app.modules.settings.node_registry import NodeId
@@ -53,9 +53,39 @@ MirrorReadiness = Literal[
     "not_installed",
     "deployment_denied",
     "disabled",
+    "receiver_upgrade_required",
+    "receiver_config_error",
     "awaiting_receiver",
     "ready",
 ]
+
+
+class MediaMirrorReceiverSettings(PublicModel):
+    receive_directory: str = Field(default="", max_length=160)
+    public_prefix: str | None = Field(default=None, max_length=512)
+
+    @field_validator("receive_directory")
+    @classmethod
+    def relative_directory(cls, value: str) -> str:
+        if value and any(
+            not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", part)
+            or re.fullmatch(r"con|prn|aux|nul|com[0-9]|lpt[0-9]", part, re.I)
+            for part in value.split("/")
+        ):
+            raise ValueError("请输入安全的相对接收目录")
+        return value
+
+    @field_validator("public_prefix")
+    @classmethod
+    def resource_path(cls, value: str | None) -> str | None:
+        return valid_mirror_public_prefix(value)
+
+
+class MediaMirrorSenderSettings(PublicModel):
+    uploads_path: str
+    request_timeout_seconds: int
+    max_attempts: int
+    batch_size: int
 
 
 class MediaMirrorNode(PublicModel):
@@ -66,6 +96,8 @@ class MediaMirrorNode(PublicModel):
     build: str | None
     scan_pending: bool
     queue: MediaMirrorNodeStatus
+    receiver_settings: MediaMirrorReceiverSettings
+    paths_configurable: bool
     connection: Literal["not_checked", "online", "unreachable", "rejected"] = "not_checked"
 
 
@@ -75,6 +107,7 @@ class MediaMirrorSettingsState(PublicModel):
     sender_enabled: bool
     sender_available: bool
     delivery_enabled: bool
+    sender_settings: MediaMirrorSenderSettings
     nodes: list[MediaMirrorNode]
 
 

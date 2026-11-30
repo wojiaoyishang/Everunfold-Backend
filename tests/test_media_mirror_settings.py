@@ -8,7 +8,8 @@ from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
 from app.modules.settings.defaults import public_settings
 from app.modules.settings.media_mirror import require_media_mirror_admin
-from app.modules.settings.media_mirror_schemas import SyncMediaMirror
+from app.modules.settings.media_mirror_schemas import MediaMirrorReceiverSettings, SyncMediaMirror
+from app.modules.settings.media_mirror_targets import Destination
 from app.modules.settings.schemas import CachePolicy, SavePolicy
 
 
@@ -50,3 +51,27 @@ def test_editing_media_mirror_requires_an_administrator_browser_session() -> Non
             require_media_mirror_admin(actor)
         assert rejected.value.status == 403
     require_media_mirror_admin(Actor(uuid4(), "admin", "Admin", "admin", {}))
+
+
+@pytest.mark.parametrize(
+    "directory", ["/tmp", "../files", "a/../b", "C:\\media", "//share", "con", "a//b", "a/"]
+)
+def test_receiver_location_is_confined_and_portable(directory: str) -> None:
+    with pytest.raises(ValidationError):
+        MediaMirrorReceiverSettings(receive_directory=directory)
+
+
+def test_resource_paths_do_not_change_pairing_or_accept_transport_options() -> None:
+    opts = MediaMirrorReceiverSettings(receive_directory="archive/library", public_prefix="/files")
+    assert MediaMirrorReceiverSettings().public_prefix is None
+    assert MediaMirrorReceiverSettings(public_prefix="").public_prefix == ""
+    for extra in (
+        {"public_prefix": "/internal/media"},
+        {"receiver_url": "https://retired.invalid"},
+    ):
+        with pytest.raises(ValidationError):
+            MediaMirrorReceiverSettings.model_validate(extra)
+    original = Destination("http://127.0.0.1:3000", "test")
+    moved = Destination(original.origin, original.token, opts.receive_directory)
+    assert original.scan_binding == original.origin
+    assert moved.scan_binding != original.scan_binding and moved != original

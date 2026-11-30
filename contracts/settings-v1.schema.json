@@ -2814,6 +2814,8 @@
             "not_installed",
             "deployment_denied",
             "disabled",
+            "receiver_upgrade_required",
+            "receiver_config_error",
             "awaiting_receiver",
             "ready"
           ],
@@ -2842,6 +2844,13 @@
         "queue": {
           "$ref": "#/$defs/MediaMirrorNodeStatus"
         },
+        "receiver_settings": {
+          "$ref": "#/$defs/MediaMirrorReceiverSettings"
+        },
+        "paths_configurable": {
+          "title": "Paths Configurable",
+          "type": "boolean"
+        },
         "connection": {
           "default": "not_checked",
           "enum": [
@@ -2861,7 +2870,9 @@
         "policy_revision",
         "build",
         "scan_pending",
-        "queue"
+        "queue",
+        "receiver_settings",
+        "paths_configurable"
       ],
       "title": "MediaMirrorNode",
       "type": "object"
@@ -2905,6 +2916,61 @@
       "title": "MediaMirrorNodeStatus",
       "type": "object"
     },
+    "MediaMirrorReceiverSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "receive_directory": {
+          "default": "",
+          "maxLength": 160,
+          "title": "Receive Directory",
+          "type": "string"
+        },
+        "public_prefix": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Public Prefix"
+        }
+      },
+      "title": "MediaMirrorReceiverSettings",
+      "type": "object"
+    },
+    "MediaMirrorSenderSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "uploads_path": {
+          "title": "Uploads Path",
+          "type": "string"
+        },
+        "request_timeout_seconds": {
+          "title": "Request Timeout Seconds",
+          "type": "integer"
+        },
+        "max_attempts": {
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "batch_size": {
+          "title": "Batch Size",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "uploads_path",
+        "request_timeout_seconds",
+        "max_attempts",
+        "batch_size"
+      ],
+      "title": "MediaMirrorSenderSettings",
+      "type": "object"
+    },
     "MediaMirrorSettingsState": {
       "additionalProperties": false,
       "properties": {
@@ -2929,6 +2995,9 @@
           "title": "Delivery Enabled",
           "type": "boolean"
         },
+        "sender_settings": {
+          "$ref": "#/$defs/MediaMirrorSenderSettings"
+        },
         "nodes": {
           "items": {
             "$ref": "#/$defs/MediaMirrorNode"
@@ -2943,6 +3012,7 @@
         "sender_enabled",
         "sender_available",
         "delivery_enabled",
+        "sender_settings",
         "nodes"
       ],
       "title": "MediaMirrorSettingsState",
@@ -9750,7 +9820,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.64.0",
+  "x-everunfold-contract-version": "1.65.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",

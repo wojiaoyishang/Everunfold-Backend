@@ -37,6 +37,7 @@ class MediaMirrorScan(Base):
 
     node_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     source_epoch: Mapped[UUID] = mapped_column(primary_key=True)
+    # Keep the existing column and checkpoints; custom locations store a binding digest here.
     receiver_url: Mapped[str] = mapped_column(String(512))
     after_id: Mapped[UUID | None] = mapped_column()
     next_scan_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

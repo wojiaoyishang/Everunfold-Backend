@@ -15,6 +15,7 @@ from app.modules.settings.cache_schemas import CacheReceiverTarget
 from app.modules.settings.media_mirror_schemas import (
     MIRROR_SENDER,
     MediaMirrorNode,
+    MediaMirrorSenderSettings,
     MediaMirrorSettingsState,
     MediaMirrorSyncReceipt,
     SyncMediaMirror,
@@ -65,6 +66,12 @@ async def read_media_mirror(
             )
         ),
         delivery_enabled=bool(task and task.enabled),
+        sender_settings=MediaMirrorSenderSettings(
+            uploads_path=service.config.media.uploads_path,
+            request_timeout_seconds=service.config.media_mirror.request_timeout_seconds,
+            max_attempts=service.config.outbox.max_attempts,
+            batch_size=service.config.outbox.batch_size,
+        ),
         nodes=[
             MediaMirrorNode(
                 node_id=node,
@@ -73,12 +80,14 @@ async def read_media_mirror(
                 build=r.build,
                 readiness=r.readiness,
                 queue=statuses[node],
+                receiver_settings=r.settings,
+                paths_configurable=r.paths_configurable,
                 scan_pending=bool(
                     r.destination
                     and (
                         node not in scans
                         or scans[node].next_scan_at <= now()
-                        or scans[node].receiver_url != r.destination.origin
+                        or scans[node].receiver_url != r.destination.scan_binding
                     )
                 ),
             )
@@ -133,7 +142,7 @@ async def sync_media_mirror(
     scan = await service.session.get(MediaMirrorScan, (node, epoch), with_for_update=True)
     if scan:
         scan.next_scan_at = now()  # Resume an unfinished page; repeated clicks cannot rewind it.
-    await backfill_page(service.session, epoch, node, r.destination.origin)
+    await backfill_page(service.session, epoch, node, r.destination.scan_binding)
     count = await reset_deliveries(service.session, epoch, [node], include_delivered=False)
     service.session.add(
         SettingsAudit(
