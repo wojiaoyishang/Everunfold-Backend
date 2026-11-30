@@ -11,6 +11,7 @@ from datetime import timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
+import httpx2 as httpx
 import pytest
 from sqlalchemy import select
 
@@ -22,9 +23,12 @@ from app.core.plugins.loader import plugin_catalog
 from app.core.runtime import Runtime
 from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
-from app.modules.content.models import SiteSettings
+from app.modules.content.models import Content, SiteSettings
+from app.modules.content.publication_models import ContentRelease
 from app.modules.media.models import MediaAsset
 from app.modules.media.storage import LocalObjectStorage
+from app.modules.settings.delivery import deliver_batch
+from app.modules.settings.extensions_schemas import FrontendPluginInfo
 from app.modules.settings.media_mirror import read_media_mirror, sync_media_mirror
 from app.modules.settings.media_mirror_schemas import (
     MIRROR_RECEIVER,
@@ -33,18 +37,26 @@ from app.modules.settings.media_mirror_schemas import (
 )
 from app.modules.settings.media_mirror_targets import Destination
 from app.modules.settings.models import (
+    CacheEventRecord,
     FrontendExtensionInventory,
     FrontendNodeRegistry,
     NodePolicy,
     SettingsAudit,
+    SettingsDeliveryEvent,
 )
+from app.modules.settings.node_plugin_schemas import NodePluginChange, Values, WorkerPluginState
+from app.modules.settings.node_plugins import change_plugin
 from app.modules.settings.node_registry import NodeBinding, node_cipher
 from app.modules.settings.service import SettingsService
 from app.plugins.media_mirror_sender.models import MediaMirrorDelivery, MediaMirrorScan
 from app.plugins.media_mirror_sender.outbox import stage_media_change
+from app.plugins.media_mirror_sender.transport import send
 from app.plugins.media_mirror_sender.worker import claim, complete, deliver
 
 NODE = "paired-test"
+DEPLOYED_PREFIX = "/deployed-files"
+CUSTOM_PREFIX = "/replica-files"
+CUSTOM_DIRECTORY = "library/archive"
 
 
 @pytest.mark.skipif(
@@ -84,7 +96,10 @@ def test_paired_media_round_trip(
                     },
                     "settings": {"source_epoch": str(epoch)},
                 },
-                "environment": {"TEST_PAIRED_IN": token},
+                "environment": {
+                    "TEST_PAIRED_IN": token,
+                    "EVERUNFOLD_MEDIA_MIRROR_PUBLIC_PREFIX": DEPLOYED_PREFIX,
+                },
             }
         ),
         encoding="utf-8",
@@ -111,7 +126,8 @@ def test_paired_media_round_trip(
             time.sleep(0.1)
         fixture = json.loads(ready.read_text("utf-8"))
         destination = Destination(f"http://127.0.0.1:{fixture['port']}", token)
-        asyncio.run(exercise(config, root, epoch, destination, fixture["build"]))
+        package = FrontendPluginInfo.model_validate(fixture["plugin"])
+        asyncio.run(exercise(config, root, epoch, destination, package))
     finally:
         assert process.stdin
         process.stdin.close()
@@ -122,8 +138,64 @@ def test_paired_media_round_trip(
             process.wait()
 
 
+async def report_applied_worker(
+    runtime: Runtime, client: httpx.AsyncClient, expected_revision: int
+) -> None:
+    async with asyncio.timeout(12):
+        while True:
+            response = await client.get("/__paired-media/worker")
+            if response.status_code == 200:
+                worker = WorkerPluginState.model_validate(response.json())
+                if worker.revision == expected_revision:
+                    break
+            await asyncio.sleep(0.1)
+    async with runtime.database.session() as session, session.begin():
+        row = await session.get(FrontendExtensionInventory, NODE)
+        assert row is not None
+        row.data = {
+            **row.data,
+            "management": {
+                **row.data["management"],
+                "workers": [worker.model_dump(mode="json")],
+            },
+        }
+
+
+async def stage_receiver_settings(
+    runtime: Runtime,
+    config: Settings,
+    actor: Actor,
+    expected_revision: int,
+    options: Values,
+) -> int:
+    async with runtime.database.session() as session:
+        service = SettingsService(session, config)
+        node = (await read_media_mirror(service, actor, runtime)).nodes[0]
+        assert node.build and node.paths_configurable
+        site = await service.site()
+        policy = await change_plugin(
+            service,
+            NODE,
+            MIRROR_RECEIVER,
+            NodePluginChange(
+                source_epoch=site.source_epoch,
+                expected_revision=expected_revision,
+                expected_build=node.build,
+                options=options,
+            ),
+            actor.id,
+        )
+        assert policy.revision == expected_revision + 1
+        assert policy.value.plugins and policy.value.plugins.options[MIRROR_RECEIVER] == options
+        state = await read_media_mirror(service, actor, runtime)
+        assert state.nodes[0].readiness == "awaiting_receiver"
+        assert state.nodes[0].receiver_settings.receive_directory == CUSTOM_DIRECTORY
+        assert state.nodes[0].receiver_settings.public_prefix == options.get("public_prefix")
+        return policy.revision
+
+
 async def exercise(
-    config: Settings, root: Path, epoch: UUID, target: Destination, build: str
+    config: Settings, root: Path, epoch: UUID, target: Destination, package: FrontendPluginInfo
 ) -> None:
     runtime = Runtime.create(config)
     db = runtime.database
@@ -141,7 +213,8 @@ async def exercise(
         status="ready",
         sha256=hashlib.sha256(payload).hexdigest(),
     )
-    destination_file = root / "var/instance/media-mirror" / NODE / str(epoch) / "uploads" / key
+    uploads = root / "var/instance/media-mirror" / NODE / str(epoch) / "uploads"
+    destination_file = uploads / key
     binding = NodeBinding(
         settings_receiver_url=target.origin,
         nextjs_to_fastapi_token_env="TEST_MEDIA_IN",
@@ -158,9 +231,7 @@ async def exercise(
     }
     inventory = {
         "pages": {"protocol": "pages-1", "pages": []},
-        "plugins": [
-            {"id": MIRROR_RECEIVER, "title": "Receiver", "build": build, "server_entry": True}
-        ],
+        "plugins": [package.model_dump(mode="json")],
     }
     change = SyncMediaMirror(source_epoch=epoch, expected_revision=1)
     try:
@@ -171,18 +242,23 @@ async def exercise(
                     Base.metadata.tables[m.__tablename__]
                     for m in (
                         SiteSettings,
+                        Content,
+                        ContentRelease,
                         TaskPlan,
                         FrontendNodeRegistry,
                         NodePolicy,
                         FrontendExtensionInventory,
+                        CacheEventRecord,
                         MediaAsset,
                         MediaMirrorScan,
                         MediaMirrorDelivery,
                         SettingsAudit,
+                        SettingsDeliveryEvent,
                     )
                 ],
             )
-        LocalObjectStorage(config.uploads_directory).publish(key, payload, asset.sha256)
+        storage = LocalObjectStorage(config.uploads_directory)
+        storage.publish(key, payload, asset.sha256)
         async with db.session() as s, s.begin():
             s.add_all(
                 [
@@ -219,22 +295,13 @@ async def exercise(
             await s.commit()
         assert (await deliver(config))["processed"] == 0  # Desired but not yet acknowledged.
         assert not destination_file.exists()
-        async with db.session() as s, s.begin():
-            row = await s.get(FrontendExtensionInventory, NODE)
-            assert row
-            row.data = {
-                **inventory,
-                "management": {
-                    **report,
-                    "workers": [
-                        {"revision": 1, "count": 1, "builds": {MIRROR_RECEIVER: build}, **flags}
-                    ],
-                },
-            }
+        async with httpx.AsyncClient(base_url=target.origin, trust_env=False) as client:
+            await report_applied_worker(runtime, client, 1)
         async with db.session() as s:
             service = SettingsService(s, config)
             state = await read_media_mirror(service, actor, runtime)
             assert state.sender_available and state.sender_enabled and state.delivery_enabled
+            assert state.sender_settings.uploads_path == config.media.uploads_path
             assert state.nodes[0].connection == "online" and state.nodes[0].queue["pending"] == 1
             assert (
                 target.origin not in state.model_dump_json()
@@ -269,5 +336,58 @@ async def exercise(
             assert state.nodes[0].queue["last_success_at"] and not state.nodes[0].queue["pending"]
             assert (await sync_media_mirror(service, actor, NODE, change)).requeued == 0
         assert (await deliver(config))["processed"] == 0
+
+        async with httpx.AsyncClient(base_url=target.origin, trust_env=False) as client:
+            original = await client.get(f"{DEPLOYED_PREFIX}/{key}")
+            assert original.status_code == 200 and original.content == payload
+            revision = await stage_receiver_settings(
+                runtime,
+                config,
+                actor,
+                1,
+                {"receive_directory": CUSTOM_DIRECTORY, "public_prefix": CUSTOM_PREFIX},
+            )
+            assert (await deliver(config))["processed"] == 0
+            assert await deliver_batch(config) == 1
+            await report_applied_worker(runtime, client, revision)
+            assert (await client.get(f"{CUSTOM_PREFIX}/{key}")).status_code == 404
+            assert (await client.get(f"{DEPLOYED_PREFIX}/{key}")).status_code == 404
+            async with db.session() as session:
+                state = await read_media_mirror(SettingsService(session, config), actor, runtime)
+                assert state.nodes[0].connection == "online" and state.nodes[0].scan_pending
+                row = await session.scalar(select(MediaMirrorDelivery))
+                assert row is not None and row.delivered_at is not None
+            # A legacy sender without the current location binding cannot claim a receipt.
+            assert await send(client, row, target, storage, 5) == "receiver_conflict"
+
+            assert (await deliver(config))["delivered"] == 1
+            assert (await deliver(config))["processed"] == 0
+            replica = uploads.with_suffix(".locations") / CUSTOM_DIRECTORY / ".objects" / key
+            assert replica.read_bytes() == destination_file.read_bytes() == payload
+            public = await client.get(f"{CUSTOM_PREFIX}/{key}")
+            assert public.status_code == 200 and public.content == payload
+
+            revision = await stage_receiver_settings(
+                runtime,
+                config,
+                actor,
+                revision,
+                {"receive_directory": CUSTOM_DIRECTORY, "public_prefix": ""},
+            )
+            assert await deliver_batch(config) == 1
+            await report_applied_worker(runtime, client, revision)
+            assert (await deliver(config))["processed"] == 0  # URL-only change.
+            assert (await client.get(f"{CUSTOM_PREFIX}/{key}")).status_code == 404
+            assert (await client.get(f"{DEPLOYED_PREFIX}/{key}")).status_code == 404
+            assert replica.read_bytes() == payload
+
+            revision = await stage_receiver_settings(
+                runtime, config, actor, revision, {"receive_directory": CUSTOM_DIRECTORY}
+            )
+            assert await deliver_batch(config) == 1
+            await report_applied_worker(runtime, client, revision)
+            assert (await deliver(config))["processed"] == 0
+            inherited = await client.get(f"{DEPLOYED_PREFIX}/{key}")
+            assert inherited.status_code == 200 and inherited.content == payload
     finally:
         await runtime.close()

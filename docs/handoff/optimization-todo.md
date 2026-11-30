@@ -5,6 +5,7 @@
 ## 从哪里开始
 
 - [x] **媒体同步免单独配置。** 按[ADR 0197](../decisions/0197-paired-media-sync.md)复用节点配对、报告真实接收状态，并对所选节点提供手动补扫；[跨端回归](../../tests/test_paired_media_flow.py)使用临时 PostgreSQL 和实际前端接收器验证落盘、事务与租约。此项不替代下方其他待办。
+- [x] **显示发送配置并支持节点接收位置和资源路径。** [ADR 0198](../decisions/0198-media-sync-receiver-settings.md)保留配对投递，目录变化时重新投递已确认对象；[交接状态](STATUS.md)记录 PostgreSQL 与 Node 的隔离实测。
 
 | 负责仓库 | 待办 | 第一件事 |
 | --- | --- | --- |
