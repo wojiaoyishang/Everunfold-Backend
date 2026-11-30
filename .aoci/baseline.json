@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-29T14:44:14Z",
-  "updated_at": "2026-11-30T13:45:44Z",
+  "updated_at": "2026-11-30T14:09:05Z",
   "files": {
     ".editorconfig": {
       "role": "index",
@@ -47,9 +47,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "9203e20ab1a9225f8a410f3000ef3d19ca0d9e6daf4f4352acf340a4c5db96da",
-      "size": 357496,
-      "normalized_sha256": "9203e20ab1a9225f8a410f3000ef3d19ca0d9e6daf4f4352acf340a4c5db96da"
+      "sha256": "b7a3c96d7d252418810d944391e98deda6daaee08ebe2a8827dbce33588dd6fc",
+      "size": 357662,
+      "normalized_sha256": "b7a3c96d7d252418810d944391e98deda6daaee08ebe2a8827dbce33588dd6fc"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -485,9 +485,9 @@
     },
     "app/modules/auth/business_auth.py": {
       "role": "index",
-      "sha256": "41b7b1383c3ef2d737916677c377329b0d58be8b28495874e69f8b42fd65165e",
-      "size": 11131,
-      "normalized_sha256": "41b7b1383c3ef2d737916677c377329b0d58be8b28495874e69f8b42fd65165e"
+      "sha256": "b81e9aad805acee812becd08d7118cd0cb372b370e40a904bcca49386798954f",
+      "size": 11268,
+      "normalized_sha256": "b81e9aad805acee812becd08d7118cd0cb372b370e40a904bcca49386798954f"
     },
     "app/modules/auth/callback_delivery.py": {
       "role": "index",
@@ -5303,9 +5303,9 @@
     },
     "docs/handoff/STATUS.md": {
       "role": "index",
-      "sha256": "456f083bebb9424b79eec832e04cc61d49b32cfbda05b744d15c97b585f3f250",
-      "size": 313534,
-      "normalized_sha256": "456f083bebb9424b79eec832e04cc61d49b32cfbda05b744d15c97b585f3f250"
+      "sha256": "ef6cadc3c4a6556348448de0edac96ac53f61c567dd311a49406a221f3a224a9",
+      "size": 314257,
+      "normalized_sha256": "ef6cadc3c4a6556348448de0edac96ac53f61c567dd311a49406a221f3a224a9"
     },
     "docs/handoff/accounts-verification.md": {
       "role": "index",
@@ -5741,9 +5741,9 @@
     },
     "docs/handoff/optimization-todo.md": {
       "role": "index",
-      "sha256": "0eb602972865420872a8a9ce15ad64a1ca510e05494696d4274f15129f8ba38f",
-      "size": 10000,
-      "normalized_sha256": "0eb602972865420872a8a9ce15ad64a1ca510e05494696d4274f15129f8ba38f"
+      "sha256": "b8dca9750c498568b11334c32d135ad7ca4111b9d69adfa471d79b152b932190",
+      "size": 10271,
+      "normalized_sha256": "b8dca9750c498568b11334c32d135ad7ca4111b9d69adfa471d79b152b932190"
     },
     "docs/handoff/original-site-ui-audit.md": {
       "role": "index",
@@ -7254,9 +7254,9 @@
     },
     "tests/test_media_mirror_settings.py": {
       "role": "observe",
-      "sha256": "381168d88bb6096c4195b69137d2d66ac371ff979e294486f20bca56ba160c1f",
-      "size": 17589,
-      "normalized_sha256": "381168d88bb6096c4195b69137d2d66ac371ff979e294486f20bca56ba160c1f"
+      "sha256": "de7cb4409d308ddc8296c065ea4a24e95462ef1e0d70376ff25de8612c4f22ea",
+      "size": 19542,
+      "normalized_sha256": "de7cb4409d308ddc8296c065ea4a24e95462ef1e0d70376ff25de8612c4f22ea"
     },
     "tests/test_media_validation.py": {
       "role": "observe",
