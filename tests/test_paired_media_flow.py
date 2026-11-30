@@ -8,12 +8,16 @@ import secrets
 import subprocess
 import time
 from datetime import timedelta
+from importlib import import_module
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import httpx2 as httpx
 import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
 from sqlalchemy import select
+from sqlalchemy.engine import Connection
 
 from app.core.config import Settings
 from app.core.database import Base
@@ -27,9 +31,15 @@ from app.modules.content.models import Content, SiteSettings
 from app.modules.content.publication_models import ContentRelease
 from app.modules.media.models import MediaAsset
 from app.modules.media.storage import LocalObjectStorage
+from app.modules.settings.cache_router import receiver_request
+from app.modules.settings.cache_schemas import CacheReceiverTarget
 from app.modules.settings.delivery import deliver_batch
 from app.modules.settings.extensions_schemas import FrontendPluginInfo
-from app.modules.settings.media_mirror import read_media_mirror, sync_media_mirror
+from app.modules.settings.media_mirror import (
+    MediaMirrorReceiverPaths,
+    read_media_mirror,
+    sync_media_mirror,
+)
 from app.modules.settings.media_mirror_schemas import (
     MIRROR_RECEIVER,
     MIRROR_SENDER,
@@ -46,10 +56,19 @@ from app.modules.settings.models import (
 )
 from app.modules.settings.node_plugin_schemas import NodePluginChange, Values, WorkerPluginState
 from app.modules.settings.node_plugins import change_plugin
-from app.modules.settings.node_registry import NodeBinding, node_cipher
+from app.modules.settings.node_registry import NodeBinding, node_cipher, read_targets
 from app.modules.settings.service import SettingsService
+from app.plugins.media_mirror_sender.full_sync import (
+    full_sync_statuses,
+    prepare_full_sync_page,
+    start_full_sync,
+)
 from app.plugins.media_mirror_sender.models import MediaMirrorDelivery, MediaMirrorScan
-from app.plugins.media_mirror_sender.outbox import stage_media_change
+from app.plugins.media_mirror_sender.outbox import (
+    delivery_values,
+    reset_deliveries,
+    stage_media_change,
+)
 from app.plugins.media_mirror_sender.transport import send
 from app.plugins.media_mirror_sender.worker import claim, complete, deliver
 
@@ -57,6 +76,12 @@ NODE = "paired-test"
 DEPLOYED_PREFIX = "/deployed-files"
 CUSTOM_PREFIX = "/replica-files"
 CUSTOM_DIRECTORY = "library/archive"
+
+
+def upgrade_full_sync_schema(connection: Connection) -> None:
+    migration = import_module("migrations.versions.0070_media_mirror_full_sync")
+    with Operations.context(MigrationContext.configure(connection)):
+        migration.upgrade()
 
 
 @pytest.mark.skipif(
@@ -257,6 +282,7 @@ async def exercise(
                     )
                 ],
             )
+            await connection.run_sync(upgrade_full_sync_schema)
         storage = LocalObjectStorage(config.uploads_directory)
         storage.publish(key, payload, asset.sha256)
         async with db.session() as s, s.begin():
@@ -340,6 +366,9 @@ async def exercise(
         async with httpx.AsyncClient(base_url=target.origin, trust_env=False) as client:
             original = await client.get(f"{DEPLOYED_PREFIX}/{key}")
             assert original.status_code == 200 and original.content == payload
+            async with db.session() as session, session.begin():
+                outdated, created = await start_full_sync(session, epoch, NODE, target, uuid4())
+                assert created and outdated.total == 1 and outdated.status == "queued"
             revision = await stage_receiver_settings(
                 runtime,
                 config,
@@ -350,6 +379,28 @@ async def exercise(
             assert (await deliver(config))["processed"] == 0
             assert await deliver_batch(config) == 1
             await report_applied_worker(runtime, client, revision)
+            async with db.session() as session:
+                receiver_binding = (await read_targets(session, config))[NODE]
+            identity = CacheReceiverTarget(node_id=NODE, source_epoch=str(epoch))
+            paths = await receiver_request(
+                runtime,
+                receiver_binding,
+                identity,
+                MediaMirrorReceiverPaths,
+                operation="media-paths",
+            )
+            object_directory = uploads.with_suffix(".locations") / CUSTOM_DIRECTORY / ".objects"
+            assert Path(paths.default_receive_directory or "") == uploads
+            assert Path(paths.effective_receive_directory or "") == object_directory
+            bare = await client.get(
+                "/internal/plugins/core.media-mirror/v1/status",
+                headers={
+                    "Authorization": f"Bearer {target.token}",
+                    "X-Everunfold-Node": NODE,
+                    "X-Everunfold-Source-Epoch": str(epoch),
+                },
+            )
+            assert bare.status_code == 200 and bare.json() == identity.model_dump(mode="json")
             assert (await client.get(f"{CUSTOM_PREFIX}/{key}")).status_code == 404
             assert (await client.get(f"{DEPLOYED_PREFIX}/{key}")).status_code == 404
             async with db.session() as session:
@@ -361,8 +412,19 @@ async def exercise(
             assert await send(client, row, target, storage, 5) == "receiver_conflict"
 
             assert (await deliver(config))["delivered"] == 1
+            async with db.session() as session:
+                cancelled = (await full_sync_statuses(session, config, epoch, [NODE]))[NODE]
+                assert cancelled.id == outdated.id and cancelled.status == "cancelled"
+                assert cancelled.confirmed == cancelled.pending == 0 and cancelled.skipped == 1
+                assert not await full_sync_statuses(
+                    session,
+                    config,
+                    epoch,
+                    [NODE],
+                    target=Destination(target.origin, target.token, CUSTOM_DIRECTORY),
+                )
             assert (await deliver(config))["processed"] == 0
-            replica = uploads.with_suffix(".locations") / CUSTOM_DIRECTORY / ".objects" / key
+            replica = object_directory / key
             assert replica.read_bytes() == destination_file.read_bytes() == payload
             public = await client.get(f"{CUSTOM_PREFIX}/{key}")
             assert public.status_code == 200 and public.content == payload
@@ -389,5 +451,161 @@ async def exercise(
             assert (await deliver(config))["processed"] == 0
             inherited = await client.get(f"{DEPLOYED_PREFIX}/{key}")
             assert inherited.status_code == 200 and inherited.content == payload
+            await exercise_full_sync(
+                runtime, config, target, client, epoch, asset, replica, storage
+            )
     finally:
         await runtime.close()
+
+
+async def exercise_full_sync(
+    runtime: Runtime,
+    config: Settings,
+    old_target: Destination,
+    client: httpx.AsyncClient,
+    epoch: UUID,
+    original: MediaAsset,
+    replica: Path,
+    storage: LocalObjectStorage,
+) -> None:
+    db = runtime.database
+    target = Destination(old_target.origin, old_target.token, CUSTOM_DIRECTORY)
+
+    def fixture_asset(filename: str, **attributes: object) -> MediaAsset:
+        key = uuid4()
+        payload = filename.encode()
+        asset = MediaAsset(
+            id=key,
+            uploader_id=original.uploader_id,
+            object_key=f"2026/11/{key}/{filename}",
+            filename=filename,
+            mime="application/octet-stream",
+            size=len(payload),
+            status="ready",
+            sha256=hashlib.sha256(payload).hexdigest(),
+            **attributes,
+        )
+        if filename != "missing.bin":
+            storage.publish(asset.object_key, payload, asset.sha256)
+        return asset
+
+    variant = fixture_asset("variant.bin", source_id=original.id)
+    removed = fixture_asset("removed.bin")
+    deleted = fixture_asset("deleted.bin", deleted_at=now(), purged_at=now())
+    foreign = fixture_asset("external.bin", storage_id="remote")
+    async with db.session() as session, session.begin():
+        row = await session.get(MediaMirrorDelivery, (NODE, epoch, original.object_key))
+        assert row is not None and row.delivered_at is not None
+        confirmed = row.delivered_at
+        peer = delivery_values("other-node", epoch, original, "put")
+        session.add(MediaMirrorDelivery(**{**peer, "delivered_at": confirmed}))
+        row.delivered_at = None
+        row.attempts = 0
+        row.next_attempt_at = now()
+        session.add_all([variant, removed, deleted, foreign])
+
+    # A full sync should not attach to a normal delivery that is already in flight.
+    (leased,) = await claim(db, config, epoch, [NODE], 1)
+    request_id, same_job_request_id = uuid4(), uuid4()
+    async with db.session() as session, session.begin():
+        initial, created = await start_full_sync(session, epoch, NODE, target, request_id)
+        alias, alias_created = await start_full_sync(
+            session, epoch, NODE, target, same_job_request_id
+        )
+        assert created and not alias_created and alias.id == initial.id
+        assert initial.status == "queued" and initial.total == 3 and initial.queued == 0
+        assert initial.pending == 3 and not initial.confirmed
+
+        late = fixture_asset("late.bin")
+        session.add(late)
+        await session.flush()
+        await stage_media_change(session, late, "put", config)
+        removed = await session.merge(removed)
+        removed.deleted_at = now()
+        removed.revision += 1
+        await stage_media_change(session, removed, "visibility", config)
+
+    async with db.session() as session, session.begin():
+        assert await prepare_full_sync_page(session, config, epoch, NODE, old_target) == 0
+        assert await prepare_full_sync_page(session, config, epoch, NODE, target) == 1
+        status = (await full_sync_statuses(session, config, epoch, [NODE]))[NODE]
+        assert status.id == initial.id and status.status == "running"
+        assert status.total == 3 and status.queued == status.skipped == 1
+        assert status.pending == 2 and status.confirmed == 0
+        row = await session.get(MediaMirrorDelivery, (NODE, epoch, original.object_key))
+        assert row is not None and row.lease == leased.lease
+        plan = await session.get(TaskPlan, MIRROR_SENDER + ".deliver")
+        assert plan is not None
+        plan.enabled = False
+
+    assert (await deliver(config))["processed"] == 0
+    assert not await complete(db, config, leased, target, None, full_sync_id=initial.id)
+    async with db.session() as session, session.begin():
+        status = (await full_sync_statuses(session, config, epoch, [NODE], target=target))[NODE]
+        assert status.id == initial.id and status.pending == 2 and status.confirmed == 0
+        row = await session.get(MediaMirrorDelivery, (NODE, epoch, original.object_key))
+        assert row is not None and row.lease is None and row.attempts == 0
+        plan = await session.get(TaskPlan, MIRROR_SENDER + ".deliver")
+        assert plan is not None
+        plan.enabled = True
+
+    (leased,) = await claim(db, config, epoch, [NODE], 1)
+    assert leased.object_key == original.object_key
+    assert await send(client, leased, target, storage, 5) is None
+    assert await complete(db, config, leased, target, None)
+    with pytest.MonkeyPatch.context() as pending_cap:
+        pending_cap.setattr("app.plugins.media_mirror_sender.full_sync.SCAN_PAGE", 1)
+        async with db.session() as session, session.begin():
+            assert await prepare_full_sync_page(session, config, epoch, NODE, target) == 0
+            status = (await full_sync_statuses(session, config, epoch, [NODE]))[NODE]
+            assert status.queued == 1 and status.confirmed == 0 and status.pending == 2
+            row = await session.get(MediaMirrorDelivery, (NODE, epoch, variant.object_key))
+            assert row is not None and row.lease is None
+            ordinary = await session.get(MediaMirrorDelivery, (NODE, epoch, late.object_key))
+            assert ordinary is not None and ordinary.lease is None
+            row.attempts = ordinary.attempts = 1
+            await session.flush()
+            assert await reset_deliveries(session, epoch, [NODE], include_delivered=False) == 1
+            await session.refresh(row)
+            await session.refresh(ordinary)
+            assert row.attempts == 1 and ordinary.attempts == 0
+
+    replica_contents = replica.read_bytes()
+    replica.unlink()
+    assert (await client.get(f"{DEPLOYED_PREFIX}/{original.object_key}")).status_code == 404
+    metrics = await deliver(config)
+    assert metrics["full_sync_queued"] == 1
+    assert replica.read_bytes() == replica_contents
+    assert (await client.get(f"{DEPLOYED_PREFIX}/{variant.object_key}")).content == b"variant.bin"
+    assert (await client.get(f"{DEPLOYED_PREFIX}/{late.object_key}")).content == b"late.bin"
+    async with db.session() as session, session.begin():
+        reports = await full_sync_statuses(session, config, epoch, [NODE, "other-node"])
+        assert list(reports) == [NODE]
+        status = reports[NODE]
+        assert status.id == initial.id and status.status == "completed" and status.finished_at
+        assert status.total == 3 and status.queued == status.confirmed == 2
+        assert status.skipped == 1 and status.pending == status.failed == 0
+        previous = (await full_sync_statuses(session, config, epoch, [NODE], target=old_target))[
+            NODE
+        ]
+        assert previous.id != initial.id and previous.status == "cancelled"
+        for same in [request_id, same_job_request_id]:
+            replayed, created = await start_full_sync(session, epoch, NODE, target, same)
+            assert not created and replayed == status
+        row = await session.get(MediaMirrorDelivery, ("other-node", epoch, original.object_key))
+        assert row is not None and row.delivered_at == confirmed and row.attempts == 0
+        session.add(fixture_asset("missing.bin"))
+
+    one_try = config.model_copy(
+        update={"outbox": config.outbox.model_copy(update={"max_attempts": 1})}
+    )
+    async with db.session() as session, session.begin():
+        next_job, created = await start_full_sync(session, epoch, NODE, target, uuid4())
+        assert created and next_job.id != initial.id and next_job.total == 4
+    await deliver(one_try)
+    async with db.session() as session:
+        status = (await full_sync_statuses(session, config, epoch, [NODE]))[NODE]
+        assert status.id == next_job.id and status.status == "partial" and status.finished_at
+        assert status.total == status.queued == 4 and status.confirmed == 3
+        assert status.pending == status.skipped == 0 and status.failed == 1
+        assert status.errors == {"source_missing": 1}

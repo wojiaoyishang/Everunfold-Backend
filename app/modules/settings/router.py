@@ -18,16 +18,22 @@ from app.modules.settings.cdn import require_cdn_admin, save_cdn
 from app.modules.settings.cdn_schemas import CdnState, SaveCdnSettings, configured_cdn
 from app.modules.settings.media_mirror import (
     read_media_mirror,
+    read_media_mirror_progress,
+    start_media_mirror_full_sync,
     sync_media_mirror,
 )
 from app.modules.settings.media_mirror_schemas import (
+    MediaMirrorFullSyncReceipt,
     MediaMirrorLegacySettingsState,
+    MediaMirrorProgressState,
     MediaMirrorSettingsState,
     MediaMirrorSyncReceipt,
     MediaMirrorView,
+    StartMediaMirrorFullSync,
     SyncMediaMirror,
 )
 from app.modules.settings.navigation import navigation_resources
+from app.modules.settings.node_registry import NodeId
 from app.modules.settings.page_injection_schemas import (
     PageInjectionRules,
     PageInjectionState,
@@ -112,6 +118,21 @@ async def get_media_mirror_settings(
     )
 
 
+@router.get(
+    "/frontend-nodes/{node_id}/media-mirror/progress",
+    response_model=PublicResponse[MediaMirrorProgressState],
+)
+async def get_media_mirror_progress(
+    node_id: NodeId, request: Request, ctx: Authorized
+) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await read_media_mirror_progress(
+            ctx.service, ctx.actor, auth_runtime(request), node_id
+        ),
+        headers=PRIVATE_RULES,
+    )
+
+
 @router.post(
     "/frontend-nodes/{node_id}/media-mirror/sync",
     response_model=PublicResponse[MediaMirrorSyncReceipt],
@@ -121,6 +142,19 @@ async def queue_media_mirror_sync(
 ) -> JSONResponseSuccess:
     return JSONResponseSuccess(
         data=await sync_media_mirror(ctx.service, ctx.actor, node_id, payload),
+        headers=PRIVATE_RULES,
+    )
+
+
+@router.post(
+    "/frontend-nodes/{node_id}/media-mirror/full-sync",
+    response_model=PublicResponse[MediaMirrorFullSyncReceipt],
+)
+async def queue_media_mirror_full_sync(
+    node_id: NodeId, payload: StartMediaMirrorFullSync, ctx: Authorized
+) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await start_media_mirror_full_sync(ctx.service, ctx.actor, node_id, payload),
         headers=PRIVATE_RULES,
     )
 

@@ -1,7 +1,11 @@
 """Administrator controls for media delivery over existing node pairings."""
 
 import asyncio
+from collections.abc import Sequence
+from pathlib import PurePosixPath, PureWindowsPath
+from uuid import UUID
 
+from pydantic import Field, field_validator
 from sqlalchemy import select
 
 from app.core.jobs.models import TaskPlan
@@ -14,16 +18,36 @@ from app.modules.auth.service import AuthFailure
 from app.modules.settings.cache_schemas import CacheReceiverTarget
 from app.modules.settings.media_mirror_schemas import (
     MIRROR_SENDER,
+    MediaMirrorFullSyncProgress,
+    MediaMirrorFullSyncReceipt,
     MediaMirrorNode,
+    MediaMirrorProgressNode,
+    MediaMirrorProgressState,
     MediaMirrorSenderSettings,
     MediaMirrorSettingsState,
     MediaMirrorSyncReceipt,
+    StartMediaMirrorFullSync,
     SyncMediaMirror,
 )
-from app.modules.settings.media_mirror_targets import receivers
+from app.modules.settings.media_mirror_targets import Destination, Receiver, receivers
 from app.modules.settings.models import SettingsAudit
-from app.modules.settings.node_registry import read_targets
+from app.modules.settings.node_registry import NodeBinding, read_targets
 from app.modules.settings.service import SettingsService
+
+
+class MediaMirrorReceiverPaths(CacheReceiverTarget):
+    default_receive_directory: str | None = Field(default=None, max_length=3072)
+    effective_receive_directory: str | None = Field(default=None, max_length=3072)
+
+    @field_validator("default_receive_directory", "effective_receive_directory")
+    @classmethod
+    def absolute_path(cls, value: str | None) -> str | None:
+        if value is not None and (
+            any(ord(char) < 32 for char in value)
+            or not (PurePosixPath(value).is_absolute() or PureWindowsPath(value).is_absolute())
+        ):
+            raise ValueError("The receiver storage path must be absolute")
+        return value
 
 
 def require_media_mirror_admin(actor: Actor) -> None:
@@ -34,14 +58,58 @@ def require_media_mirror_admin(actor: Actor) -> None:
 async def read_media_mirror(
     service: SettingsService, actor: Actor, runtime: Runtime
 ) -> MediaMirrorSettingsState:
-    from app.modules.settings.cache_router import ReceiverFailure, receiver_request
+    state, targets, _ = await _read_state(service, actor)
+    await service.session.commit()
+    await _probe_nodes(runtime, targets, state.source_epoch, state.nodes)
+    return state
+
+
+async def read_media_mirror_progress(
+    service: SettingsService, actor: Actor, runtime: Runtime, node: str
+) -> MediaMirrorProgressState:
+    from app.plugins.media_mirror_sender.full_sync import full_sync_statuses
+
+    base, targets, receivers_by_node = await _read_state(service, actor, only=node)
+    statuses = await full_sync_statuses(
+        service.session,
+        service.config,
+        base.source_epoch,
+        [node],
+        target=receivers_by_node[node].destination,
+    )
+    status = statuses.get(node)
+    result = MediaMirrorProgressState(
+        **base.model_dump(exclude={"nodes"}),
+        nodes=[
+            MediaMirrorProgressNode(
+                **base.nodes[0].model_dump(),
+                full_sync=(
+                    MediaMirrorFullSyncProgress.model_validate(status, from_attributes=True)
+                    if status
+                    else None
+                ),
+                default_receive_directory=None,
+                effective_receive_directory=None,
+            )
+        ],
+    )
+    await service.session.commit()
+    await _probe_nodes(runtime, targets, result.source_epoch, result.nodes)
+    return result
+
+
+async def _read_state(
+    service: SettingsService, actor: Actor, *, only: str | None = None
+) -> tuple[MediaMirrorSettingsState, dict[str, NodeBinding], dict[str, Receiver]]:
     from app.plugins.media_mirror_sender.models import MediaMirrorScan
     from app.plugins.media_mirror_sender.outbox import queue_status
 
     require_media_mirror_admin(actor)
     site = await service.site()
     epoch = site.source_epoch
-    states = await receivers(service.session, service.config, epoch)
+    states = await receivers(service.session, service.config, epoch, only)
+    if only is not None and only not in states:
+        raise AuthFailure(404, 40420, "节点不存在")
     targets = await read_targets(service.session, service.config)
     statuses = await queue_status(service.session, service.config, epoch, list(states))
     scans = {
@@ -94,7 +162,14 @@ async def read_media_mirror(
             for node, r in states.items()
         ],
     )
-    await service.session.commit()
+    return result, targets, states
+
+
+async def _probe_nodes(
+    runtime: Runtime, targets: dict[str, NodeBinding], epoch: UUID, nodes: Sequence[MediaMirrorNode]
+) -> None:
+    from app.modules.settings.cache_router import ReceiverFailure, receiver_request
+
     limit = asyncio.Semaphore(6)
 
     async def probe(node: MediaMirrorNode) -> None:
@@ -102,32 +177,33 @@ async def read_media_mirror(
             return
         try:
             async with (
-                asyncio.timeout(service.config.runtime.health_check_timeout_seconds + 1),
+                asyncio.timeout(runtime.settings.runtime.health_check_timeout_seconds + 1),
                 limit,
             ):
-                await receiver_request(
-                    runtime,
-                    targets.get(node.node_id),
-                    CacheReceiverTarget(node_id=node.node_id, source_epoch=str(epoch)),
-                    CacheReceiverTarget,
-                    operation="media-status",
-                )
+                target = targets.get(node.node_id)
+                identity = CacheReceiverTarget(node_id=node.node_id, source_epoch=str(epoch))
+                if isinstance(node, MediaMirrorProgressNode):
+                    paths = await receiver_request(
+                        runtime, target, identity, MediaMirrorReceiverPaths, operation="media-paths"
+                    )
+                    node.default_receive_directory = paths.default_receive_directory
+                    node.effective_receive_directory = paths.effective_receive_directory
+                else:
+                    await receiver_request(
+                        runtime, target, identity, CacheReceiverTarget, operation="media-status"
+                    )
                 node.connection = "online"
         except ReceiverFailure as exc:
             node.connection = "unreachable" if exc.state == "unreachable" else "rejected"
         except TimeoutError:
             pass  # No probe slot within this refresh budget; do not report a network failure.
 
-    await asyncio.gather(*(probe(n) for n in result.nodes))
-    return result
+    await asyncio.gather(*(probe(node) for node in nodes))
 
 
-async def sync_media_mirror(
+async def _sync_target(
     service: SettingsService, actor: Actor, node: str, change: SyncMediaMirror
-) -> MediaMirrorSyncReceipt:
-    from app.plugins.media_mirror_sender.models import MediaMirrorScan
-    from app.plugins.media_mirror_sender.outbox import backfill_page, reset_deliveries
-
+) -> tuple[UUID, int, Destination]:
     require_media_mirror_admin(actor)
     site = await service.site(locked=True)
     task = await service.session.get(TaskPlan, MIRROR_SENDER + ".deliver")
@@ -139,18 +215,52 @@ async def sync_media_mirror(
         raise AuthFailure(409, 40920, "节点或策略已更改，请刷新后重试")
     if not r.destination:
         raise AuthFailure(409, 40925, "节点媒体接收服务未就绪")
+    return epoch, r.revision, r.destination
+
+
+async def sync_media_mirror(
+    service: SettingsService, actor: Actor, node: str, change: SyncMediaMirror
+) -> MediaMirrorSyncReceipt:
+    from app.plugins.media_mirror_sender.models import MediaMirrorScan
+    from app.plugins.media_mirror_sender.outbox import backfill_page, reset_deliveries
+
+    epoch, revision, target = await _sync_target(service, actor, node, change)
     scan = await service.session.get(MediaMirrorScan, (node, epoch), with_for_update=True)
     if scan:
         scan.next_scan_at = now()  # Resume an unfinished page; repeated clicks cannot rewind it.
-    await backfill_page(service.session, epoch, node, r.destination.scan_binding)
+    await backfill_page(service.session, epoch, node, target.scan_binding)
     count = await reset_deliveries(service.session, epoch, [node], include_delivered=False)
     service.session.add(
         SettingsAudit(
             user_id=actor.id,
             resource="media-mirror.sync",
-            revision=r.revision,
+            revision=revision,
             changes={"node_id": node, "requeued": count},
         )
     )
     await service.session.commit()
     return MediaMirrorSyncReceipt(node_id=node, status="queued", requeued=count)
+
+
+async def start_media_mirror_full_sync(
+    service: SettingsService, actor: Actor, node: str, change: StartMediaMirrorFullSync
+) -> MediaMirrorFullSyncReceipt:
+    from app.plugins.media_mirror_sender.full_sync import start_full_sync
+
+    epoch, revision, target = await _sync_target(service, actor, node, change)
+    status, created = await start_full_sync(service.session, epoch, node, target, change.request_id)
+    if created:
+        service.session.add(
+            SettingsAudit(
+                user_id=actor.id,
+                resource="media-mirror.full-sync",
+                revision=revision,
+                changes={"node_id": node, "job_id": str(status.id), "total": status.total},
+            )
+        )
+    await service.session.commit()
+    return MediaMirrorFullSyncReceipt(
+        node_id=node,
+        created=created,
+        progress=MediaMirrorFullSyncProgress.model_validate(status, from_attributes=True),
+    )

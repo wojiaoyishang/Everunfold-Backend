@@ -15,7 +15,12 @@ from app.modules.media.models import MediaAsset
 from app.modules.settings.media_mirror_schemas import MediaMirrorNodeStatus
 from app.modules.settings.media_mirror_targets import desired_nodes
 
-from .models import MediaMirrorDelivery, MediaMirrorScan
+from .models import (
+    MediaMirrorDelivery,
+    MediaMirrorFullSync,
+    MediaMirrorFullSyncItem,
+    MediaMirrorScan,
+)
 
 Operation = Literal["put", "visibility", "delete"]
 SCAN_PAGE = 100
@@ -46,18 +51,29 @@ def delivery_values(
     }
 
 
-async def enqueue(session: AsyncSession, values: list[dict[str, object]]) -> None:
+async def enqueue(
+    session: AsyncSession, values: list[dict[str, object]], *, full_sync: bool = False
+) -> set[str]:
     if not values:
-        return
-    statement = insert(MediaMirrorDelivery).values(values)
+        return set()
+    row = MediaMirrorDelivery
+    statement = insert(row).values(values)
     keys = ("node_id", "source_epoch", "object_key")
-    await session.execute(
-        statement.on_conflict_do_update(
-            index_elements=keys,
-            set_={key: statement.excluded[key] for key in values[0] if key not in keys},
-            where=MediaMirrorDelivery.revision < statement.excluded.revision,
+    predicate = row.revision < statement.excluded.revision
+    if full_sync:
+        predicate = and_(
+            row.revision <= statement.excluded.revision,
+            or_(row.lease_until.is_(None), row.lease_until <= now()),
         )
+    update_row = statement.on_conflict_do_update(
+        index_elements=keys,
+        set_={key: statement.excluded[key] for key in values[0] if key not in keys},
+        where=predicate,
     )
+    if full_sync:
+        return set(await session.scalars(update_row.returning(row.object_key)))
+    await session.execute(update_row)
+    return set()
 
 
 async def stage_media_change(
@@ -157,6 +173,22 @@ async def reset_deliveries(
     query = update(row).where(row.source_epoch == epoch, row.node_id.in_(nodes))
     if not revoke_lease:
         query = query.where(or_(row.lease_until.is_(None), row.lease_until <= current))
+        full, item = MediaMirrorFullSync, MediaMirrorFullSyncItem
+        attached = (
+            select(item.object_key)
+            .join(full, full.id == item.sync_id)
+            .where(
+                full.node_id == row.node_id,
+                full.source_epoch == row.source_epoch,
+                full.finished_at.is_(None),
+                item.object_key == row.object_key,
+                item.state == "pending",
+                item.queued_at.is_not(None),
+            )
+        )
+        query = query.where(
+            or_(row.visibility != "ready", row.operation == "delete", ~attached.exists())
+        )
     if include_delivered:
         available_originals = select(MediaAsset.object_key).where(
             MediaAsset.status == "ready",

@@ -57,6 +57,8 @@ def test_private_relay_never_uses_the_browser_host_to_select_a_node(monkeypatch)
     app = Starlette(
         routes=[
             Route("/v1/admin/frontend-nodes/b/site-overrides", business, methods=["PATCH"]),
+            Route("/v1/admin/frontend-nodes/b/media-mirror/progress", business),
+            Route("/v1/admin/frontend-nodes/b/media-mirror/full-sync", business, methods=["POST"]),
             Route("/_cdn/origin/media/file", media),
             Route("/v1/fonts.css", media),
         ]
@@ -92,6 +94,11 @@ def test_private_relay_never_uses_the_browser_host_to_select_a_node(monkeypatch)
         assert client.patch(path.replace("/b/", "/other/"), headers=h).status_code == 403
         r = client.patch(path, headers=h)
         assert r.json() == {"node": "b"} and "set-cookie" not in r.headers
+        root = gateway.RELAY + "/v1/admin/frontend-nodes/"
+        for method, suffix in (("GET", "/progress"), ("POST", "/full-sync")):
+            operation = "/media-mirror" + suffix
+            assert client.request(method, root + "b" + operation, headers=h).status_code == 200
+            assert client.request(method, root + "other" + operation, headers=h).status_code == 403
         assert client.get(gateway.RELAY + "/admin", headers=h).text == "b:/admin"
         assert client.get(gateway.RELAY + "/internal/status", headers=h).status_code == 403
         assert (

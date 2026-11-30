@@ -30,7 +30,9 @@ def object_url(receiver: str, key: str) -> str:
     return receiver + OBJECTS_PATH + "/".join(quote(part, safe="") for part in key.split("/"))
 
 
-async def receipt(response: httpx.Response, row: MediaMirrorDelivery) -> str | None:
+async def receipt(
+    response: httpx.Response, row: MediaMirrorDelivery, *, full_sync: bool = False
+) -> str | None:
     if response.status_code not in {200, 409}:
         return f"receiver_http_{response.status_code}"
     body = bytearray()
@@ -52,6 +54,8 @@ async def receipt(response: httpx.Response, row: MediaMirrorDelivery) -> str | N
         and data["revision"] == row.revision
         and data.get("outcome") in ("applied", "duplicate", "stale")
     ):
+        if full_sync and data["outcome"] == "stale":
+            return "receiver_stale_receipt"
         return None
     return "invalid_receipt"
 
@@ -61,6 +65,8 @@ async def exchange(
     row: MediaMirrorDelivery,
     target: Destination,
     path: Path,
+    *,
+    full_sync: bool = False,
 ) -> str | None:
     url = object_url(target.origin, row.object_key)
     headers = {
@@ -78,7 +84,7 @@ async def exchange(
         async with client.stream("DELETE", url, headers=headers) as response:
             return await receipt(response, row)
     headers["X-Everunfold-Visibility"] = row.visibility
-    if row.operation == "visibility":
+    if row.operation == "visibility" and not full_sync:
         async with client.stream("PATCH", url, headers=headers) as response:
             error = await receipt(response, row)
         if error != "missing_object":
@@ -99,7 +105,7 @@ async def exchange(
         if not stat.S_ISREG(info.st_mode) or info.st_size != row.size:
             return "source_size_changed"
         async with client.stream("PUT", url, headers=headers, content=chunks(file)) as response:
-            return await receipt(response, row)
+            return await receipt(response, row, full_sync=full_sync)
 
 
 async def send(
@@ -108,10 +114,14 @@ async def send(
     target: Destination,
     storage: LocalObjectStorage,
     timeout: int,
+    *,
+    full_sync: bool = False,
 ) -> str | None:
     try:
         async with asyncio.timeout(timeout):
-            return await exchange(client, row, target, storage.path(row.object_key))
+            return await exchange(
+                client, row, target, storage.path(row.object_key), full_sync=full_sync
+            )
     except FileNotFoundError:
         return "source_missing"
     except OSError:

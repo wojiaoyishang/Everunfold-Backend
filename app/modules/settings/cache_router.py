@@ -61,7 +61,9 @@ async def receiver_request[Result: PublicModel](
     identity: CacheReceiverTarget,
     response_type: type[Result],
     *,
-    operation: Literal["status", "identity", "prune", "clear", "media-status"] = "status",
+    operation: Literal["status", "identity", "prune", "clear", "media-status", "media-paths"] = (
+        "status"
+    ),
 ) -> Result:
     if target is None or not target.settings_receiver_url:
         raise ReceiverFailure("not_configured")
@@ -70,14 +72,17 @@ async def receiver_request[Result: PublicModel](
     secret = target.token(runtime.settings, identity.node_id, "outbound")
     if len(secret) < 32:
         raise ReceiverFailure("credential_missing")
+    media = operation in {"media-status", "media-paths"}
     path = (
         "/internal/plugins/core.media-mirror/v1/status"
-        if operation == "media-status"
+        if media
         else f"/internal/cache/v1/{operation}"
     )
+    if operation == "media-paths":
+        path += "?view=paths"
     url = target.settings_receiver_url.rstrip("/") + path
     headers = {"Authorization": "Bearer " + secret, "Accept-Encoding": "identity"}
-    if operation == "media-status":
+    if media:
         headers.update(
             {
                 "X-Everunfold-Node": identity.node_id,

@@ -1,7 +1,9 @@
 from collections.abc import AsyncIterator, Iterator
 from contextlib import closing, contextmanager
+from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -13,6 +15,7 @@ from app.core.config import MediaMirrorConfig, Settings
 from app.entrypoints.api import create_app
 from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
+from app.modules.settings import cache_router, media_mirror
 from app.modules.settings import router as settings_router
 from app.modules.settings.defaults import public_settings
 from app.modules.settings.media_mirror import require_media_mirror_admin
@@ -23,20 +26,23 @@ from app.modules.settings.media_mirror_schemas import (
     MediaMirrorSenderSettings,
     MediaMirrorSettingsState,
     MirrorReadiness,
+    StartMediaMirrorFullSync,
     SyncMediaMirror,
 )
-from app.modules.settings.media_mirror_targets import Destination
+from app.modules.settings.media_mirror_targets import Destination, Receiver
 from app.modules.settings.schemas import CachePolicy, SavePolicy
 from app.modules.settings.service import SettingsService
+from app.plugins.media_mirror_sender import full_sync
 from tools.export_settings_contract import build_schema
 
 MEDIA_MIRROR_PATH = "/v1/admin/settings/media-mirror"
+NODE_MIRROR_PATH = "/v1/admin/frontend-nodes/web-remote/media-mirror"
 
 
 @contextmanager
 def _media_mirror_client(settings: Settings, actor: Actor) -> Iterator[TestClient]:
     application = create_app(settings)
-    application.state.runtime = object()
+    application.state.runtime = SimpleNamespace(settings=settings)
 
     async def access() -> AsyncIterator[settings_router.Access]:
         async with AsyncSession() as session:
@@ -44,7 +50,9 @@ def _media_mirror_client(settings: Settings, actor: Actor) -> Iterator[TestClien
 
     application.dependency_overrides[settings_router.access] = access
     # Use the real HTTP handlers without starting process resources or connecting to storage.
-    with closing(TestClient(application)) as client:
+    origin = settings.BACKEND_BASE_URL
+    assert origin is not None
+    with closing(TestClient(application, headers={"Origin": origin})) as client:
         yield client
 
 
@@ -54,6 +62,10 @@ def test_legacy_mirror_targets_are_inert_and_commands_do_not_accept_urls() -> No
     assert "_media_mirror" not in public_settings({"_media_mirror": old}).model_dump()
     with pytest.raises(ValidationError):
         SyncMediaMirror.model_validate({"source_epoch": uuid4(), "expected_revision": 1, **old})
+    with pytest.raises(ValidationError):
+        StartMediaMirrorFullSync.model_validate(
+            {"source_epoch": uuid4(), "expected_revision": 1, "request_id": uuid4(), **old}
+        )
 
 
 @pytest.mark.parametrize(
@@ -206,10 +218,134 @@ def test_media_mirror_http_does_not_open_either_view_to_non_admin_sessions_or_ke
         with _media_mirror_client(test_settings, actor) as client:
             legacy = client.get(MEDIA_MIRROR_PATH)
             configured = client.get(MEDIA_MIRROR_PATH, params={"view": "configuration"})
-            for response in (legacy, configured):
+            progress = client.get(NODE_MIRROR_PATH + "/progress")
+            full = client.post(
+                NODE_MIRROR_PATH + "/full-sync",
+                json={
+                    "source_epoch": str(uuid4()),
+                    "expected_revision": 1,
+                    "request_id": str(uuid4()),
+                },
+            )
+            for response in (legacy, configured, progress, full):
                 assert response.status_code == 403
                 assert response.json()["code"] == 40364
                 assert "data" not in response.json()
+
+
+def test_media_mirror_scoped_progress_and_full_sync_receipt(
+    test_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source_epoch, request_id = uuid4(), uuid4()
+    actor = Actor(uuid4(), "admin", "Admin", "admin", {})
+    status = full_sync.FullSyncStatus(
+        id=uuid4(),
+        status="running",
+        total=4,
+        queued=3,
+        confirmed=2,
+        failed=0,
+        skipped=0,
+        pending=2,
+        errors={},
+        started_at=datetime.now(UTC),
+        finished_at=None,
+    )
+    target = Destination("http://internal.test", "test")
+    read_state = AsyncMock(
+        return_value=(
+            MediaMirrorSettingsState(
+                revision=6,
+                source_epoch=source_epoch,
+                sender_enabled=True,
+                sender_available=True,
+                delivery_enabled=True,
+                sender_settings=MediaMirrorSenderSettings(
+                    uploads_path="/backend/uploads",
+                    request_timeout_seconds=30,
+                    max_attempts=6,
+                    batch_size=50,
+                ),
+                nodes=[
+                    MediaMirrorNode(
+                        node_id="web-remote",
+                        receiver_enabled=True,
+                        policy_revision=5,
+                        build="fixture",
+                        readiness="ready",
+                        scan_pending=False,
+                        queue={"pending": 1, "failed": 0, "last_success_at": None, "errors": {}},
+                        receiver_settings=MediaMirrorReceiverSettings(receive_directory="library"),
+                        paths_configurable=True,
+                    )
+                ],
+            ),
+            {},
+            {"web-remote": Receiver(True, 5, "fixture", "ready", target)},
+        )
+    )
+    monkeypatch.setattr(media_mirror, "_read_state", read_state)
+    monkeypatch.setattr(
+        full_sync, "full_sync_statuses", AsyncMock(return_value={"web-remote": status})
+    )
+    identity = {"node_id": "web-remote", "source_epoch": str(source_epoch)}
+    default = "/frontend/instance/uploads"
+    effective = r"E:\data\uploads.locations\library\.objects"
+    receiver = AsyncMock(
+        side_effect=[
+            media_mirror.MediaMirrorReceiverPaths.model_validate(identity),
+            media_mirror.MediaMirrorReceiverPaths.model_validate(
+                {
+                    **identity,
+                    "default_receive_directory": default,
+                    "effective_receive_directory": effective,
+                }
+            ),
+        ]
+    )
+    monkeypatch.setattr(cache_router, "receiver_request", receiver)
+    select_target = AsyncMock(return_value=(source_epoch, 5, target))
+    monkeypatch.setattr(media_mirror, "_sync_target", select_target)
+    start = AsyncMock(side_effect=[(status, True), (status, False)])
+    monkeypatch.setattr(full_sync, "start_full_sync", start)
+    add = Mock()
+    monkeypatch.setattr(AsyncSession, "add", add)
+    payload = {
+        "source_epoch": str(source_epoch),
+        "expected_revision": 5,
+        "request_id": str(request_id),
+    }
+    with _media_mirror_client(test_settings, actor) as client:
+        old_receiver = client.get(NODE_MIRROR_PATH + "/progress")
+        current_receiver = client.get(NODE_MIRROR_PATH + "/progress")
+        invalid = client.post(
+            NODE_MIRROR_PATH + "/full-sync", json={**payload, "receiver_url": "https://x.invalid"}
+        )
+        created = client.post(NODE_MIRROR_PATH + "/full-sync", json=payload)
+        repeated = client.post(NODE_MIRROR_PATH + "/full-sync", json=payload)
+    for response in (old_receiver, current_receiver, created, repeated):
+        assert response.status_code == 200
+        assert response.headers["Cache-Control"] == "private, no-store"
+    assert invalid.status_code == 422
+    assert select_target.await_count == start.await_count == 2
+    assert start.await_args_list[-1].args[1:] == (source_epoch, "web-remote", target, request_id)
+    add.assert_called_once()
+    assert add.call_args.args[0].resource == "media-mirror.full-sync"
+    assert all(call.kwargs["only"] == "web-remote" for call in read_state.await_args_list)
+    assert all(call.kwargs["operation"] == "media-paths" for call in receiver.await_args_list)
+    old = old_receiver.json()["data"]["nodes"][0]
+    current = current_receiver.json()["data"]["nodes"][0]
+    assert old["connection"] == current["connection"] == "online"
+    assert old["default_receive_directory"] is old["effective_receive_directory"] is None
+    assert current["default_receive_directory"] == default
+    assert current["effective_receive_directory"] == effective
+    assert current["full_sync"]["queued"] == 3 and current["full_sync"]["confirmed"] == 2
+    assert created.json()["data"] == {
+        "node_id": "web-remote",
+        "created": True,
+        "progress": current["full_sync"],
+    }
+    assert repeated.json()["data"] == {**created.json()["data"], "created": False}
 
 
 def test_media_mirror_contract_keeps_legacy_operation_and_adds_configured_union() -> None:
@@ -220,6 +356,11 @@ def test_media_mirror_contract_keeps_legacy_operation_and_adds_configured_union(
     assert "input" not in legacy
     for operation in (legacy, configured):
         assert (operation["method"], operation["path"]) == ("GET", MEDIA_MIRROR_PATH)
+    path = "/v1/admin/frontend-nodes/{node_id}/media-mirror"
+    progress = operations["readMediaMirrorProgress"]
+    start = operations["startMediaMirrorFullSync"]
+    assert (progress["method"], progress["path"]) == ("GET", path + "/progress")
+    assert (start["method"], start["path"]) == ("POST", path + "/full-sync")
 
     def resolve(field: dict[str, Any]) -> dict[str, Any]:
         ref: str = field["$ref"]

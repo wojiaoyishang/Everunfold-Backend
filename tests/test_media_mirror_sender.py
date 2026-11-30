@@ -90,6 +90,36 @@ def test_only_an_exact_receipt_completes_a_delete(tmp_path: Path) -> None:
     asyncio.run(run())
 
 
+def test_full_sync_puts_the_body_and_does_not_count_a_stale_receipt(tmp_path: Path) -> None:
+    row = delivery("visibility")
+    storage = LocalObjectStorage(tmp_path / "uploads")
+    storage.publish(OBJECT_KEY, PAYLOAD, row.sha256)
+    target = Destination("https://frontend.example", "x" * 43)
+    replies = iter(["stale", "stale", "duplicate"])
+    methods: list[str] = []
+
+    async def receive(request: httpx.Request) -> httpx.Response:
+        methods.append(request.method)
+        if request.method == "PUT":
+            assert request.content == PAYLOAD
+        return response(
+            200,
+            {"event_id": str(row.event_id), "revision": row.revision, "outcome": next(replies)},
+        )
+
+    async def run() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(receive)) as client:
+            assert await send(client, row, target, storage, 5) is None
+            assert (
+                await send(client, row, target, storage, 5, full_sync=True)
+                == "receiver_stale_receipt"
+            )
+            assert await send(client, row, target, storage, 5, full_sync=True) is None
+
+    asyncio.run(run())
+    assert methods == ["PATCH", "PUT", "PUT"]
+
+
 @pytest.mark.parametrize(
     "url",
     [

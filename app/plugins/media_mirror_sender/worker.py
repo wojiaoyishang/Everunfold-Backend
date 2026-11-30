@@ -11,11 +11,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.database import Database
+from app.core.jobs.models import TaskPlan
 from app.core.jobs.service import available, now
 from app.modules.content.models import SiteSettings
 from app.modules.media.storage import LocalObjectStorage
 from app.modules.settings.media_mirror_targets import Destination, receivers
 
+from .full_sync import (
+    finish_full_syncs,
+    pending_full_sync,
+    prepare_full_sync_page,
+    record_full_sync_delivery,
+)
 from .models import MediaMirrorDelivery
 from .outbox import backfill_page, queue_status, reset_deliveries
 from .schemas import PLUGIN_ID, RetryParameters
@@ -25,10 +32,18 @@ PARALLEL_DELIVERIES = 4
 
 
 async def active_configuration(
-    session: AsyncSession, config: Settings, node: str | None = None
+    session: AsyncSession,
+    config: Settings,
+    node: str | None = None,
+    *,
+    require_delivery: bool = True,
 ) -> tuple[UUID, dict[str, Destination]] | None:
     if PLUGIN_ID not in await available(session):
         return None
+    if require_delivery:
+        plan = await session.get(TaskPlan, f"{PLUGIN_ID}.deliver")
+        if plan is None or not plan.enabled:
+            return None
     site = await session.get(SiteSettings, 1)
     if site is None:
         return None
@@ -91,6 +106,9 @@ async def complete(
     row: MediaMirrorDelivery,
     target: Destination,
     error: str | None,
+    *,
+    full_sync_id: UUID | None = None,
+    attempted: bool = True,
 ) -> bool:
     current = now()
     async with database.session() as session, session.begin():
@@ -108,7 +126,7 @@ async def complete(
             # An overlapping transaction saved a newer visibility state, or reclaimed the lease.
             return False
         existing.lease = existing.lease_until = None
-        if not await still_authorized(session, config, row, target):
+        if not attempted or not await still_authorized(session, config, row, target):
             existing.attempts -= 1
             return False
         existing.error = error
@@ -117,6 +135,10 @@ async def complete(
         else:
             delay = min(2 ** min(existing.attempts, 16), config.outbox.retry_max_delay_seconds)
             existing.next_attempt_at = current + timedelta(seconds=delay)
+        if full_sync_id is not None:
+            await record_full_sync_delivery(
+                session, full_sync_id, existing, error, config.outbox.max_attempts
+            )
         return True
 
 
@@ -130,10 +152,14 @@ async def deliver(config: Settings) -> dict[str, Any]:
         epoch, targets = active
         if not targets:
             return {"processed": 0, "nodes": {}}
-        scanned = 0
+        scanned = full_sync_queued = 0
         for node, target in sorted(targets.items()):
             async with database.session() as session, session.begin():
                 scanned += await backfill_page(session, epoch, node, target.scan_binding)
+            async with database.session() as session, session.begin():
+                full_sync_queued += await prepare_full_sync_page(
+                    session, config, epoch, node, target
+                )
         storage = LocalObjectStorage(config.uploads_directory)
         timeout = config.media_mirror.request_timeout_seconds
         async with httpx.AsyncClient(
@@ -152,12 +178,19 @@ async def deliver(config: Settings) -> dict[str, Any]:
                     if not job or job.lease != row.lease or job.event_id != row.event_id:
                         return False
                     authorized = await still_authorized(session, config, row, target)
-                error = (
-                    await send(client, row, target, storage, timeout)
-                    if authorized
-                    else "binding_changed"
+                    full_sync_id = (
+                        await pending_full_sync(session, row, target) if authorized else None
+                    )
+                if not authorized:
+                    await complete(database, config, row, target, None, attempted=False)
+                    return False
+                error = await send(
+                    client, row, target, storage, timeout, full_sync=full_sync_id is not None
                 )
-                return await complete(database, config, row, target, error) and error is None
+                return (
+                    await complete(database, config, row, target, error, full_sync_id=full_sync_id)
+                    and error is None
+                )
 
             loop = asyncio.get_running_loop()
             deadline = loop.time() + 15
@@ -173,11 +206,13 @@ async def deliver(config: Settings) -> dict[str, Any]:
                 processed += len(jobs)
                 delivered += sum(successes)
                 remaining -= len(jobs)
-        async with database.session() as session:
+        async with database.session() as session, session.begin():
+            await finish_full_syncs(session, epoch, list(targets))
             return {
                 "processed": processed,
                 "delivered": delivered,
                 "scanned": scanned,
+                "full_sync_queued": full_sync_queued,
                 "nodes": await queue_status(session, config, epoch, list(targets)),
             }
     finally:
@@ -188,7 +223,7 @@ async def retry(config: Settings, parameters: RetryParameters) -> dict[str, int]
     database = Database(config.database.url.get_secret_value())
     try:
         async with database.session() as session:
-            active = await active_configuration(session, config)
+            active = await active_configuration(session, config, require_delivery=False)
         if active is None:
             return {"queued": 0}
         epoch, targets = active
