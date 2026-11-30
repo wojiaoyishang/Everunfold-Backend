@@ -184,7 +184,7 @@ class FrontendConfig(ConfigModel):
     def valid_receiver(self) -> Self:
         value = self.settings_receiver_url
         if value is not None:
-            if re.search(r"[\\\s\x00-\x1f\x7f]", value):
+            if re.search(r"[\s\x00-\x1f\x7f\\?#*]", value):
                 raise ValueError("invalid receiver URL characters")
             self.settings_receiver_url = validate_http_base(value)
             parsed = urlsplit(value)
@@ -234,16 +234,11 @@ def setup_frontend_binding(
         not isinstance(node, str)
         or not _IDENTIFIER.fullmatch(node)
         or not isinstance(receiver, str)
-        or re.search(r"[\s\x00-\x1f\x7f\\?#*]", receiver)
     ):
         raise ConfigurationError("请在助手中填写有效的节点 ID 和内部接收器 URL。")
     if not isinstance(inbound_name, str) or not isinstance(outbound_name, str):
         raise ConfigurationError("前端配对的令牌引用无效。")
     try:
-        receiver = validate_http_base(receiver)
-        address = urlsplit(receiver)
-        if address.port == 0 or address.hostname in {"0.0.0.0", "::"}:
-            raise ValueError
         binding = FrontendConfig(
             settings_receiver_url=receiver,
             allow_private_http=metadata.get("allow_private_http", False),

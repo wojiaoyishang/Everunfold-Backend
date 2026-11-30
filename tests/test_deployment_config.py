@@ -63,8 +63,9 @@ def test_relative_upload_directory_is_under_data(tmp_path: Path) -> None:
     document = read_deployment(path)
     document["application"]["media"] = {"uploads_path": "media"}
     path.write_text(yaml.safe_dump(document))
-    settings = load_settings(path, environ={"EVERUNFOLD_DATA_DIR": "/data"})
-    assert settings.media.uploads_path == "/data/media"
+    data = tmp_path / "instance-data"
+    settings = load_settings(path, environ={"EVERUNFOLD_DATA_DIR": str(data)})
+    assert settings.media.uploads_path == str(data / "media")
 
 
 def test_setup_pairing_can_be_reused_only_by_explicit_console_registration(tmp_path: Path) -> None:
