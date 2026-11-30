@@ -29,7 +29,9 @@ from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
 from app.modules.content.models import Content, SiteSettings
 from app.modules.content.publication_models import ContentRelease
-from app.modules.media.models import MediaAsset
+from app.modules.media.models import MediaAsset, MediaUploadReceipt
+from app.modules.media.schemas import MediaUpload
+from app.modules.media.service import MediaService
 from app.modules.media.storage import LocalObjectStorage
 from app.modules.settings.cache_router import receiver_request
 from app.modules.settings.cache_schemas import CacheReceiverTarget
@@ -275,6 +277,7 @@ async def exercise(
                         FrontendExtensionInventory,
                         CacheEventRecord,
                         MediaAsset,
+                        MediaUploadReceipt,
                         MediaMirrorScan,
                         MediaMirrorDelivery,
                         SettingsAudit,
@@ -454,8 +457,35 @@ async def exercise(
             await exercise_full_sync(
                 runtime, config, target, client, epoch, asset, replica, storage
             )
+            await exercise_new_upload(runtime, config, client, epoch, actor.id)
     finally:
         await runtime.close()
+
+
+async def exercise_new_upload(
+    runtime: Runtime, config: Settings, client: httpx.AsyncClient, epoch: UUID, actor: UUID
+) -> None:
+    payload = b"a new library upload, not an existing asset"
+    upload = MediaUpload(filename="newly-uploaded.bin", upload_id=str(uuid4()))
+    async with runtime.database.session() as session:
+        item = await MediaService(session, config).upload_media(upload, payload, actor)
+    async with runtime.database.session() as session:
+        asset = await session.get(MediaAsset, UUID(item.id.removeprefix("media:")))
+        assert asset is not None and asset.status == "ready" and not item.reused
+        key = asset.object_key
+        row = await session.get(MediaMirrorDelivery, (NODE, epoch, key))
+        assert row is not None and row.operation == "put"
+        assert row.delivered_at is None and row.next_attempt_at <= now()
+    assert (await client.get(f"{DEPLOYED_PREFIX}/{key}")).status_code == 404
+
+    # No manual sync or history scan is needed for an asset uploaded with the hook enabled.
+    result = await deliver(config)
+    assert result["scanned"] == 0 and result["delivered"] == 1
+    received = await client.get(f"{DEPLOYED_PREFIX}/{key}")
+    assert received.status_code == 200 and received.content == payload
+    async with runtime.database.session() as session:
+        row = await session.get(MediaMirrorDelivery, (NODE, epoch, key))
+        assert row is not None and row.delivered_at is not None
 
 
 async def exercise_full_sync(

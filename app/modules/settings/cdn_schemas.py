@@ -12,6 +12,7 @@ from app.modules.settings.extensions_schemas import ExtensionPreferences
 
 PLUGIN_ID = "core.cdn"
 STORE_KEY = "cdn_config"
+MANAGED_KEY = "_cdn_managed"
 AUDIO_EXTENSIONS = frozenset({".aac", ".flac", ".m4a", ".mp3", ".oga", ".ogg", ".opus", ".wav"})
 
 
@@ -83,7 +84,7 @@ def configured_cdn(data: dict[str, Any]) -> CdnState:
 
 
 def effective_cdn(data: dict[str, Any], extensions: ExtensionPreferences) -> CdnSettings | None:
-    if not extensions.enables(PLUGIN_ID) and not data.get("_cdn_managed"):
+    if not extensions.enables(PLUGIN_ID) and not data.get(MANAGED_KEY):
         return None
     settings = configured_cdn(data).settings
     return settings if settings.enabled else None

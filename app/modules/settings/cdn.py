@@ -4,6 +4,7 @@ from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
 from app.modules.media.locking import lock_references
 from app.modules.settings.cdn_schemas import (
+    MANAGED_KEY,
     STORE_KEY,
     CdnState,
     SaveCdnSettings,
@@ -28,13 +29,13 @@ async def save_cdn(service: SettingsService, actor: Actor, change: SaveCdnSettin
     previous = configured_cdn(record.data)
     if previous.revision != change.expected_revision:
         raise AuthFailure(409, 40920, "CDN 配置已更改，请重新读取后再保存")
-    if previous.settings == change.settings and record.data.get("_cdn_managed"):
+    if previous.settings == change.settings and record.data.get(MANAGED_KEY):
         return previous
 
     extensions = ExtensionPreferences.model_validate(record.data.get("extensions", {}))
     before = frontend_cdn(record.data, extensions)
     saved = CdnState(revision=previous.revision + 1, settings=change.settings)
-    record.data = {**record.data, "_cdn_managed": True, STORE_KEY: saved.model_dump(mode="json")}
+    record.data = {**record.data, MANAGED_KEY: True, STORE_KEY: saved.model_dump(mode="json")}
     if frontend_cdn(record.data, extensions) != before:
         await service.publish_site_projection(record)
     session.add(

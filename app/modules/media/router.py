@@ -37,7 +37,7 @@ from app.modules.media.schemas import (
 )
 from app.modules.media.service import MediaService
 from app.modules.media.storage import LocalObjectStorage
-from app.modules.settings.cdn_schemas import STORE_KEY, effective_cdn
+from app.modules.settings.cdn_schemas import MANAGED_KEY, STORE_KEY, effective_cdn
 from app.modules.settings.extensions_schemas import ExtensionPreferences
 from app.modules.settings.router import Authorized
 
@@ -138,6 +138,8 @@ async def serve(object_key: str, request: Request) -> Response:
             func.jsonb_build_object(
                 STORE_KEY,
                 SiteSettings.data[STORE_KEY],
+                MANAGED_KEY,
+                SiteSettings.data[MANAGED_KEY],
                 "extensions",
                 SiteSettings.data["extensions"],
             )
@@ -169,7 +171,7 @@ async def serve(object_key: str, request: Request) -> Response:
             target = policy.media.for_asset(asset.mime, asset.object_key) if policy else ""
             if target:
                 return RedirectResponse(
-                    target + "/_cdn/origin/media/" + quote(asset.object_key, safe="/"),
+                    target + "/" + quote(asset.object_key, safe="/"),
                     status_code=307,
                     headers={
                         "Cache-Control": "no-store",

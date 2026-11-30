@@ -59,7 +59,14 @@ def disposable_postgres(tmp_path: Path) -> Iterator[str]:
         port = sock.getsockname()[1]
     ctl = [str(pg / f"pg_ctl{suffix}"), "-w", "-D", str(data)]
     subprocess.run(
-        [*ctl, "-l", tmp_path / "postgres.log", "-o", f"-h 127.0.0.1 -p {port}", "start"],
+        [
+            *ctl,
+            "-l",
+            tmp_path / "postgres.log",
+            "-o",
+            f"-h 127.0.0.1 -p {port} -c unix_socket_directories=",
+            "start",
+        ],
         check=True,
     )
     try:
