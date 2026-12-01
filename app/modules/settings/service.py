@@ -3,9 +3,11 @@
 import json
 import re
 import uuid
+from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Literal
 
+from pydantic import ValidationError
 from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,7 +21,7 @@ from app.modules.media.service import MediaService
 from app.modules.pages.models import ManagedPage
 from app.modules.settings.cache_event_schema import CacheChange
 from app.modules.settings.cache_events import stage_cache_events
-from app.modules.settings.cdn_schemas import frontend_cdn
+from app.modules.settings.cdn_schemas import CdnPublic, public_cdn
 from app.modules.settings.defaults import public_page_injections, public_settings, stored_settings
 from app.modules.settings.languages import language_route_pattern
 from app.modules.settings.models import NodePolicy, SettingsAudit, SettingsDeliveryEvent
@@ -124,6 +126,12 @@ class SettingsService:
                 "translations": await TranslationService(self.session, self.config).overrides(),
             }
         )
+        if resolved.cdn is not None and resolved.cdn.media is not None:
+            # Match published media URLs, but omit an ambiguous deployment address.
+            with suppress(ValidationError):
+                resolved.cdn = CdnPublic.model_validate(
+                    {**resolved.cdn.model_dump(), "media_base_url": self.config.media_base_url}
+                )
         # Template media use the same immutable IDs as content; derived addresses
         # are refreshed with the settings projection, never written into sources.
         from app.modules.media.models import MediaAsset
@@ -273,7 +281,7 @@ class SettingsService:
         payload.value.page_injections = public_page_injections(
             record.data, payload.value.extensions
         )
-        payload.value.cdn = frontend_cdn(record.data, payload.value.extensions)
+        payload.value.cdn = public_cdn(record.data, payload.value.extensions)
         payload.value.comments_disabled = before.comments_disabled
         payload.value = await self.resolve(payload.value)
         from app.core.plugins.state import public_shortcodes

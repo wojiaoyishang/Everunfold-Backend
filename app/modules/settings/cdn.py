@@ -9,7 +9,7 @@ from app.modules.settings.cdn_schemas import (
     CdnState,
     SaveCdnSettings,
     configured_cdn,
-    frontend_cdn,
+    public_cdn,
 )
 from app.modules.settings.extensions_schemas import ExtensionPreferences
 from app.modules.settings.models import SettingsAudit
@@ -33,10 +33,10 @@ async def save_cdn(service: SettingsService, actor: Actor, change: SaveCdnSettin
         return previous
 
     extensions = ExtensionPreferences.model_validate(record.data.get("extensions", {}))
-    before = frontend_cdn(record.data, extensions)
+    before = public_cdn(record.data, extensions)
     saved = CdnState(revision=previous.revision + 1, settings=change.settings)
     record.data = {**record.data, MANAGED_KEY: True, STORE_KEY: saved.model_dump(mode="json")}
-    if frontend_cdn(record.data, extensions) != before:
+    if public_cdn(record.data, extensions) != before:
         await service.publish_site_projection(record)
     session.add(
         SettingsAudit(

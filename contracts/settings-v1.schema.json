@@ -845,6 +845,12 @@
           "maxLength": 512,
           "title": "Images",
           "type": "string"
+        },
+        "theme": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Theme",
+          "type": "string"
         }
       },
       "title": "CdnFrontend",
@@ -885,6 +891,67 @@
         }
       },
       "title": "CdnMedia",
+      "type": "object"
+    },
+    "CdnPublic": {
+      "additionalProperties": false,
+      "properties": {
+        "javascript": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Javascript",
+          "type": "string"
+        },
+        "css": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Css",
+          "type": "string"
+        },
+        "fonts": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Fonts",
+          "type": "string"
+        },
+        "images": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Images",
+          "type": "string"
+        },
+        "theme": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Theme",
+          "type": "string"
+        },
+        "media": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CdnMedia"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "media_base_url": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Media Base Url"
+        }
+      },
+      "title": "CdnPublic",
       "type": "object"
     },
     "CdnSettings": {
@@ -6574,7 +6641,7 @@
         "cdn": {
           "anyOf": [
             {
-              "$ref": "#/$defs/CdnFrontend"
+              "$ref": "#/$defs/CdnPublic"
             },
             {
               "type": "null"
@@ -10370,7 +10437,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.67.0",
+  "x-everunfold-contract-version": "1.68.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",

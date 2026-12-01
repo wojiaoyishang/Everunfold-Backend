@@ -5,8 +5,9 @@ from pathlib import PurePosixPath
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, Field, HttpUrl
+from pydantic import AfterValidator, Field, HttpUrl, field_validator
 
+from app.core.config import MediaConfig
 from app.core.schemas import PublicModel
 from app.modules.settings.extensions_schemas import ExtensionPreferences
 
@@ -61,6 +62,21 @@ class CdnFrontend(PublicModel):
     css: Prefix = ""
     fonts: Prefix = ""
     images: Prefix = ""
+    theme: Prefix = Field(default="", exclude_if=lambda value: not value)
+
+
+class CdnPublic(CdnFrontend):
+    media: CdnMedia | None = Field(default=None, exclude_if=lambda value: value is None)
+    media_base_url: str | None = Field(
+        default=None, max_length=1024, exclude_if=lambda value: value is None
+    )
+
+    @field_validator("media_base_url")
+    @classmethod
+    def media_origin(cls, value: str | None) -> str | None:
+        if value and re.search(r"[\s\\?#\x00-\x1f\x7f]", value):
+            raise ValueError("invalid media base URL")
+        return value if value == "/media" else MediaConfig.valid_base(value)
 
 
 class CdnSettings(PublicModel):
@@ -94,4 +110,15 @@ def frontend_cdn(data: dict[str, Any], extensions: ExtensionPreferences) -> CdnF
     settings = effective_cdn(data, extensions)
     if settings and any(settings.frontend.model_dump().values()):
         return settings.frontend
+    return None
+
+
+def public_cdn(data: dict[str, Any], extensions: ExtensionPreferences) -> CdnPublic | None:
+    settings = effective_cdn(data, extensions)
+    if settings is None:
+        return None
+    frontend = settings.frontend.model_dump()
+    media = settings.media if any(settings.media.model_dump().values()) else None
+    if any(frontend.values()) or media is not None:
+        return CdnPublic(**frontend, media=media)
     return None
