@@ -3,15 +3,15 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.permissions import Actor
 from app.modules.comments.workspace_analytics import analytics
 from app.modules.comments.workspace_models import ArticleViewDay
 from app.modules.content.models import Content
-from tests.test_public_content_integration import database_session as database_session
-from tests.test_public_content_integration import isolated_settings as isolated_settings
-from tests.test_public_content_integration import pytestmark as pytestmark
+
+pytestmark = pytest.mark.anyio
 
 
 async def test_workspace_own_scope_and_no_audit_payloads(database_session: AsyncSession) -> None:

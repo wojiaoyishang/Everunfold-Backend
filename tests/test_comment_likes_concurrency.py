@@ -93,8 +93,3 @@ asyncio.run(run())
             await session.execute(delete(Content).where(Content.id == content_id))
             await session.commit()
         await database.close()
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"

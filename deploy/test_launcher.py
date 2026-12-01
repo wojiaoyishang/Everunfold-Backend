@@ -227,14 +227,18 @@ class LauncherTests(unittest.TestCase):
                 env["EVERUNFOLD_MIRROR_PROFILE"] = "tuna"
             result = subprocess.run(
                 [self.repo / "setup.sh", "--docker", "render"],
-                cwd=self.repo, env=env, capture_output=True, text=True,
+                cwd=self.repo,
+                env=env,
+                capture_output=True,
+                text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             calls = [json.loads(line) for line in self.log.read_text().splitlines()]
             build = [call for call in calls if call[0] == "build"][-1]
             registry = (
                 "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
-                if first else "https://mirrors.ustc.edu.cn/pypi/simple"
+                if first
+                else "https://mirrors.ustc.edu.cn/pypi/simple"
             )
             self.assertIn("EVERUNFOLD_PYPI_INDEX=" + registry, build)
             if not first:
@@ -243,10 +247,16 @@ class LauncherTests(unittest.TestCase):
         from config_files import env_values
 
         effective = env_values((self.docker / ".env").read_text())
-        self.assertEqual(effective["EVERUNFOLD_PYPI_INDEX"], "https://mirrors.ustc.edu.cn/pypi/simple")
+        self.assertEqual(
+            effective["EVERUNFOLD_PYPI_INDEX"], "https://mirrors.ustc.edu.cn/pypi/simple"
+        )
         if not BACKEND:
-            self.assertEqual(effective["EVERUNFOLD_APT_MIRROR"], "https://mirrors.ustc.edu.cn/debian")
-            self.assertEqual(effective["EVERUNFOLD_NPM_REGISTRY"], "https://registry.npmmirror.com/")
+            self.assertEqual(
+                effective["EVERUNFOLD_APT_MIRROR"], "https://mirrors.ustc.edu.cn/debian"
+            )
+            self.assertEqual(
+                effective["EVERUNFOLD_NPM_REGISTRY"], "https://registry.npmmirror.com/"
+            )
         saved = yaml.safe_load(config.read_text())["docker"]
         self.assertTrue(all(saved[key] == value for key, value in document["docker"].items()))
 

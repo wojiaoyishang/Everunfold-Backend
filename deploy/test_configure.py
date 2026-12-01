@@ -108,9 +108,7 @@ class ModelTests(Fixtures, unittest.TestCase):
             self.edit(model, "metrics_peers", "0.0.0.0/0")
         model.save()
         env = self.materialize().env
-        self.assertEqual(
-            env["EVERUNFOLD_METRICS_ALLOWED_PEERS"], "127.0.0.1"
-        )
+        self.assertEqual(env["EVERUNFOLD_METRICS_ALLOWED_PEERS"], "127.0.0.1")
 
         self.assertEqual(self.model().get("metrics_peers"), "127.0.0.1,monitor")
 
@@ -521,8 +519,10 @@ class ModelTests(Fixtures, unittest.TestCase):
         self.assertEqual(reopened.get("tls_peers"), "192.0.2.12,1panel-network")
         self.assertEqual(reopened.get("publish_host"), "1panel-network")
         self.assertEqual(reopened.get("host"), "1panel-network")
-        self.assertFalse({"network_peers", "internal_peer_networks", "tls_proxy_network"} &
-                         {field.key for field in reopened.fields})
+        self.assertFalse(
+            {"network_peers", "internal_peer_networks", "tls_proxy_network"}
+            & {field.key for field in reopened.fields}
+        )
 
     def test_container_network_options_are_saved_and_validated(self):
         model = self.complete()

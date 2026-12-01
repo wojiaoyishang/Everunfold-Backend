@@ -17,6 +17,7 @@ from redis import Redis
 from sqlalchemy.engine import make_url
 
 from app.core.config import load_settings
+from tests.runtime_process_setup import install_runtime_example
 from tests.test_settings_processes import background, toml_text, wait_for
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,20 +68,7 @@ def test_scheduler_owns_residents_and_recovers(tmp_path: Path) -> None:
             check=True,
             capture_output=True,
         )
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "tools.register_backend_plugins",
-                "--config",
-                str(path),
-                "--apply",
-            ],
-            cwd=ROOT,
-            env=env,
-            check=True,
-            capture_output=True,
-        )
+        install_runtime_example(path, env)
         with ExitStack() as stack:
             scheduler = stack.enter_context(background(command, env, ROOT))
             stack.enter_context(
@@ -170,12 +158,12 @@ def test_scheduler_owns_residents_and_recovers(tmp_path: Path) -> None:
                 # Plugin activation is a separate gate from the per-task switch.
                 rows(
                     "UPDATE site_settings SET data=jsonb_set(data, '{extensions}', "
-                    '\'{"disabled_plugins":["example.runtime"]}\'::jsonb) WHERE id=1'
+                    "'{\"enabled_plugins\":[]}'::jsonb) WHERE id=1"
                 )
                 wait_for(lambda: not connected(), timeout=15)
                 rows(
                     "UPDATE site_settings SET data=jsonb_set(data, '{extensions}', "
-                    "'{\"disabled_plugins\":[]}'::jsonb) WHERE id=1"
+                    '\'{"enabled_plugins":["example.runtime"]}\'::jsonb) WHERE id=1'
                 )
                 wait_for(connected)
                 scheduler.terminate()

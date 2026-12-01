@@ -10,7 +10,6 @@ from typing import Any
 import pytest
 from httpx2 import ASGITransport, AsyncClient
 from sqlalchemy import delete, select, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import CORSConfig, ReaderPreviewConfig, Settings, load_settings
@@ -42,37 +41,6 @@ pytestmark = [
         reason="Set RUN_DATABASE_TESTS=1 with a migrated everunfold_test database",
     ),
 ]
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-@pytest.fixture
-def isolated_settings() -> Settings:
-    settings = load_settings(os.environ.get("TEST_CONFIG_FILE", "config.test.local.toml"))
-    url = make_url(settings.database.url.get_secret_value())
-    if url.database != "everunfold_test" or not settings.redis.namespace_scope.startswith("test"):
-        pytest.fail("Integration tests refuse non-test database or namespace configuration")
-    return settings
-
-
-@pytest.fixture
-async def database_session(isolated_settings: Settings) -> AsyncIterator[AsyncSession]:
-    database = Database(isolated_settings.database.url.get_secret_value())
-    try:
-        async with database.engine.connect() as connection:
-            transaction = await connection.begin()
-            session = AsyncSession(bind=connection, expire_on_commit=False)
-            try:
-                yield session
-            finally:
-                await session.close()
-                if transaction.is_active:
-                    await transaction.rollback()
-    finally:
-        await database.close()
 
 
 async def seed_public_case(session: AsyncSession) -> dict[str, Any]:

@@ -10,7 +10,7 @@ from app.modules.settings.publishing_preferences import WritingPreferences
 from app.modules.shortcodes.compiler import compile_shortcode
 from app.modules.shortcodes.registry import builtin_catalog
 from app.modules.shortcodes.schemas import ShortcodeCatalog, ShortcodeParameter, ShortcodeSource
-from app.plugins.glossary.service import searchable_source
+from app.plugins.glossary.content_matching import searchable_source
 
 IDENTITY = str(uuid.uuid4())
 

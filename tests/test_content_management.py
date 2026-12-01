@@ -31,10 +31,6 @@ from app.modules.content.management_service import mutate_batch
 from app.modules.content.models import Taxonomy
 from app.modules.content.taxonomy_names import TermDirectory
 from app.modules.content.taxonomy_service import TaxonomyService
-from tests.test_public_content_integration import anyio_backend  # noqa: F401
-from tests.test_public_content_integration import database_session as _database_session
-
-database_session = _database_session
 
 pytestmark = [
     pytest.mark.anyio,

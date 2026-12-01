@@ -242,7 +242,8 @@ class Context:
                 document["application"].get("settings", {}).pop(name, None)
         if document["docker"].get("EVERUNFOLD_NETWORK_INPUT_VERSION"):
             for old in (
-                "EVERUNFOLD_ALLOW_NETWORK_PEERS", "EVERUNFOLD_INTERNAL_PEER_NETWORKS",
+                "EVERUNFOLD_ALLOW_NETWORK_PEERS",
+                "EVERUNFOLD_INTERNAL_PEER_NETWORKS",
                 "EVERUNFOLD_TLS_PROXY_NETWORK",
             ):
                 document["docker"].pop(old, None)

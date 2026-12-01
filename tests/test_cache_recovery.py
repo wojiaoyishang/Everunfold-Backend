@@ -19,11 +19,6 @@ from app.modules.settings.manual_sync import stage_node_recovery, stage_node_syn
 from app.modules.settings.models import FrontendNodeRegistry, SettingsDeliveryEvent
 from app.modules.settings.router import Access
 from app.modules.settings.service import SettingsService
-from tests import test_public_content_integration
-
-anyio_backend = test_public_content_integration.anyio_backend
-database_session = test_public_content_integration.database_session
-isolated_settings = test_public_content_integration.isolated_settings
 
 pytestmark = [
     pytest.mark.anyio,

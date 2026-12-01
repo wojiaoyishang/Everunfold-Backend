@@ -29,6 +29,7 @@ from app.entrypoints.api import create_app
 from app.modules.auth.bootstrap import seed_admin
 from app.modules.settings.models import SettingsAudit
 from app.plugins.runtime_example.parameter_task import ExampleParameters
+from tests.runtime_process_setup import install_runtime_example
 from tests.test_accounts import ORIGIN, PASSWORD, headers, signed_in
 from tests.test_settings_processes import background, toml_text, wait_for
 
@@ -109,18 +110,14 @@ def test_parameters_private_serial_dispatch_defaults_and_worker_revalidation(tmp
     config = load_settings(path)
     future = datetime.now(UTC) + timedelta(days=1)
     try:
-        for command in (
+        subprocess.run(
             [sys.executable, "init.database.py", "--config", str(path)],
-            [
-                sys.executable,
-                "-m",
-                "tools.register_backend_plugins",
-                "--config",
-                str(path),
-                "--apply",
-            ],
-        ):
-            subprocess.run(command, cwd=root, env=env, check=True, capture_output=True)
+            cwd=root,
+            env=env,
+            check=True,
+            capture_output=True,
+        )
+        install_runtime_example(path, env)
 
         async def inspect():
             db = Database(config.database.url.get_secret_value())

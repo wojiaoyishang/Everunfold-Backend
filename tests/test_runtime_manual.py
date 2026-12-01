@@ -26,6 +26,7 @@ from app.core.jobs.progress_models import TaskProgressEventRecord
 from app.entrypoints.api import create_app
 from app.modules.auth.bootstrap import seed_admin
 from app.modules.settings.models import SettingsAudit
+from tests.runtime_process_setup import install_runtime_example
 from tests.test_accounts import ORIGIN, PASSWORD, headers, signed_in
 from tests.test_settings_processes import background, toml_text, wait_for
 
@@ -62,20 +63,7 @@ def test_developer_trigger_is_authorized_serial_and_dispatched_by_scheduler(tmp_
             check=True,
             capture_output=True,
         )
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "tools.register_backend_plugins",
-                "--config",
-                str(path),
-                "--apply",
-            ],
-            cwd=root,
-            env=env,
-            check=True,
-            capture_output=True,
-        )
+        install_runtime_example(path, env)
 
         async def prepare():
             db = Database(config.database.url.get_secret_value())
