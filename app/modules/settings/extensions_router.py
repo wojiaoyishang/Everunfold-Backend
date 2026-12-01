@@ -320,5 +320,20 @@ async def report_extensions(node_id: str, request: Request) -> JSONResponseSucce
             await install_inventory(
                 session, config, node_id, value, authorized_target=node, public_url=public_url
             )
+            if (
+                request.headers.get("x-everunfold-general-settings") == "1"
+                and value.general_settings
+            ):
+                from app.modules.settings.general import paired_catalog
+                from app.modules.settings.service import SettingsService
+
+                # Recheck the pairing after commit before releasing template metadata.
+                await authorize_node(node_id, request, session, config, visit)
+                templates = await paired_catalog(SettingsService(session, config), node_id, None)
+                visit.reason_code = "inventory_registered"
+                return JSONResponseSuccess(
+                    data={"node_id": node_id, "registered": True, "templates": templates.pages},
+                    headers={"Cache-Control": "private, no-store"},
+                )
         visit.reason_code = "inventory_registered"
     return JSONResponseSuccess(data={"node_id": node_id, "registered": True})

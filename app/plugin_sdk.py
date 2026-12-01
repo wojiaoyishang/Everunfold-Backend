@@ -6,6 +6,7 @@ from app.core.jobs.progress import task_progress
 from app.core.plugins.business_events import BusinessEvent, BusinessRequest
 from app.core.plugins.definition import Plugin, PluginRuntime, define_plugin
 from app.core.plugins.frontend_identity import verify_frontend_node
+from app.core.plugins.general_settings import GeneralSettings, read_backend_general_values
 from app.core.plugins.media_events import MediaOperation
 from app.core.plugins.media_uploads import (
     MediaUploadStep,
@@ -27,9 +28,23 @@ from app.modules.notifications.platforms import (
     NotificationPlatform,
 )
 from app.modules.settings.cache_event_schema import CacheEvent
+from app.modules.settings.general_schemas import (
+    GeneralComponent,
+    GeneralMenu,
+    GeneralMeta,
+    GeneralPatch,
+    GeneralSection,
+)
 from app.modules.shortcodes.schemas import ShortcodeParameter, ShortcodeSource
 
 __all__ = [
+    "GeneralSettings",
+    "read_backend_general_values",
+    "GeneralComponent",
+    "GeneralMenu",
+    "GeneralMeta",
+    "GeneralPatch",
+    "GeneralSection",
     "PluginRequest",
     "PluginRequestContext",
     "JSONResponseSuccess",

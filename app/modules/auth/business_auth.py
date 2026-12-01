@@ -78,6 +78,11 @@ MEDIA_DELETE = {
 
 
 def route_permission(path: str, method: str, body: dict[str, object]) -> tuple[str, bool]:
+    if path in {
+        "/v1/admin/frontend-nodes/{node_id}/general-settings",
+        "/v1/admin/frontend-nodes/{node_id}/general-settings/{page_id}/{side}/{owner}",
+    }:
+        return ("workspace:read" if method == "GET" else "settings:write"), False
     if path == "/v1/admin/frontend-nodes/{node_id}/workspace-session":
         return "settings:read", False
     if path == "/v1/admin/tasks/watch":

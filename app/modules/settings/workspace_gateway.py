@@ -146,7 +146,7 @@ class WorkspaceGateway:
             if not grant or grant.parent != headers.get("origin"):
                 raise AuthFailure(403, 40310, "工作区凭证已失效")
             await current_target(runtime, grant)
-            response = JSONResponse(
+            response: Response = JSONResponse(
                 {
                     "session": await store_grant(runtime, "session", grant),
                     "assets": await store_grant(runtime, "assets", grant),

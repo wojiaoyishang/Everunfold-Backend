@@ -229,6 +229,9 @@ class PluginRegistry:
     def __init__(self, identity: str) -> None:
         self.id = identity
         self._open = True
+        from app.core.plugins.general_settings import GeneralSettingsRegistry
+
+        self.general_settings = GeneralSettingsRegistry(self.check_open)
         self.shortcodes = ShortcodeRegistry(self)
         self.captcha = CaptchaRegistry(self)
         self.locales = LocaleRegistry(self)

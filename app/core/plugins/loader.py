@@ -19,6 +19,7 @@ from app.core.jobs.definitions import TaskDefinition
 from app.core.plugins.artwork import PluginArtwork, read_artwork
 from app.core.plugins.business_events import BusinessHandler
 from app.core.plugins.definition import Plugin, PluginRuntime
+from app.core.plugins.general_settings import GeneralSettings
 from app.core.plugins.media_events import MediaEventHandler
 from app.core.plugins.media_uploads import MediaUploadStep
 from app.core.plugins.registry import PluginRegistry
@@ -48,6 +49,7 @@ class LoadedPlugin:
     business_handler: BusinessHandler | None = None
     media_event_handler: MediaEventHandler | None = None
     media_upload_steps: tuple[MediaUploadStep, ...] = ()
+    general_settings: tuple[Callable[[GeneralSettings], None], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -189,6 +191,8 @@ def collect_plugins(
             }
             if registry.routes.items:
                 fingerprint["routes"] = [item.manifest() for item in registry.routes.items]
+            if registry.general_settings.callbacks:
+                fingerprint["general_settings"] = 1
             if registry.cache_events.handler is not None:
                 fingerprint["cache_events"] = "cache-event-1"
             if registry.business_events.handler is not None:
@@ -237,6 +241,7 @@ def collect_plugins(
                     business_handler=registry.business_events.handler,
                     media_event_handler=registry.media_events.handler,
                     media_upload_steps=tuple(registry.media_uploads.items),
+                    general_settings=tuple(registry.general_settings.callbacks),
                 )
             )
     return PluginCatalog(tuple(completed))

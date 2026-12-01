@@ -1,6 +1,14 @@
 """Opt-in backend delivery of immutable media and visibility changes."""
 
-from app.plugin_sdk import MediaUploadStep, PluginRegistry, TaskDefinition, define_plugin
+from app.plugin_sdk import (
+    GeneralComponent,
+    GeneralMeta,
+    GeneralSettings,
+    MediaUploadStep,
+    PluginRegistry,
+    TaskDefinition,
+    define_plugin,
+)
 
 from .api import router
 from .outbox import stage_media_change
@@ -8,7 +16,23 @@ from .schemas import PLUGIN_ID, RetryParameters
 from .upload_step import check, cleanup, start
 
 
+def describe_settings(settings: GeneralSettings) -> None:
+    page = settings.page(GeneralMeta(page_id="core.settings.media-mirror"))
+    if page:
+        page.components.add(
+            GeneralComponent(
+                id=f"{PLUGIN_ID}.sender",
+                section="core.settings.media-mirror.main",
+                kind="status",
+                control="host.media-mirror.sender",
+                label="后端发送",
+                order=10,
+            )
+        )
+
+
 def setup(registry: PluginRegistry) -> None:
+    registry.general_settings.extend(describe_settings)
     registry.media_events.register(stage_media_change)
     registry.media_uploads.register(
         MediaUploadStep(
@@ -55,7 +79,7 @@ plugin = define_plugin(
     id=PLUGIN_ID,
     title="媒体镜像发送",
     description="向指定节点投递媒体及其回收、恢复和清理状态，并在上传时等待接收确认。",
-    version="1.3.0",
+    version="1.4.0",
     author="Everunfold",
     preview="asset:assets/preview.webp",
     readme=(

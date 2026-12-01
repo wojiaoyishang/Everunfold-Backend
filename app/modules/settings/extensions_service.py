@@ -1,6 +1,7 @@
 """Extension activation is data; executable packages remain deployment-owned."""
 
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import false, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +28,16 @@ from app.modules.settings.models import (
 from app.modules.settings.node_plugins import adopt_node
 from app.modules.settings.node_registry import read_targets, registry_record
 from app.modules.settings.service import SettingsService
+
+
+def catalog_inventory(data: dict[str, Any]) -> ExtensionInventory:
+    # The legacy extension catalog has strict consumers. Templates use their own endpoint.
+    inventory = ExtensionInventory.model_validate(data)
+    inventory.general_settings = None
+    for plugin in inventory.plugins:
+        if plugin.workspace:
+            plugin.workspace.general_settings = None
+    return inventory
 
 
 async def catalog(session: AsyncSession, config: Settings) -> ExtensionCatalog:
@@ -71,9 +82,7 @@ async def catalog(session: AsyncSession, config: Settings) -> ExtensionCatalog:
                 revision=policies[node].revision if node in policies else 1,
                 delivery_error=failures.get(node),
                 reported_at=records[node].reported_at if node in records else None,
-                inventory=ExtensionInventory.model_validate(records[node].data)
-                if node in records
-                else None,
+                inventory=catalog_inventory(records[node].data) if node in records else None,
             )
             for node, target in (await read_targets(session, config)).items()
         ],

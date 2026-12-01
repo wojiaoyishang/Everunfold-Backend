@@ -177,7 +177,9 @@ async def change_plugin(
     return await service.policy(node)
 
 
-async def read_workspace(service: SettingsService, node: str) -> NodeWorkspace:
+async def read_workspace(
+    service: SettingsService, node: str, *, templates: bool = False
+) -> NodeWorkspace:
     directory = await read_targets(service.session, service.config)
     if node not in directory:
         raise AuthFailure(404, 40420, "节点不存在")
@@ -228,11 +230,14 @@ async def read_workspace(service: SettingsService, node: str) -> NodeWorkspace:
                 elif field.inherit_from and defaults:
                     options[field.key] = getattr(defaults, field.inherit_from.removeprefix("cdn."))
 
+            declaration = plugin.workspace
+            if declaration and not templates:
+                declaration = declaration.model_copy(update={"general_settings": None})
             packages.append(
                 WorkspacePackage(
                     id=plugin.id,
                     build=plugin.build,
-                    workspace=plugin.workspace,
+                    workspace=declaration,
                     options=options,
                 )
             )
