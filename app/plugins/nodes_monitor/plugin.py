@@ -1,4 +1,4 @@
-"""Deployment-owned operations page, mounted only by the API entry point."""
+"""Private deployment console, loaded only when enabled in deployment settings."""
 
 import os
 import re
@@ -7,22 +7,10 @@ from fastapi import FastAPI
 
 from app.core.access_diagnostics import log_access
 from app.core.config import Settings
+from app.modules.settings.nodes_monitor import mount_nodes_monitor as mount_nodes_monitor
 
 
-def mount_nodes_monitor(application: FastAPI, settings: Settings | None) -> None:
-    from .admin_router import router as admin_router
-
-    application.include_router(admin_router)
-    if settings is None:
-        log_access("nodes_monitor", "configuration_unavailable")
-        return
-    if not settings.nodes_monitor.enabled:
-        log_access(
-            "nodes_monitor",
-            "monitor_disabled",
-            allowed_peer_ips=settings.internal_auth.allowed_peer_ips,
-        )
-        return
+def mount_console(application: FastAPI, settings: Settings) -> None:
     from .routes import monitor_router
     from .security import MonitorAccess
 

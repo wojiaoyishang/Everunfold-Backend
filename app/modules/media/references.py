@@ -31,7 +31,7 @@ async def require_unreferenced(
     # IDs are stable through Base URL changes. Checking serialized documents also
     # finds IDs embedded in URLs/HTML/Markdown; false positives intentionally block removal.
     token = str(asset.id)
-    from app.plugins.glossary.models import GlossaryTerm
+    from app.modules.maintenance.glossary_models import GlossaryTerm
 
     current = [
         select(ManagedPage.id).where(

@@ -35,8 +35,8 @@ def test_cleanup_retry_precedes_next_upload_step(
     steps = {"test.compress": optional, "test.mirror": required}
     monkeypatch.setattr(
         upload_workflow,
-        "upload_steps",
-        lambda: {key: ("test.plugin", "test-build", step) for key, step in steps.items()},
+        "active_steps",
+        AsyncMock(return_value=steps),
     )
     enqueue = AsyncMock()
     monkeypatch.setattr(upload_workflow, "stage_media_event", enqueue)
@@ -80,5 +80,50 @@ def test_cleanup_retry_precedes_next_upload_step(
         assert state == "ready" and message == ""
         assert progress[-1].status == "succeeded" and receipt.retry_at is None
         enqueue.assert_awaited_once()
+
+    asyncio.run(exercise())
+
+
+def test_disabled_upload_step_waits_for_reactivation_before_cleanup(
+    monkeypatch: pytest.MonkeyPatch, test_settings: Settings
+) -> None:
+    owner, build = "test.mirror", "a" * 64
+    start = AsyncMock(return_value=UploadStepStart())
+    check = AsyncMock()
+    cleanup = AsyncMock()
+    definition = MediaUploadStep("copy", "Copy", start, check, cleanup, "continue")
+    key = f"{owner}.copy"
+    monkeypatch.setattr(upload_workflow, "upload_steps", lambda: {key: (owner, build, definition)})
+    monkeypatch.setattr(upload_workflow, "stage_media_event", AsyncMock())
+    session = MagicMock(spec=AsyncSession)
+    site = {
+        "_backend_plugins": [
+            {"info": {"id": owner, "title": "Copy", "version": "1.0.0", "build": build}}
+        ],
+        "extensions": {"enabled_plugins": [owner]},
+    }
+    session.scalar.return_value = site
+    asset = MediaAsset(id=uuid4(), status="processing")
+    receipt = MediaUploadReceipt(id=asset.id, asset_id=asset.id, reused=False)
+
+    async def exercise() -> None:
+        workflow = await upload_workflow.plan(session, test_settings)
+        await upload_workflow.advance(session, receipt, asset, test_settings, workflow)
+        start.assert_awaited_once()
+
+        site["extensions"] = {"enabled_plugins": []}
+        assert not (await upload_workflow.plan(session, test_settings)).steps
+        await upload_workflow.advance(session, receipt, asset, test_settings, workflow)
+        check.assert_not_awaited()
+        cleanup.assert_not_awaited()
+        assert asset.status == "processing" and receipt.retry_at is not None
+
+        # The persisted receipt still owns its cleanup after the worker restarts.
+        restored = upload_workflow.Workflow.model_validate(receipt.workflow)
+        site["extensions"] = {"enabled_plugins": [owner]}
+        await upload_workflow.advance(session, receipt, asset, test_settings, restored)
+        cleanup.assert_awaited_once()
+        check.assert_not_awaited()
+        assert restored.steps[0].status == "warning" and asset.status == "ready"
 
     asyncio.run(exercise())

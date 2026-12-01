@@ -17,10 +17,10 @@ from app.modules.auth.service import AuthFailure
 from app.modules.captcha.service import current_config, required
 from app.modules.content.draft_models import ContentDraft
 from app.modules.content.models import Content
+from app.modules.maintenance.glossary_models import GlossaryTerm
 from app.modules.pages.models import ManagedPage
 from app.modules.pages.types import registered_types
 from app.modules.settings.models import SettingsAudit
-from app.plugins.glossary.models import GlossaryTerm
 
 from .models import AiWritingRequest, AiWritingSettings, StoredProvider
 from .safety import cipher, reviewed_text

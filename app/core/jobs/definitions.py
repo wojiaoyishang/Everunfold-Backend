@@ -1,6 +1,7 @@
 """Pure declarations: handlers are imported only by their execution process."""
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -22,6 +23,10 @@ class TaskDefinition:
     manual_only: bool = False
     recover_interrupted: bool = False
     compact_noop: bool = False
+
+    # Packaged tasks expose their schema without importing the author's model.
+    packaged_schema: dict[str, Any] | None = None
+    load_parameters: Callable[[], type[BaseModel] | None] | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -46,6 +51,8 @@ class TaskDefinition:
 
         if self.parameters is not None:
             reject_secret_models(self.parameters)
+        if self.packaged_schema is not None:
+            return
         object.__setattr__(
             self, "default_parameters", normalized_parameters(self, self.default_parameters)
         )

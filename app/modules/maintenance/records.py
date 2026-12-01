@@ -16,14 +16,14 @@ from app.modules.content.draft_models import ContentDraft, TranslationGroup
 from app.modules.content.draft_schemas import DraftFields
 from app.modules.content.editor_schema import EditorSettings
 from app.modules.content.models import Comment, Content, SiteSettings, Taxonomy
+from app.modules.maintenance.glossary_models import GlossaryTerm
+from app.modules.maintenance.glossary_schemas import GlossaryFields, GlossarySeo
+from app.modules.maintenance.glossary_terms import row_feature_media_id
 from app.modules.pages.groups import source_value
 from app.modules.pages.models import ManagedPage, PageTemplate, PageTranslationGroup
 from app.modules.pages.schemas import PageValue, TitledPageCode
 from app.modules.settings.defaults import public_settings
 from app.modules.settings.models import SettingsAudit
-from app.plugins.glossary.models import GlossaryTerm
-from app.plugins.glossary.schemas import GlossaryFields, GlossarySeo
-from app.plugins.glossary.service import row_feature_media_id
 
 from .schemas import (
     MAX_BUNDLE_BYTES,

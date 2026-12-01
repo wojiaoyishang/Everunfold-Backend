@@ -16,6 +16,7 @@ from app.core.runtime import Runtime
 from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
 from app.modules.settings.cache_schemas import CacheReceiverTarget
+from app.modules.settings.media_mirror_models import MediaMirrorScan
 from app.modules.settings.media_mirror_schemas import (
     MIRROR_SENDER,
     MediaMirrorFullSyncProgress,
@@ -29,6 +30,7 @@ from app.modules.settings.media_mirror_schemas import (
     StartMediaMirrorFullSync,
     SyncMediaMirror,
 )
+from app.modules.settings.media_mirror_status import full_sync_statuses, queue_status
 from app.modules.settings.media_mirror_targets import Destination, Receiver, receivers
 from app.modules.settings.models import SettingsAudit
 from app.modules.settings.node_registry import NodeBinding, read_targets
@@ -67,7 +69,6 @@ async def read_media_mirror(
 async def read_media_mirror_progress(
     service: SettingsService, actor: Actor, runtime: Runtime, node: str
 ) -> MediaMirrorProgressState:
-    from app.plugins.media_mirror_sender.full_sync import full_sync_statuses
 
     base, targets, receivers_by_node = await _read_state(service, actor, only=node)
     statuses = await full_sync_statuses(
@@ -101,8 +102,6 @@ async def read_media_mirror_progress(
 async def _read_state(
     service: SettingsService, actor: Actor, *, only: str | None = None
 ) -> tuple[MediaMirrorSettingsState, dict[str, NodeBinding], dict[str, Receiver]]:
-    from app.plugins.media_mirror_sender.models import MediaMirrorScan
-    from app.plugins.media_mirror_sender.outbox import queue_status
 
     require_media_mirror_admin(actor)
     site = await service.site()
@@ -221,10 +220,9 @@ async def _sync_target(
 async def sync_media_mirror(
     service: SettingsService, actor: Actor, node: str, change: SyncMediaMirror
 ) -> MediaMirrorSyncReceipt:
-    from app.plugins.media_mirror_sender.models import MediaMirrorScan
+    epoch, revision, target = await _sync_target(service, actor, node, change)
     from app.plugins.media_mirror_sender.outbox import backfill_page, reset_deliveries
 
-    epoch, revision, target = await _sync_target(service, actor, node, change)
     scan = await service.session.get(MediaMirrorScan, (node, epoch), with_for_update=True)
     if scan:
         scan.next_scan_at = now()  # Resume an unfinished page; repeated clicks cannot rewind it.
@@ -245,9 +243,9 @@ async def sync_media_mirror(
 async def start_media_mirror_full_sync(
     service: SettingsService, actor: Actor, node: str, change: StartMediaMirrorFullSync
 ) -> MediaMirrorFullSyncReceipt:
+    epoch, revision, target = await _sync_target(service, actor, node, change)
     from app.plugins.media_mirror_sender.full_sync import start_full_sync
 
-    epoch, revision, target = await _sync_target(service, actor, node, change)
     status, created = await start_full_sync(service.session, epoch, node, target, change.request_id)
     if created:
         service.session.add(

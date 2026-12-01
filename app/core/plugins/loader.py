@@ -50,11 +50,17 @@ class LoadedPlugin:
     media_event_handler: MediaEventHandler | None = None
     media_upload_steps: tuple[MediaUploadStep, ...] = ()
     general_settings: tuple[Callable[[GeneralSettings], None], ...] = ()
+    runtime_manifest: dict[str, Any] | None = None
+    resolver: Callable[[], "LoadedPlugin"] | None = None
+
+    def resolve(self) -> "LoadedPlugin":
+        return self.resolver() if self.resolver else self
 
 
 @dataclass(frozen=True)
 class PluginCatalog:
     plugins: tuple[LoadedPlugin, ...]
+    invalid_packages: tuple[str, ...] = ()
 
     def snapshot(self) -> list[dict[str, Any]]:
         return [
@@ -97,9 +103,13 @@ class PluginCatalog:
 
 
 def collect_plugins(
-    entries: Iterable[tuple[Plugin, str]], *, artwork: Mapping[str, PluginArtwork] | None = None
+    entries: Iterable[tuple[Plugin, str]],
+    *,
+    artwork: Mapping[str, PluginArtwork] | None = None,
+    resolved_dependencies: Iterable[str] = (),
 ) -> PluginCatalog:
     previews = artwork or {}
+    satisfied = set(resolved_dependencies)
     pending: dict[str, tuple[Plugin, BackendPluginInfo]] = {}
     for plugin, digest in entries:
         if not isinstance(plugin, Plugin) or plugin.api_version != 1:
@@ -130,17 +140,14 @@ def collect_plugins(
     notification_platforms: set[str] = set()
     notification_events: set[str] = set()
     while pending:
-        ready = sorted(
-            key
-            for key, (_, info) in pending.items()
-            if all(dep in {p.info.id for p in completed} for dep in info.requires)
-        )
+        ready = sorted(key for key, (_, info) in pending.items() if set(info.requires) <= satisfied)
         if not ready:
             raise ValueError(
                 "Missing or cyclic backend plugin dependencies: " + ", ".join(sorted(pending))
             )
         for key in ready:
             plugin, info = pending.pop(key)
+            satisfied.add(key)
             registry = PluginRegistry(key)
             try:
                 result = cast(Callable[[PluginRegistry], object], plugin.setup)(registry)
@@ -251,6 +258,8 @@ def directory_digest(directory: Path) -> str:
     digest = hashlib.sha256()
     for file in sorted(directory.rglob("*")):
         relative = file.relative_to(directory)
+        if relative.as_posix() == "plugin-index.json":
+            continue
         if any(part.startswith(".") or part == "__pycache__" for part in relative.parts):
             continue
         if file.is_symlink():
@@ -261,9 +270,7 @@ def directory_digest(directory: Path) -> str:
     return digest.hexdigest()
 
 
-def discover_plugins(root: Path, package: str = "app.plugins") -> PluginCatalog:
-    entries: list[tuple[Plugin, str]] = []
-    artwork: dict[str, PluginArtwork] = {}
+def plugin_folders(root: Path, package: str) -> Iterable[Path]:
     for entry in sorted(root.glob("*/plugin.py")):
         # The operations monitor has an explicit API-only mount and config-owned enablement.
         if package == "app.plugins" and entry.parent.name == "nodes_monitor":
@@ -274,16 +281,26 @@ def discover_plugins(root: Path, package: str = "app.plugins") -> PluginCatalog:
             or entry.parent.is_symlink()
         ):
             raise ValueError("Invalid backend plugin directory")
-        module = importlib.import_module(f"{package}.{entry.parent.name}.plugin")
+        yield entry.parent
+
+
+def discover_plugins(root: Path, package: str = "app.plugins") -> PluginCatalog:
+    """Compile SDK declarations in the trusted, offline package builder only."""
+    entries: list[tuple[Plugin, str]] = []
+    artwork: dict[str, PluginArtwork] = {}
+    for folder in plugin_folders(root, package):
+        module = importlib.import_module(f"{package}.{folder.name}.plugin")
         plugin = getattr(module, "plugin", None)
         if not isinstance(plugin, Plugin):
-            raise ValueError(f"Entry must export a Plugin object: {entry.parent.name}")
-        entries.append((plugin, directory_digest(entry.parent)))
+            raise ValueError(f"Entry must export a Plugin object: {folder.name}")
+        entries.append((plugin, directory_digest(folder)))
         if plugin.preview.startswith("asset:"):
-            artwork[plugin.id] = read_artwork(entry.parent, plugin.preview)
+            artwork[plugin.id] = read_artwork(folder, plugin.preview)
     return collect_plugins(entries, artwork=artwork)
 
 
 @lru_cache(maxsize=1)
 def plugin_catalog() -> PluginCatalog:
-    return discover_plugins(Path(__file__).resolve().parents[2] / "plugins")
+    from app.core.plugins.packages import read_packages
+
+    return read_packages(Path(__file__).resolve().parents[2] / "plugins")

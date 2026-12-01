@@ -35,11 +35,12 @@ def main() -> None:
     args = parser.parse_args()
     catalog = plugin_catalog()
     for plugin in catalog.plugins:
+        declarations = plugin.runtime_manifest or {}
         print(
             f"{plugin.info.id} {plugin.info.version}: "
             f"{len(plugin.shortcodes)} shortcodes, {len(plugin.captcha)} CAPTCHA providers, "
-            f"{sum(len(item.routes) for item in plugin.routes)} managed HTTP routes, "
-            f"{len(plugin.router.routes)} native router entries"
+            f"{len(declarations.get('routes', []))} managed HTTP routes, "
+            f"{len(declarations.get('native_routes', []))} native router entries"
         )
     if args.apply:
         asyncio.run(apply(args.config))

@@ -249,7 +249,13 @@ class Monitoring:
             )
         self.names = tuple(sources)
         providers = [
-            p for p in self.plugins.plugins if type(p.definition).metrics is not Plugin.metrics
+            p
+            for p in self.plugins.plugins
+            if (
+                p.runtime_manifest.get("metrics")
+                if p.runtime_manifest is not None
+                else type(p.definition).metrics is not Plugin.metrics
+            )
         ]
 
         async def collect(name: str, read: Callable[[], Awaitable[list[Metric]]]) -> list[Metric]:
@@ -279,7 +285,7 @@ class Monitoring:
                     continue
                 try:
                     async with asyncio.timeout(1):
-                        entries = await item.definition.metrics(
+                        entries = await item.resolve().definition.metrics(
                             PluginRuntime(role="api", runtime=runtime)
                         )
                         if len(entries) > 50:

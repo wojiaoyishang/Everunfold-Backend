@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import Literal
 from uuid import UUID, uuid5
 
-from sqlalchemy import and_, case, func, not_, or_, select, update
+from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,7 +12,10 @@ from app.core.config import Settings
 from app.core.jobs.service import now
 from app.modules.content.models import SiteSettings
 from app.modules.media.models import MediaAsset
-from app.modules.settings.media_mirror_schemas import MediaMirrorNodeStatus
+
+from app.modules.settings.media_mirror_status import (  # isort: skip
+    queue_status as queue_status,
+)
 from app.modules.settings.media_mirror_targets import desired_nodes
 
 from .models import (
@@ -225,34 +228,3 @@ async def reset_deliveries(
         .cte("requeued")
     )
     return await session.scalar(select(func.count()).select_from(requeued)) or 0
-
-
-async def queue_status(
-    session: AsyncSession, settings: Settings, epoch: UUID, nodes: list[str]
-) -> dict[str, MediaMirrorNodeStatus]:
-    if not nodes:
-        return {}
-    row = MediaMirrorDelivery
-    exhausted = and_(row.attempts >= settings.outbox.max_attempts, row.lease.is_(None))
-    summaries = await session.execute(
-        select(
-            row.node_id,
-            row.error,
-            func.count().filter(row.delivered_at.is_(None), not_(exhausted)),
-            func.count().filter(row.delivered_at.is_(None), exhausted),
-            func.max(row.delivered_at),
-        )
-        .where(row.source_epoch == epoch, row.node_id.in_(nodes))
-        .group_by(row.node_id, row.error)
-    )
-    status: dict[str, MediaMirrorNodeStatus] = {
-        node: {"pending": 0, "failed": 0, "last_success_at": None, "errors": {}} for node in nodes
-    }
-    for node, error, pending, failed, timestamp in summaries:
-        status[node]["pending"] += pending
-        status[node]["failed"] += failed
-        if error:
-            status[node]["errors"][error] = pending + failed
-        if timestamp:
-            status[node]["last_success_at"] = timestamp.isoformat()
-    return status

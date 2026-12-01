@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "source": "de5308368ec7fe2bb341347ed94eab92d3f26e2f70d5e2c166690b0306d09547",
+  "info": {
+    "version": "1.0.0",
+    "author": "Everunfold",
+    "homepage": "",
+    "license": "",
+    "preview": "/v1/extensions/artwork/core.captcha-google/preview.885a03c36d2695cd82395d5215a0f65353d015b314c9d72b7be704b9734db40d.webp",
+    "readme": "",
+    "id": "core.captcha-google",
+    "title": "Google 验证码",
+    "description": "Google reCAPTCHA v2 服务端校验，配合前端验证码组件使用。",
+    "build": "0c0b8838e59adc64bad5b8227b073409e83185d21d87c541ebc48215f3c7bd2f",
+    "page_ids": [],
+    "components": [],
+    "shortcodes": [],
+    "tasks": [],
+    "requires": [],
+    "captcha_providers": [
+      "google.recaptcha-v2"
+    ],
+    "notification_platforms": [],
+    "widgets": [
+      "core.captcha.google"
+    ]
+  },
+  "preview": "asset:assets/preview.webp",
+  "shortcodes": [],
+  "locales": {},
+  "tasks": [],
+  "captcha": [
+    {
+      "id": "google.recaptcha-v2",
+      "title": "Google reCAPTCHA v2",
+      "widget": "core.captcha.google"
+    }
+  ],
+  "notifications": [],
+  "notification_events": [],
+  "routes": [],
+  "native_routes": [],
+  "lifecycle": false,
+  "metrics": false,
+  "cache_events": false,
+  "business_events": false,
+  "media_events": false,
+  "general_settings": 0,
+  "media_upload_steps": []
+}

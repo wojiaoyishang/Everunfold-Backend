@@ -26,9 +26,10 @@ from app.core.modules import (
 )
 from app.core.monitor_config import monitoring_config
 from app.core.monitor_metrics import Monitoring
+from app.core.plugins.api_lifecycle import ApiPluginLifecycle
 from app.core.plugins.business_http import BusinessHTTP, mark_error_code, mark_login_identifier
 from app.core.plugins.definition import PluginRuntime
-from app.core.plugins.loader import plugin_catalog
+from app.core.plugins.loader import PluginCatalog, plugin_catalog
 from app.core.plugins.route_runtime import mount_plugin_routes
 from app.core.plugins.routes import plugin_route_policy
 from app.core.process_logging import configure_process_logging
@@ -39,15 +40,17 @@ from app.core.schemas import ErrorResponse
 from app.modules.auth.middleware import AuthBoundaryMiddleware, BusinessCORSMiddleware
 from app.modules.auth.service import AuthFailure
 from app.modules.settings.browser_origins import ManagedBrowserOrigins
+from app.modules.settings.nodes_monitor import mount_nodes_monitor
 from app.modules.settings.request_ip import refresh_ip_policy
-from app.plugins.nodes_monitor.plugin import mount_nodes_monitor
 
 logger = logging.getLogger(__name__)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, plugins: PluginCatalog | None = None
+) -> FastAPI:
     ip_policy = RequestIPCache()
-    plugins = plugin_catalog()
+    plugins = plugins or plugin_catalog()
     business = BusinessHTTP(plugins)
     options = monitoring_config()
     monitoring = Monitoring(options, plugins) if options else None
@@ -64,6 +67,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         runtime = Runtime.create(resolved) if resolved is not None else None
         application.state.runtime = runtime
+        lifecycle = ApiPluginLifecycle(plugins, PluginRuntime(role="api", runtime=runtime))
+        application.state.plugin_lifecycle = lifecycle
         refresh_task: asyncio.Task[None] | None = None
         ip_task: asyncio.Task[None] | None = None
 
@@ -87,7 +92,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ip_task = asyncio.create_task(refresh_ip_policy(runtime, ip_policy))
         try:
             async with (
-                plugins.lifespan(PluginRuntime(role="api", runtime=runtime)),
+                lifecycle.lifespan(),
                 business.lifespan(runtime),
             ):
                 collection = (

@@ -1,0 +1,114 @@
+{
+  "format": 1,
+  "source": "fd9da9eb49496a0caa22c0f6263346b34a92bcced672d3f4f9c693ae3ab31caa",
+  "info": {
+    "version": "1.4.0",
+    "author": "Everunfold",
+    "homepage": "",
+    "license": "",
+    "preview": "/v1/extensions/artwork/core.media-mirror-sender/preview.1802c2c08b5300d333372f8a0f1161cdc1d4e672604f3ebdc76c410d4e436189.webp",
+    "readme": "在「设置 → 内容分发 → 媒体同步」查看状态、立即同步或全量重发。新上传在返回链接前等待已启用节点确认，失败策略在后端配置中管理。",
+    "id": "core.media-mirror-sender",
+    "title": "媒体镜像发送",
+    "description": "向指定节点投递媒体及其回收、恢复和清理状态，并在上传时等待接收确认。",
+    "build": "80c5315ecd84e0e468d1b789d7e95d62ebd743363031cf5ba6f2335ae2ecddfc",
+    "page_ids": [],
+    "components": [],
+    "shortcodes": [],
+    "tasks": [
+      "core.media-mirror-sender.deliver",
+      "core.media-mirror-sender.retry"
+    ],
+    "requires": [],
+    "captcha_providers": [],
+    "notification_platforms": [],
+    "widgets": []
+  },
+  "preview": "asset:assets/preview.webp",
+  "shortcodes": [],
+  "locales": {},
+  "tasks": [
+    {
+      "id": "core.media-mirror-sender.deliver",
+      "title": "媒体镜像投递",
+      "handler": "app.plugins.media_mirror_sender.worker:deliver",
+      "kind": "periodic",
+      "interval": 3,
+      "timeout": 300,
+      "manual": false,
+      "enabled": true,
+      "default_parameters": {},
+      "manual_only": false,
+      "recover_interrupted": true,
+      "compact_noop": true,
+      "schema": {}
+    },
+    {
+      "id": "core.media-mirror-sender.retry",
+      "title": "重试媒体镜像投递",
+      "handler": "app.plugins.media_mirror_sender.worker:retry",
+      "kind": "periodic",
+      "interval": 60,
+      "timeout": 120,
+      "manual": true,
+      "enabled": true,
+      "default_parameters": {
+        "node_id": "",
+        "resend_delivered": false
+      },
+      "manual_only": true,
+      "recover_interrupted": true,
+      "compact_noop": false,
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "default": "",
+            "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,63})?$",
+            "title": "节点 ID（留空为全部）",
+            "type": "string"
+          },
+          "resend_delivered": {
+            "default": false,
+            "title": "重发已同步文件",
+            "type": "boolean"
+          }
+        },
+        "title": "RetryParameters",
+        "type": "object"
+      }
+    }
+  ],
+  "captcha": [],
+  "notifications": [],
+  "notification_events": [],
+  "routes": [
+    {
+      "path": "/v1/plugins/core.media-mirror-sender/status",
+      "methods": [
+        "GET"
+      ],
+      "access": "permission",
+      "permission": "settings:read",
+      "scope": "all",
+      "operation_id": "core.media-mirror-sender.status_get_d42cbd7f9e19",
+      "name": "core.media-mirror-sender:status"
+    }
+  ],
+  "native_routes": [],
+  "lifecycle": false,
+  "metrics": false,
+  "cache_events": false,
+  "business_events": false,
+  "media_events": true,
+  "general_settings": 1,
+  "media_upload_steps": [
+    {
+      "id": "mirror",
+      "order": 100,
+      "timeout_seconds": 600,
+      "label": "同步媒体资源",
+      "failure_policy": "configured"
+    }
+  ]
+}

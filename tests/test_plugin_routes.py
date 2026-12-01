@@ -333,3 +333,104 @@ def test_plugin_disable_serializes_with_an_active_request(
         assert running.result(5).status_code == 200
         disabling.result(5)
         assert client.get("/hold").status_code == 404
+
+
+def test_indexed_native_routes_and_lifecycle_follow_live_activation(
+    request: pytest.FixtureRequest,
+) -> None:
+    from dataclasses import replace
+    from typing import Any
+
+    from fastapi import FastAPI
+    from starlette.responses import PlainTextResponse
+
+    from app.core.plugins.definition import PluginRuntime
+    from app.core.plugins.loader import LoadedPlugin, PluginCatalog
+    from app.core.plugins.package_build import package_index
+
+    ctx: AccountsTest = request.getfixturevalue("route_database")
+    events: list[str] = []
+
+    def setup(registry: PluginRegistry) -> None:
+        @registry.router.get("/native/{id:int}")
+        def native(id: int) -> dict[str, int]:
+            return {"id": id}
+
+        @registry.router.websocket("/native/events")
+        async def socket(websocket: WebSocket) -> None:
+            await websocket.accept()
+            await websocket.send_text("ready")
+            await websocket.close()
+
+        nested = FastAPI()
+        nested.add_api_route("/ping", lambda: PlainTextResponse("pong"))
+        registry.router.mount("/nested", nested, name="nested")
+
+    async def startup(context: PluginRuntime) -> None:
+        events.append("start")
+
+    async def shutdown(context: PluginRuntime) -> None:
+        events.append("stop")
+
+    plugin = define_plugin(
+        id="test.indexed", title="Indexed", setup=setup, startup=startup, shutdown=shutdown
+    )
+    full = collect_plugins([(plugin, "3" * 64)])
+    actual = full.plugins[0]
+
+    def resolve() -> LoadedPlugin:
+        events.append("resolve")
+        return actual
+
+    catalog = PluginCatalog(
+        (
+            replace(
+                actual,
+                router=APIRouter(),
+                resolver=resolve,
+                runtime_manifest=package_index(actual, "3" * 64),
+            ),
+        )
+    )
+
+    async def update(enabled: bool, *, mismatch: bool = False) -> None:
+        db = Database(ctx.settings.database.url.get_secret_value())
+        try:
+            async with db.session_factory() as session:
+                site = await session.get(SiteSettings, 1)
+                assert site is not None
+                snapshot: list[dict[str, Any]] = full.snapshot()
+                if mismatch:
+                    snapshot[0]["info"]["build"] = "f" * 64
+                site.data = {
+                    **site.data,
+                    "_backend_plugins": snapshot,
+                    "extensions": {
+                        "enabled_plugins": [plugin.id] if enabled else [],
+                    },
+                }
+                await session.commit()
+        finally:
+            await db.close()
+
+    asyncio.run(update(False))
+    app = create_app(ctx.settings, plugins=catalog)
+    with TestClient(app, client=(ctx.peer, 50002)) as client:
+        assert client.get("/native/7").status_code == 404
+        asyncio.run(update(True, mismatch=True))
+        assert client.get("/native/7").status_code == 503
+        assert events == []
+        asyncio.run(update(True))
+        assert client.get("/native/7").json() == {"id": 7}
+        assert client.get("/nested/ping").text == "pong"
+        with client.websocket_connect("/native/events") as socket:
+            assert socket.receive_text() == "ready"
+        assert events.count("start") == 1
+        asyncio.run(update(False))
+        assert client.get("/nested/ping").status_code == 404
+        assert client.portal is not None
+        client.portal.call(app.state.plugin_lifecycle.refresh)
+        assert events[-1] == "stop"
+        asyncio.run(update(True))
+        assert client.get("/native/9").json() == {"id": 9}
+    assert events.count("start") == events.count("stop") == 2

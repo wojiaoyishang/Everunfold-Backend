@@ -2,6 +2,12 @@
 
 版本：backend-plugins-4，2026-11-10。决定见[ADR0087](../decisions/0087-single-entry-backend-plugins.md)。
 
+## 发布索引和按需加载
+
+插件作者在构建机执行 `uv run python -m tools.build_plugin_indexes`，将生成的 `app/plugins/<目录>/plugin-index.json` 随代码和资源发布。该命令执行受信任的 SDK 入口，收集声明；CI 可用 `--check` 校验发布索引。仓库内置插件已包含索引。旧版自定义插件升级时需在构建机执行一次此步骤，以后每次改动插件都要重新生成索引。
+
+站点登记、后台列出插件以及 API、Worker、Scheduler 冷启动均从静态索引读取。缺少或过期的索引会阻止登记，现有登记记录保留。运行进程验证启用状态与已登记构建后才按需导入；API 的启动和关闭钩子也按副本跟随启停。显式离线导出完整 OpenAPI 时会读取真实路由。更新各副本代码后按原流程同步插件目录。
+
 ## 唯一入口
 
 在后端app/plugins/<目录>/plugin.py导出plugin对象。目录名使用Python标识符风格（小写字母、数字、下划线，字母开头）；插件稳定ID由对象声明，目录名不是身份。其余文件、资源、子目录完全由作者组织，没有必需manifest.toml或captcha.py。入口只构造对象，setup只登记能力，不访问数据库或外部网络。

@@ -14,7 +14,7 @@ from app.modules.settings.node_registry import read_targets
 from app.modules.settings.nodes_schemas import MonitorStatus, NodeProof, NodeProofRequest
 from app.modules.settings.service import SettingsService
 
-from .status import read_status
+from .nodes_monitor_status import read_status
 
 router = APIRouter(
     prefix="/v1/admin/nodes-monitor",

@@ -36,11 +36,12 @@ def checked_json(value: dict[str, Any]) -> str:
 
 def validate_parameters(spec: "TaskDefinition", value: dict[str, Any]) -> BaseModel | None:
     encoded = checked_json(value)
-    if spec.parameters is None:
+    parameters = spec.load_parameters() if spec.load_parameters else spec.parameters
+    if parameters is None:
         if value:
             raise ValueError("This task does not accept parameters")
         return None
-    return spec.parameters.model_validate_json(encoded, strict=True, extra="forbid")
+    return parameters.model_validate_json(encoded, strict=True, extra="forbid")
 
 
 def normalized_parameters(spec: "TaskDefinition", value: dict[str, Any]) -> dict[str, Any]:
@@ -59,6 +60,8 @@ def normalized_parameters(spec: "TaskDefinition", value: dict[str, Any]) -> dict
 
 
 def parameters_schema(spec: "TaskDefinition") -> dict[str, Any]:
+    if spec.packaged_schema is not None:
+        return spec.packaged_schema
     if spec.parameters is None:
         return {}
     schema = spec.parameters.model_json_schema()

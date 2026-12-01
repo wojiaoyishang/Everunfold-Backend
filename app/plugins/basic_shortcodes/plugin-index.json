@@ -1,0 +1,170 @@
+{
+  "format": 1,
+  "source": "e9a97885dc2705705bbe478d69513236eea8286b00d0795b6c37c2d2e9fb5beb",
+  "info": {
+    "version": "1.0.0",
+    "author": "Everunfold",
+    "homepage": "",
+    "license": "",
+    "preview": "/v1/extensions/artwork/core.basic-shortcodes/preview.6cdccded9e1cceb43b11e9c86bdf6ee789411a08f971eca0d7e8b541a6c8c7d9.webp",
+    "readme": "",
+    "id": "core.basic-shortcodes",
+    "title": "基础短代码",
+    "description": "提示框与折叠内容，保留已有文章的调用和样式。",
+    "build": "04ff501ff969873a7a3aff7e52e34723ab12a8f7bb1182fe68e7eccd49bc8711",
+    "page_ids": [],
+    "components": [],
+    "shortcodes": [
+      "notice",
+      "accordion"
+    ],
+    "tasks": [],
+    "requires": [],
+    "captcha_providers": [],
+    "notification_platforms": [],
+    "widgets": []
+  },
+  "preview": "asset:assets/preview.webp",
+  "shortcodes": [
+    {
+      "id": "15184599-2f9b-541f-a81f-439ce0ea0e8f",
+      "origin": "backend",
+      "editable": false,
+      "revision": 1,
+      "applied_revision": 1,
+      "archived": false,
+      "source": {
+        "name": "notice",
+        "title": "提示框",
+        "description": "提示、成功、警告或错误信息。",
+        "kind": "container",
+        "parameters": [
+          {
+            "name": "title",
+            "label": "标题",
+            "type": "text",
+            "default": "提示",
+            "required": false,
+            "options": []
+          },
+          {
+            "name": "type",
+            "label": "类型",
+            "type": "select",
+            "default": "info",
+            "required": false,
+            "options": [
+              "info",
+              "success",
+              "warning",
+              "error"
+            ]
+          }
+        ],
+        "html": "<aside class=\"notice\" data-variant=\"{{type}}\"><strong>{{title}}</strong><div>{{content}}</div></aside>",
+        "css": ".notice{padding:1em 1.25em;border-radius:8px;border-left:4px solid #5b7bcc;background:#5b7bcc14}.notice[data-variant=\"success\"]{border-color:#24966b;background:#24966b14}.notice[data-variant=\"warning\"]{border-color:#c18a18;background:#c18a1814}.notice[data-variant=\"error\"]{border-color:#c95151;background:#c9515114}.notice > strong{display:block;margin-bottom:.4em}.notice p:last-child{margin-bottom:0}",
+        "example_body": "这里是正文内容。"
+      },
+      "compiled": {
+        "id": "15184599-2f9b-541f-a81f-439ce0ea0e8f",
+        "name": "notice",
+        "title": "提示框",
+        "description": "提示、成功、警告或错误信息。",
+        "kind": "container",
+        "parameters": [
+          {
+            "name": "title",
+            "label": "标题",
+            "type": "text",
+            "default": "提示",
+            "required": false,
+            "options": []
+          },
+          {
+            "name": "type",
+            "label": "类型",
+            "type": "select",
+            "default": "info",
+            "required": false,
+            "options": [
+              "info",
+              "success",
+              "warning",
+              "error"
+            ]
+          }
+        ],
+        "html": "<aside class=\"ef-sc-151845992f9b541fa81f439ce0ea0e8f-notice\" data-variant=\"{{type}}\"><strong>{{title}}</strong><div>{{content}}</div></aside>",
+        "css": ".ef-sc-151845992f9b541fa81f439ce0ea0e8f .ef-sc-151845992f9b541fa81f439ce0ea0e8f-notice{padding:1em 1.25em;border-radius:8px;border-left:4px solid #5b7bcc;background:#5b7bcc14;}.ef-sc-151845992f9b541fa81f439ce0ea0e8f .ef-sc-151845992f9b541fa81f439ce0ea0e8f-notice[data-variant=\"success\"]{border-color:#24966b;background:#24966b14;}.ef-sc-151845992f9b541fa81f439ce0ea0e8f .ef-sc-151845992f9b541fa81f439ce0ea0e8f-notice[data-variant=\"warning\"]{border-color:#c18a18;background:#c18a1814;}.ef-sc-151845992f9b541fa81f439ce0ea0e8f .ef-sc-151845992f9b541fa81f439ce0ea0e8f-notice[data-variant=\"error\"]{border-color:#c95151;background:#c9515114;}.ef-sc-151845992f9b541fa81f439ce0ea0e8f .ef-sc-151845992f9b541fa81f439ce0ea0e8f-notice > strong{display:block;margin-bottom:.4em;}.ef-sc-151845992f9b541fa81f439ce0ea0e8f .ef-sc-151845992f9b541fa81f439ce0ea0e8f-notice p:last-child{margin-bottom:0;}",
+        "scope": "ef-sc-151845992f9b541fa81f439ce0ea0e8f",
+        "revision": 1,
+        "media_urls": {}
+      },
+      "versions": []
+    },
+    {
+      "id": "c9df582f-05fa-5804-a01c-d13b9d11b73d",
+      "origin": "backend",
+      "editable": false,
+      "revision": 1,
+      "applied_revision": 1,
+      "archived": false,
+      "source": {
+        "name": "accordion",
+        "title": "折叠内容",
+        "description": "可由读者展开的详细说明。",
+        "kind": "container",
+        "parameters": [
+          {
+            "name": "title",
+            "label": "标题",
+            "type": "text",
+            "default": "展开查看",
+            "required": false,
+            "options": []
+          }
+        ],
+        "html": "<details class=\"accordion\"><summary>{{title}}</summary><div class=\"body\">{{content}}</div></details>",
+        "css": ".accordion{border:1px solid #8885;border-radius:8px;padding:.8em 1em}.accordion > summary{cursor:pointer;font-weight:600}.body{padding-top:.8em}.body p:last-child{margin-bottom:0}",
+        "example_body": "这里是正文内容。"
+      },
+      "compiled": {
+        "id": "c9df582f-05fa-5804-a01c-d13b9d11b73d",
+        "name": "accordion",
+        "title": "折叠内容",
+        "description": "可由读者展开的详细说明。",
+        "kind": "container",
+        "parameters": [
+          {
+            "name": "title",
+            "label": "标题",
+            "type": "text",
+            "default": "展开查看",
+            "required": false,
+            "options": []
+          }
+        ],
+        "html": "<details class=\"ef-sc-c9df582f05fa5804a01cd13b9d11b73d-accordion\"><summary>{{title}}</summary><div class=\"ef-sc-c9df582f05fa5804a01cd13b9d11b73d-body\">{{content}}</div></details>",
+        "css": ".ef-sc-c9df582f05fa5804a01cd13b9d11b73d .ef-sc-c9df582f05fa5804a01cd13b9d11b73d-accordion{border:1px solid #8885;border-radius:8px;padding:.8em 1em;}.ef-sc-c9df582f05fa5804a01cd13b9d11b73d .ef-sc-c9df582f05fa5804a01cd13b9d11b73d-accordion > summary{cursor:pointer;font-weight:600;}.ef-sc-c9df582f05fa5804a01cd13b9d11b73d .ef-sc-c9df582f05fa5804a01cd13b9d11b73d-body{padding-top:.8em;}.ef-sc-c9df582f05fa5804a01cd13b9d11b73d .ef-sc-c9df582f05fa5804a01cd13b9d11b73d-body p:last-child{margin-bottom:0;}",
+        "scope": "ef-sc-c9df582f05fa5804a01cd13b9d11b73d",
+        "revision": 1,
+        "media_urls": {}
+      },
+      "versions": []
+    }
+  ],
+  "locales": {},
+  "tasks": [],
+  "captcha": [],
+  "notifications": [],
+  "notification_events": [],
+  "routes": [],
+  "native_routes": [],
+  "lifecycle": false,
+  "metrics": false,
+  "cache_events": false,
+  "business_events": false,
+  "media_events": false,
+  "general_settings": 0,
+  "media_upload_steps": []
+}

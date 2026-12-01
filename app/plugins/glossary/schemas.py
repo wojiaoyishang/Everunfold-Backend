@@ -10,39 +10,23 @@ from pydantic import Field, field_validator, model_validator
 from app.core.schemas import PublicModel, PublicResponse
 from app.modules.content.schemas import MediaURL
 from app.modules.content.seo import SeoFields
-from app.modules.settings.languages import LanguageCode
 
-from .matching import validate_regex
+from app.modules.maintenance.glossary_schemas import (  # isort: skip
+    GlossaryBlock as GlossaryBlock,
+    GlossaryCreate as GlossaryCreate,
+    GlossaryDetail as GlossaryDetail,
+    GlossaryFields as GlossaryFields,
+    GlossaryLanguage as GlossaryLanguage,
+    GlossaryListItem as GlossaryListItem,
+    GlossaryMatchRule as GlossaryMatchRule,
+    GlossarySeo as GlossarySeo,
+    GlossaryStatus as GlossaryStatus,
+)
 
-GlossaryStatus = Literal["draft", "published", "archived"]
-GlossaryLanguage = Literal["*"] | LanguageCode
 GlossaryHookScope = Literal["all", "content"]
 GlossaryHookTargetKind = Literal["article", "shuoshuo", "page"]
 GlossaryHookStatus = Literal["active", "archived"]
 GlossaryHookMode = Literal["selector", "script"]
-
-
-class GlossaryBlock(PublicModel):
-    id: UUID
-    type: Literal["markdown", "html"] = "markdown"
-    content: str = Field(max_length=100_000)
-
-
-class GlossaryMatchRule(PublicModel):
-    kind: Literal["literal", "regex"] = "literal"
-    pattern: str = Field(min_length=1, max_length=160)
-    enabled: bool = True
-    case_sensitive: bool = False
-    whole_word: bool = True
-    priority: int = Field(default=0, ge=0, le=100)
-
-    @model_validator(mode="after")
-    def validate_pattern(self) -> Self:
-        if not self.pattern.strip():
-            raise ValueError("匹配文字不能为空")
-        if self.kind == "regex":
-            validate_regex(self.pattern)
-        return self
 
 
 class GlossaryMatchedText(PublicModel):
@@ -64,120 +48,10 @@ class GlossaryMatchPreviewOutput(PublicModel):
     hits: list[GlossaryMatchedText]
 
 
-class GlossarySeo(SeoFields):
-    allow_indexing: bool = Field(default=True, exclude_if=lambda value: value)
-    share_image_media_id: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
-
-    def stored(self) -> dict[str, object]:
-        return {
-            **self.seo_overrides(),
-            **(
-                {"share_image_media_id": str(self.share_image_media_id)}
-                if self.share_image_media_id
-                else {}
-            ),
-        }
-
-
-class GlossaryFields(GlossarySeo):
-    language: GlossaryLanguage = "*"
-    slug: str = Field(min_length=1, max_length=120)
-    title: str = Field(min_length=1, max_length=120)
-    summary: str = Field(default="", max_length=500)
-    body: list[GlossaryBlock] = Field(min_length=1, max_length=128)
-    feature_media_id: UUID | None = None
-    show_image_viewer: bool = True
-    aliases: list[str] = Field(default_factory=list, max_length=20)
-    auto_match_title: bool = True
-    match_rules: list[GlossaryMatchRule] | None = Field(default=None, max_length=30)
-    status: GlossaryStatus = "draft"
-
-    @field_validator("slug")
-    @classmethod
-    def valid_slug(cls, value: str) -> str:
-        value = value.strip()
-        if (
-            not value
-            or value in {".", ".."}
-            or any(char.isspace() or char in "/?#%<>\\" for char in value)
-        ):
-            raise ValueError("slug 只能包含非空路径片段")
-        return value
-
-    @field_validator("title")
-    @classmethod
-    def trimmed(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("不能为空")
-        return value
-
-    @field_validator("summary")
-    @classmethod
-    def optional_summary(cls, value: str) -> str:
-        return value.strip()
-
-    @field_validator("aliases")
-    @classmethod
-    def unique_aliases(cls, values: list[str]) -> list[str]:
-        result: list[str] = []
-        seen: set[str] = set()
-        for raw in values:
-            value = " ".join(raw.split())
-            if not value or len(value) > 80 or any(ord(char) < 32 for char in value):
-                raise ValueError("别名为 1 至 80 个可见字符")
-            key = value.casefold()
-            if key not in seen:
-                seen.add(key)
-                result.append(value)
-        return result
-
-    @model_validator(mode="after")
-    def bounded_body(self) -> Self:
-        if len({block.id for block in self.body}) != len(self.body):
-            raise ValueError("正文块 ID 不可重复")
-        if sum(len(block.content) for block in self.body) > 200_000:
-            raise ValueError("正文不能超过 200000 字符")
-        return self
-
-
-class GlossaryCreate(PublicModel):
-    operation_id: UUID
-    term_id: UUID
-    fields: GlossaryFields
-
-
 class GlossaryUpdate(PublicModel):
     operation_id: UUID
     expected_revision: int = Field(ge=1)
     fields: GlossaryFields
-
-
-class GlossaryListItem(PublicModel):
-    id: UUID
-    language: str
-    slug: str
-    title: str
-    summary: str
-    feature_media_id: UUID | None = None
-    feature_image: MediaURL | None = None
-    show_image_viewer: bool = True
-    aliases: list[str]
-    auto_match_title: bool
-    match_rules: list[GlossaryMatchRule] | None
-    status: GlossaryStatus
-    revision: int
-    updated_at: datetime
-    published_at: datetime | None
-
-
-class GlossaryDetail(GlossaryListItem, GlossarySeo):
-    body: list[GlossaryBlock]
-    feature_image: MediaURL | None = None
-    share_image_url: str | None = None
-    media_urls: dict[str, MediaURL] = Field(default_factory=dict)
-    created_by: UUID
-    updated_by: UUID
 
 
 class GlossaryList(PublicModel):

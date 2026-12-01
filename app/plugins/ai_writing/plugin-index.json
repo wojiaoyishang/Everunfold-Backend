@@ -1,0 +1,125 @@
+{
+  "format": 1,
+  "source": "3b62a2d74b190746ec285b26dab125b79671ed6d8d3cfc917a197447c52d2af1",
+  "info": {
+    "version": "1.1.0",
+    "author": "Everunfold",
+    "homepage": "",
+    "license": "",
+    "preview": "/v1/extensions/artwork/core.ai-writing/preview.ca7a993aca82a26783dfdf48930bb10a3b3c9fb630c7ff73ac63efc62b0a71ff.webp",
+    "readme": "",
+    "id": "core.ai-writing",
+    "title": "AI 写作助手",
+    "description": "在后台为摘要、搜索与分享等字段生成待审阅的文字。",
+    "build": "c5b1dbc51b99f99c2f088dde9fa1eaf855201f3240b9768ab8b74ce9c7b823ce",
+    "page_ids": [],
+    "components": [],
+    "shortcodes": [],
+    "tasks": [
+      "core.ai-writing.generate"
+    ],
+    "requires": [],
+    "captcha_providers": [],
+    "notification_platforms": [],
+    "widgets": []
+  },
+  "preview": "asset:assets/preview.webp",
+  "shortcodes": [],
+  "locales": {},
+  "tasks": [
+    {
+      "id": "core.ai-writing.generate",
+      "title": "AI 写作请求",
+      "handler": "app.plugins.ai_writing.worker:deliver",
+      "kind": "periodic",
+      "interval": 3,
+      "timeout": 70,
+      "manual": false,
+      "enabled": true,
+      "default_parameters": {},
+      "manual_only": false,
+      "recover_interrupted": false,
+      "compact_noop": false,
+      "schema": {}
+    }
+  ],
+  "captcha": [],
+  "notifications": [],
+  "notification_events": [],
+  "routes": [
+    {
+      "path": "/v1/plugins/core.ai-writing/configuration",
+      "methods": [
+        "GET"
+      ],
+      "access": "session",
+      "permission": null,
+      "scope": "all",
+      "operation_id": "core.ai-writing.read_configuration_get_32e94f214956",
+      "name": "core.ai-writing:read_configuration"
+    },
+    {
+      "path": "/v1/plugins/core.ai-writing/configuration",
+      "methods": [
+        "PUT"
+      ],
+      "access": "session",
+      "permission": null,
+      "scope": "all",
+      "operation_id": "core.ai-writing.update_configuration_put_32e94f214956",
+      "name": "core.ai-writing:update_configuration"
+    },
+    {
+      "path": "/v1/plugins/core.ai-writing/availability",
+      "methods": [
+        "GET"
+      ],
+      "access": "session",
+      "permission": null,
+      "scope": "all",
+      "operation_id": "core.ai-writing.read_availability_get_9b2a74bde7e5",
+      "name": "core.ai-writing:read_availability"
+    },
+    {
+      "path": "/v1/plugins/core.ai-writing/generations",
+      "methods": [
+        "POST"
+      ],
+      "access": "session",
+      "permission": null,
+      "scope": "all",
+      "operation_id": "core.ai-writing.create_generation_post_3f6fa38dee05",
+      "name": "core.ai-writing:create_generation"
+    },
+    {
+      "path": "/v1/plugins/core.ai-writing/test",
+      "methods": [
+        "POST"
+      ],
+      "access": "session",
+      "permission": null,
+      "scope": "all",
+      "operation_id": "core.ai-writing.test_connection_post_579ec7f4d680",
+      "name": "core.ai-writing:test_connection"
+    },
+    {
+      "path": "/v1/plugins/core.ai-writing/generations/{identity}",
+      "methods": [
+        "GET"
+      ],
+      "access": "session",
+      "permission": null,
+      "scope": "all",
+      "operation_id": "core.ai-writing.read_generation_get_6ccdafbf3c75",
+      "name": "core.ai-writing:read_generation"
+    }
+  ],
+  "native_routes": [],
+  "lifecycle": false,
+  "metrics": false,
+  "cache_events": false,
+  "business_events": false,
+  "media_events": false,
+  "general_settings": 0,
+  "media_upload_steps": []
+}

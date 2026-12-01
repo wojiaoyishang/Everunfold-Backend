@@ -320,7 +320,7 @@ def test_media_mirror_scoped_progress_and_full_sync_receipt(
     )
     monkeypatch.setattr(media_mirror, "_read_state", read_state)
     monkeypatch.setattr(
-        full_sync, "full_sync_statuses", AsyncMock(return_value={"web-remote": status})
+        media_mirror, "full_sync_statuses", AsyncMock(return_value={"web-remote": status})
     )
     identity = {"node_id": "web-remote", "source_epoch": str(source_epoch)}
     default = "/frontend/instance/uploads"

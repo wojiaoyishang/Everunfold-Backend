@@ -1,6 +1,7 @@
 """API-only route assembly and request-owned transactions. No application in setup."""
 
 from collections.abc import Callable, Coroutine
+from copy import copy
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any
 
@@ -8,7 +9,10 @@ from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.routing import APIRoute
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import HTTPConnection
 from starlette.responses import Response
+from starlette.routing import BaseRoute, Match, Mount, Route, WebSocketRoute
+from starlette.types import Receive, Scope, Send
 
 from app.core.plugins.route_auth import route_actor
 from app.core.plugins.routes import RoutePolicy, copy_route
@@ -115,31 +119,148 @@ def guarded_route(
     return GuardedPluginRoute
 
 
-def mount_plugin_routes(application: FastAPI, catalog: "PluginCatalog") -> None:
-    # Construct the complete isolated router before changing application routes.
+def managed_router(owner: "LoadedPlugin", catalog: "PluginCatalog") -> APIRouter:
     assembled = APIRouter()
-    declarations: list[tuple[APIRoute, RoutePolicy]] = []
-    for owner in catalog.plugins:
-        for contribution in owner.routes:
-            for route in contribution.routes:
-                copy_route(
-                    assembled,
-                    route.path,
-                    route,
-                    route_class=guarded_route(type(route), owner, contribution.policy, catalog),
-                    responses={
-                        **route.responses,
-                        **{
-                            status: {"model": ErrorResponse}
-                            for status in (401, 403, 404, 413, 422, 500, 503)
-                        },
+    for contribution in owner.routes:
+        for route in contribution.routes:
+            copy_route(
+                assembled,
+                route.path,
+                route,
+                route_class=guarded_route(type(route), owner, contribution.policy, catalog),
+                responses={
+                    **route.responses,
+                    **{
+                        status: {"model": ErrorResponse}
+                        for status in (401, 403, 404, 413, 422, 500, 503)
                     },
-                )
-                declarations.append((route, contribution.policy))
+                },
+            )
+    return assembled
+
+
+class DeferredPluginRouter:
+    """Dispatch to native FastAPI routes only after checking the deployed plugin."""
+
+    def __init__(
+        self,
+        application: FastAPI,
+        catalog: "PluginCatalog",
+        owner: "LoadedPlugin",
+        *,
+        managed: bool,
+    ) -> None:
+        self.application, self.catalog, self.owner = application, catalog, owner
+        self.managed = managed
+        self.router: APIRouter | None = None
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        connection = HTTPConnection(scope)
+        runtime: Runtime | None = getattr(connection.app.state, "runtime", None)
+        if runtime is None:
+            raise AuthFailure(503, 50389, "插件部署尚未同步")
+        async with runtime.database.session_factory() as session:
+            data = await session.scalar(select(SiteSettings.data).where(SiteSettings.id == 1))
+            available(data or {}, self.owner.info.id, self.catalog)
+        lifecycle = getattr(connection.app.state, "plugin_lifecycle", None)
+        if lifecycle:
+            await lifecycle.ensure(self.owner)
+        if self.router is None:
+            plugin = self.owner.resolve()
+            router = APIRouter(dependency_overrides_provider=self.application)
+            router.include_router(
+                managed_router(plugin, self.catalog) if self.managed else plugin.router
+            )
+            self.router = router
+        await self.router(scope, receive, send)
+
+
+class DeferredMount(Mount):
+    def matches(self, scope: Scope) -> tuple[Match, Scope]:
+        # The real mount in the resolved router consumes the prefix exactly once.
+        match, _ = super().matches(scope)
+        return match, {}
+
+
+def deferred_route(spec: dict[str, Any], target: DeferredPluginRouter) -> BaseRoute:
+    path, name = spec["path"], spec.get("name")
+    if spec.get("type") == "mount":
+        return DeferredMount(path, app=target, name=name)
+    if spec.get("type") == "websocket":
+        return WebSocketRoute(path, target, name=name)
+    methods = spec["methods"]
+    route = Route(path, target, methods=methods, name=name, include_in_schema=False)
+    # Starlette adds HEAD for GET; use exactly the methods advertised by the native route.
+    route.methods = set(methods) if methods is not None else None
+    return route
+
+
+def mount_plugin_routes(application: FastAPI, catalog: "PluginCatalog") -> None:
     application.state.plugin_base_routes = tuple(application.routes)
-    application.state.plugin_http_routes = tuple(declarations)
-    if declarations:
-        application.include_router(assembled)
+    declarations: list[tuple[APIRoute | Route, RoutePolicy]] = []
     for owner in catalog.plugins:
-        if owner.router.routes:
-            application.include_router(owner.router)
+        if owner.runtime_manifest is None:
+            if owner.routes:
+                application.include_router(managed_router(owner, catalog))
+                declarations.extend(
+                    (route, contribution.policy)
+                    for contribution in owner.routes
+                    for route in contribution.routes
+                )
+            continue
+        target = DeferredPluginRouter(application, catalog, owner, managed=True)
+        for spec in owner.runtime_manifest["routes"]:
+            route = deferred_route(spec, target)
+            assert isinstance(route, Route)
+            application.router.routes.append(route)
+            declarations.append(
+                (
+                    route,
+                    RoutePolicy(
+                        access=spec["access"],
+                        permission=spec["permission"],
+                        scope=spec["scope"],
+                        media_references=spec.get("media_references", False),
+                    ),
+                )
+            )
+    application.state.plugin_http_routes = tuple(declarations)
+    for owner in catalog.plugins:
+        if owner.runtime_manifest is None:
+            if owner.router.routes:
+                application.include_router(owner.router)
+            continue
+        target = DeferredPluginRouter(application, catalog, owner, managed=False)
+        for spec in owner.runtime_manifest["native_routes"]:
+            application.router.routes.append(deferred_route(spec, target))
+
+    indexed = [
+        item
+        for item in catalog.plugins
+        if item.runtime_manifest
+        and (item.runtime_manifest["routes"] or item.runtime_manifest["native_routes"])
+    ]
+    if indexed:
+
+        def export_openapi() -> dict[str, Any]:
+            # The host exposes no HTTP schema endpoint. Explicit offline introspection
+            # needs the real FastAPI dependencies and response models for each route.
+            version = application.router._get_routes_version()
+            if application.openapi_schema and application._openapi_routes_version == version:
+                return application.openapi_schema
+            schema_app = copy(application)
+            schema_app.router = copy(application.router)
+            schema_app.router.routes = list(application.routes)
+            schema_app.openapi_schema = None
+            resolved = [item.resolve() for item in indexed]
+            for plugin in resolved:
+                if plugin.routes:
+                    schema_app.include_router(managed_router(plugin, catalog))
+            for plugin in resolved:
+                if plugin.router.routes:
+                    schema_app.include_router(plugin.router)
+            application.openapi_schema = FastAPI.openapi(schema_app)
+            application._openapi_routes_version = version
+            return application.openapi_schema
+
+        application.openapi = export_openapi  # type: ignore[method-assign]

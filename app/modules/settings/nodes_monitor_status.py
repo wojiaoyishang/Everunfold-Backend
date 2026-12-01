@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from app.core.config import Settings
 from app.core.jobs.schemas import RuntimeInstance
 from app.core.runtime import Runtime
+from app.core.schemas import PublicModel
 from app.modules.settings.node_registry import (
     NodeBinding,
     NodeDirectory,
@@ -26,7 +27,13 @@ from app.modules.settings.nodes_schemas import (
 )
 from app.modules.settings.sync_status import read_history
 
-from .deployment_schemas import PairingStatus
+
+class PairingStatus(PublicModel):
+    settings_receiver_url: str | None
+    allow_private_http: bool
+    inbound_configured: bool
+    outbound_configured: bool
+    allowed_peer_ips: list[str] | None
 
 
 class DeploymentMonitorStatus(MonitorStatus):

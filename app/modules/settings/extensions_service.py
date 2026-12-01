@@ -71,7 +71,8 @@ async def catalog(session: AsyncSession, config: Settings) -> ExtensionCatalog:
         backend_plugins=list(infos.values()),
         backend_enabled=sorted(enabled_ids(data)),
         site_revision=site.generation if site else 0,
-        backend_in_sync=data.get(CATALOG_KEY) == plugins.snapshot(),
+        backend_in_sync=not plugins.invalid_packages
+        and data.get(CATALOG_KEY) == plugins.snapshot(),
         nodes=[
             NodeExtensionInventory(
                 node_id=node,

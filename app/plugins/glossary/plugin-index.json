@@ -1,0 +1,211 @@
+{
+  "format": 1,
+  "source": "e87c9bb114c4357e1ae65608b460f8537009cae85d6305253075e2ec35575d11",
+  "info": {
+    "version": "1.9.0",
+    "author": "Everunfold",
+    "homepage": "",
+    "license": "",
+    "preview": "/v1/extensions/artwork/everunfold.glossary/preview.eae726a4a9cb1d9528fc5041d884a5586712c744bb3e4154f968bcb73411585d.webp",
+    "readme": "",
+    "id": "everunfold.glossary",
+    "title": "术语表与悬浮提示",
+    "description": "维护术语、别名和说明，并按需在前台文章正文中显示提示。",
+    "build": "d0ddb2f2bc382f7dd771330488f18bb6fb53c45e43d172b801bec80d65ceb125",
+    "page_ids": [],
+    "components": [],
+    "shortcodes": [],
+    "tasks": [],
+    "requires": [],
+    "captcha_providers": [],
+    "notification_platforms": [],
+    "widgets": []
+  },
+  "preview": "asset:assets/preview.webp",
+  "shortcodes": [],
+  "locales": {},
+  "tasks": [],
+  "captcha": [],
+  "notifications": [],
+  "notification_events": [],
+  "routes": [
+    {
+      "path": "/v1/plugins/everunfold.glossary/index",
+      "methods": [
+        "GET"
+      ],
+      "access": "public",
+      "permission": null,
+      "scope": "all",
+      "operation_id": "everunfold.glossary.index_get_c83e9e3a2367",
+      "name": "everunfold.glossary:index"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/terms/{slug}",
+      "methods": [
+        "GET"
+      ],
+      "access": "public",
+      "permission": null,
+      "scope": "all",
+      "operation_id": "everunfold.glossary.term_get_6d5018039c51",
+      "name": "everunfold.glossary:term"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/for-content/{content_id}",
+      "methods": [
+        "GET"
+      ],
+      "access": "public",
+      "permission": null,
+      "scope": "all",
+      "operation_id": "everunfold.glossary.matches_get_86b5c0aaa203",
+      "name": "everunfold.glossary:matches"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/for-content/{content_id}",
+      "methods": [
+        "POST"
+      ],
+      "access": "public",
+      "permission": null,
+      "scope": "all",
+      "operation_id": "everunfold.glossary.unlocked_matches_post_86b5c0aaa203",
+      "name": "everunfold.glossary:unlocked_matches"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/hooks/for-target",
+      "methods": [
+        "GET"
+      ],
+      "access": "public",
+      "permission": null,
+      "scope": "all",
+      "operation_id": "everunfold.glossary.hooks_for_target_get_ae27bc39ed01",
+      "name": "everunfold.glossary:hooks_for_target"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/admin/query",
+      "methods": [
+        "POST"
+      ],
+      "access": "permission",
+      "permission": "content:read",
+      "scope": "all",
+      "operation_id": "everunfold.glossary.query_post_343465c363f6",
+      "name": "everunfold.glossary:query"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/admin/preview",
+      "methods": [
+        "POST"
+      ],
+      "access": "permission",
+      "permission": "content:read",
+      "scope": "all",
+      "operation_id": "everunfold.glossary.preview_post_974d605aad9c",
+      "name": "everunfold.glossary:preview"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/admin/terms/{term_id}",
+      "methods": [
+        "GET"
+      ],
+      "access": "permission",
+      "permission": "content:read",
+      "scope": "all",
+      "operation_id": "everunfold.glossary.admin_term_get_2cc5444063e3",
+      "name": "everunfold.glossary:admin_term"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/admin/hooks/query",
+      "methods": [
+        "POST"
+      ],
+      "access": "permission",
+      "permission": "content:read",
+      "scope": "all",
+      "operation_id": "everunfold.glossary.query_hooks_post_9a8a6a8a2cbe",
+      "name": "everunfold.glossary:query_hooks"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/admin/hooks/{hook_id}",
+      "methods": [
+        "GET"
+      ],
+      "access": "permission",
+      "permission": "content:read",
+      "scope": "all",
+      "operation_id": "everunfold.glossary.admin_hook_get_af8390b96ffe",
+      "name": "everunfold.glossary:admin_hook"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/admin/terms",
+      "methods": [
+        "POST"
+      ],
+      "access": "permission",
+      "permission": "content:write",
+      "scope": "all",
+      "operation_id": "everunfold.glossary.create_post_1f893279a37d",
+      "media_references": true,
+      "name": "everunfold.glossary:create"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/admin/terms/{term_id}",
+      "methods": [
+        "PATCH"
+      ],
+      "access": "permission",
+      "permission": "content:write",
+      "scope": "all",
+      "operation_id": "everunfold.glossary.update_patch_2cc5444063e3",
+      "media_references": true,
+      "name": "everunfold.glossary:update"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/admin/hooks",
+      "methods": [
+        "POST"
+      ],
+      "access": "permission",
+      "permission": "content:write",
+      "scope": "all",
+      "operation_id": "everunfold.glossary.create_glossary_hook_post_b234a902ab28",
+      "media_references": true,
+      "name": "everunfold.glossary:create_glossary_hook"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/admin/hooks/{hook_id}",
+      "methods": [
+        "PATCH"
+      ],
+      "access": "permission",
+      "permission": "content:write",
+      "scope": "all",
+      "operation_id": "everunfold.glossary.update_glossary_hook_patch_af8390b96ffe",
+      "media_references": true,
+      "name": "everunfold.glossary:update_glossary_hook"
+    },
+    {
+      "path": "/v1/plugins/everunfold.glossary/admin/hooks/{hook_id}/archive",
+      "methods": [
+        "POST"
+      ],
+      "access": "permission",
+      "permission": "content:write",
+      "scope": "all",
+      "operation_id": "everunfold.glossary.archive_glossary_hook_post_ec6d8d18251f",
+      "media_references": true,
+      "name": "everunfold.glossary:archive_glossary_hook"
+    }
+  ],
+  "native_routes": [],
+  "lifecycle": false,
+  "metrics": false,
+  "cache_events": false,
+  "business_events": false,
+  "media_events": false,
+  "general_settings": 0,
+  "media_upload_steps": []
+}

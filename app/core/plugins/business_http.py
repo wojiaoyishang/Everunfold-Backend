@@ -84,7 +84,12 @@ def mark_error_code(code: int) -> None:
 
 class BusinessHTTP:
     def __init__(self, catalog: "PluginCatalog") -> None:
-        self.has_handlers = any(item.business_handler is not None for item in catalog.plugins)
+        self.has_handlers = any(
+            item.runtime_manifest.get("business_events")
+            if item.runtime_manifest is not None
+            else item.business_handler is not None
+            for item in catalog.plugins
+        )
         self.handlers: BusinessSubscribers = ()
 
     async def _refresh(self, runtime: "Runtime") -> None:

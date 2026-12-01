@@ -21,6 +21,9 @@ from app.modules.content.draft_models import ContentDraft, TranslationGroup
 from app.modules.content.editor_schema import EditorSettings
 from app.modules.content.editor_service import editor_media
 from app.modules.content.models import Comment, Content, Taxonomy, TaxonomyName
+from app.modules.maintenance.glossary_models import GlossaryTerm
+from app.modules.maintenance.glossary_schemas import GlossaryFields
+from app.modules.maintenance.glossary_terms import alias_key, term_targets, validate_targets
 from app.modules.media.models import MediaAsset
 from app.modules.pages.component_values import SOURCE_FIELDS, page_document, public_page_value
 from app.modules.pages.models import ManagedPage, PageTemplate, PageTranslationGroup
@@ -31,9 +34,6 @@ from app.modules.pages.templates import effective_value, require_page_size
 from app.modules.pages.types import RegisteredPageType, registered_types
 from app.modules.settings.languages import LanguageCatalog, language_catalog, reserved_language_path
 from app.modules.shortcodes.regions import PASSWORD_ARGUMENT, REGION_TOKEN, RegionPassword
-from app.plugins.glossary.models import GlossaryTerm
-from app.plugins.glossary.schemas import GlossaryFields
-from app.plugins.glossary.service import alias_key, term_targets, validate_targets
 
 from .records import (
     CommentRecord,

@@ -59,11 +59,3 @@ class DeploymentNodeChange(NodeChange):
         if self.action not in {"add", "edit"} and private_fields & self.model_fields_set:
             raise ValueError("unexpected connection")
         return self
-
-
-class PairingStatus(PublicModel):
-    settings_receiver_url: str | None
-    allow_private_http: bool
-    inbound_configured: bool
-    outbound_configured: bool
-    allowed_peer_ips: list[str] | None

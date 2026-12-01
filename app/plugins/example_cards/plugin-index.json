@@ -1,0 +1,153 @@
+{
+  "format": 1,
+  "source": "6bf7d219b395ba3dd2b478c5ad0904f4630827601afcd5b1e403a90058d7640d",
+  "info": {
+    "version": "1.0.0",
+    "author": "Everunfold",
+    "homepage": "",
+    "license": "",
+    "preview": "/v1/extensions/artwork/example.cards/preview.5cff0e3d2b647fe501b2f4173f5ffa0a613a68ea656edbb2fdcb7831f7863add.webp",
+    "readme": "",
+    "id": "example.cards",
+    "title": "示例卡片",
+    "description": "单文件插件示例：正文卡片与行内标签，使用主题文字和边框颜色。",
+    "build": "0857ed9b0dcb8438188bc989862797681fa07125beea59639bd345d1e593a36d",
+    "page_ids": [],
+    "components": [],
+    "shortcodes": [
+      "example:card",
+      "example:badge"
+    ],
+    "tasks": [],
+    "requires": [],
+    "captcha_providers": [],
+    "notification_platforms": [],
+    "widgets": []
+  },
+  "preview": "asset:assets/preview.webp",
+  "shortcodes": [
+    {
+      "id": "cf783654-bd72-5cbc-b0c9-9835b8c7bec4",
+      "origin": "backend",
+      "editable": false,
+      "revision": 1,
+      "applied_revision": 1,
+      "archived": false,
+      "source": {
+        "name": "example:card",
+        "title": "示例卡片",
+        "description": "带可选标题的正文卡片，可嵌套 Markdown 和其他短代码。",
+        "kind": "container",
+        "parameters": [
+          {
+            "name": "title",
+            "label": "标题",
+            "type": "text",
+            "default": "阅读笔记",
+            "required": false,
+            "options": []
+          }
+        ],
+        "html": "<section class=\"card\"><h3>{{title}}</h3><div>{{content}}</div></section>",
+        "css": ".card{border:1px solid currentColor;border-radius:12px;padding:1.25em}.card > h3{margin:0 0 .75em;font-size:1.05em}.card p:last-child{margin-bottom:0}",
+        "example_body": "在这里记录想法，支持 **强调**、链接和列表。"
+      },
+      "compiled": {
+        "id": "cf783654-bd72-5cbc-b0c9-9835b8c7bec4",
+        "name": "example:card",
+        "title": "示例卡片",
+        "description": "带可选标题的正文卡片，可嵌套 Markdown 和其他短代码。",
+        "kind": "container",
+        "parameters": [
+          {
+            "name": "title",
+            "label": "标题",
+            "type": "text",
+            "default": "阅读笔记",
+            "required": false,
+            "options": []
+          }
+        ],
+        "html": "<section class=\"ef-sc-cf783654bd725cbcb0c99835b8c7bec4-card\"><h3>{{title}}</h3><div>{{content}}</div></section>",
+        "css": ".ef-sc-cf783654bd725cbcb0c99835b8c7bec4 .ef-sc-cf783654bd725cbcb0c99835b8c7bec4-card{border:1px solid currentColor;border-radius:12px;padding:1.25em;}.ef-sc-cf783654bd725cbcb0c99835b8c7bec4 .ef-sc-cf783654bd725cbcb0c99835b8c7bec4-card > h3{margin:0 0 .75em;font-size:1.05em;}.ef-sc-cf783654bd725cbcb0c99835b8c7bec4 .ef-sc-cf783654bd725cbcb0c99835b8c7bec4-card p:last-child{margin-bottom:0;}",
+        "scope": "ef-sc-cf783654bd725cbcb0c99835b8c7bec4",
+        "revision": 1,
+        "media_urls": {}
+      },
+      "versions": []
+    },
+    {
+      "id": "7b287596-a2f4-5612-804b-a21e2d35f01a",
+      "origin": "backend",
+      "editable": false,
+      "revision": 1,
+      "applied_revision": 1,
+      "archived": false,
+      "source": {
+        "name": "example:badge",
+        "title": "示例标签",
+        "description": "不需要结束标记的简短标签。",
+        "kind": "leaf",
+        "parameters": [
+          {
+            "name": "text",
+            "label": "文字",
+            "type": "text",
+            "default": "笔记",
+            "required": false,
+            "options": []
+          }
+        ],
+        "html": "<span class=\"badge\">{{text}}</span>",
+        "css": ".badge{display:inline-block;border:1px solid currentColor;border-radius:20px;padding:.15em .7em;font-size:.85em}",
+        "example_body": ""
+      },
+      "compiled": {
+        "id": "7b287596-a2f4-5612-804b-a21e2d35f01a",
+        "name": "example:badge",
+        "title": "示例标签",
+        "description": "不需要结束标记的简短标签。",
+        "kind": "leaf",
+        "parameters": [
+          {
+            "name": "text",
+            "label": "文字",
+            "type": "text",
+            "default": "笔记",
+            "required": false,
+            "options": []
+          }
+        ],
+        "html": "<span class=\"ef-sc-7b287596a2f45612804ba21e2d35f01a-badge\">{{text}}</span>",
+        "css": ".ef-sc-7b287596a2f45612804ba21e2d35f01a .ef-sc-7b287596a2f45612804ba21e2d35f01a-badge{display:inline-block;border:1px solid currentColor;border-radius:20px;padding:.15em .7em;font-size:.85em;}",
+        "scope": "ef-sc-7b287596a2f45612804ba21e2d35f01a",
+        "revision": 1,
+        "media_urls": {}
+      },
+      "versions": []
+    }
+  ],
+  "locales": {
+    "zh-CN": {
+      "card": "示例卡片",
+      "badge": "示例标签"
+    },
+    "en": {
+      "card": "Example card",
+      "badge": "Example badge"
+    }
+  },
+  "tasks": [],
+  "captcha": [],
+  "notifications": [],
+  "notification_events": [],
+  "routes": [],
+  "native_routes": [],
+  "lifecycle": false,
+  "metrics": false,
+  "cache_events": false,
+  "business_events": false,
+  "media_events": false,
+  "general_settings": 0,
+  "media_upload_steps": []
+}

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from fastapi import APIRouter
 from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 from starlette._utils import get_route_path
-from starlette.routing import Match
+from starlette.routing import Match, Route
 from starlette.types import Scope
 
 from app.modules.auth.permissions import CAPABILITIES, ResourceScope
@@ -199,7 +199,7 @@ def plugin_route_policy(scope: Scope, method: str) -> RoutePolicy | None:
     path = get_route_path(scope)
     app = scope.get("app")
     state = getattr(app, "state", None)
-    declarations: tuple[tuple[APIRoute, RoutePolicy], ...] = getattr(
+    declarations: tuple[tuple[APIRoute | Route, RoutePolicy], ...] = getattr(
         state, "plugin_http_routes", ()
     )
     for route, policy in declarations:

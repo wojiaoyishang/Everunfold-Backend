@@ -45,13 +45,22 @@ class Workflow(BaseModel):
     message: str = ""
 
 
-async def plan(session: AsyncSession, settings: Settings) -> Workflow:
+async def active_steps(session: AsyncSession) -> dict[str, MediaUploadStep]:
     definitions = upload_steps()
     if not definitions:
-        return Workflow()
+        return {}
     value = await session.scalar(select(SiteSettings.data).where(SiteSettings.id == 1))
     enabled = enabled_ids(value or {})
     installed = {item.id: item.build for item in installed_info(value or {})}
+    return {
+        key: definition
+        for key, (owner, build, definition) in definitions.items()
+        if owner in enabled and installed.get(owner) == build
+    }
+
+
+async def plan(session: AsyncSession, settings: Settings) -> Workflow:
+    definitions = await active_steps(session)
     return Workflow(
         steps=[
             Step(
@@ -65,8 +74,7 @@ async def plan(session: AsyncSession, settings: Settings) -> Workflow:
                 ),
                 timeout_seconds=definition.timeout_seconds,
             )
-            for key, (owner, build, definition) in definitions.items()
-            if owner in enabled and installed.get(owner) == build
+            for key, definition in definitions.items()
         ]
     )
 
@@ -113,12 +121,11 @@ async def advance(
     if receipt.id != asset.id or receipt.reused or asset.status != "processing":
         raise RuntimeError("Only the original unpublished asset may run the upload workflow")
     current = datetime.now(UTC)
-    definitions = upload_steps() if workflow.steps else {}
+    definitions = await active_steps(session) if workflow.steps else {}
     for index, step in enumerate(workflow.steps):
         if step.status in {"succeeded", "warning", "skipped"}:
             continue
-        entry = definitions.get(step.id)
-        definition = entry[2] if entry else None
+        definition = definitions.get(step.id)
         if definition is None:
             step_failure(step, "上传步骤已不可用")
         elif step.status == "pending":
@@ -221,13 +228,12 @@ async def compensate(
     if receipt.id != asset.id or receipt.reused or asset.status != "failed":
         raise RuntimeError("Only the failed original asset may be compensated")
     current = datetime.now(UTC)
-    definitions = upload_steps()
+    definitions = await active_steps(session) if workflow.steps else {}
     for step in reversed(workflow.steps):
         if step.compensated or not step.started:
             continue
-        entry = definitions.get(step.id)
         if not await cleanup_step(
-            session, asset, settings, step, entry[2] if entry else None, rollback=True
+            session, asset, settings, step, definitions.get(step.id), rollback=True
         ):
             save(receipt, workflow, current + CLEANUP_RETRY)
             return

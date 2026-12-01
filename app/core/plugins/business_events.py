@@ -91,7 +91,15 @@ def subscribers(data: dict[str, Any]) -> BusinessSubscribers:
         ):
             active.add(key)
             if item.business_handler is not None:
-                result.append((key, item.business_handler))
+                # Bind while this snapshot authorizes the plugin. A cached subscriber
+                # must not perform its first import later when an event is dispatched.
+                try:
+                    handler = item.resolve().business_handler
+                except Exception as error:
+                    logger.warning("Business hook %s unavailable (%s)", key, type(error).__name__)
+                    continue
+                if handler is not None:
+                    result.append((key, handler))
     return tuple(result)
 
 

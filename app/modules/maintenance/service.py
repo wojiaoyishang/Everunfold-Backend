@@ -21,14 +21,14 @@ from app.modules.content.draft_repository import detail
 from app.modules.content.editor_schema import EditorSettings
 from app.modules.content.models import Comment, Taxonomy, TaxonomyName
 from app.modules.content.taxonomy_names import register_draft_terms
+from app.modules.maintenance.glossary_schemas import GlossaryCreate, GlossaryFields
+from app.modules.maintenance.glossary_terms import create_term, lock_glossary
 from app.modules.media.locking import lock_references
 from app.modules.pages.models import ManagedPage, PageTemplate, PageTranslationGroup
 from app.modules.pages.schemas import CUSTOM_PAGE_TYPE, TitledPageCode
 from app.modules.pages.templates import effective_value, page_data
 from app.modules.pages.versions import record_page_version, record_version
 from app.modules.settings.models import SettingsAudit
-from app.plugins.glossary.schemas import GlossaryCreate, GlossaryFields
-from app.plugins.glossary.service import create_term, lock_glossary
 
 from .planning import Plan, make_plan
 from .records import NAMESPACE, CommentRecord, DraftRecord, PageRecord, TaxonomyRecord, collect
