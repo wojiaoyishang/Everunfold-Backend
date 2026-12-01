@@ -29,7 +29,6 @@ from app.modules.notifications.catalog import EMAIL_VERIFICATION, EMAIL_VERIFIED
 from app.modules.notifications.events import publish_account_security
 from app.modules.notifications.routing import auth_code_mail
 from app.modules.settings.mail_service import (
-    mail_ready,
     stored_mail_profiles,
 )
 
@@ -132,11 +131,13 @@ class EmailVerificationService:
 
         site = await self.session.get(SiteSettings, 1)
         data = site.data if site else {}
-        mail_revision, _ = stored_mail_profiles(data)
         from app.modules.auth.security_settings import configured_sender
 
-        mail = await auth_code_mail(self.session, data, EMAIL_VERIFICATION, configured_sender(data))
-        if mail is None or not mail.enabled or not mail_ready(mail.value, mail.password):
+        mail_revision, profiles = stored_mail_profiles(data)
+        mail = await auth_code_mail(
+            self.session, profiles, EMAIL_VERIFICATION, configured_sender(data)
+        )
+        if mail is None:
             raise AuthFailure(422, 42272, "请先配置并启用可用的 SMTP 邮件平台")
 
         await invalidate_email_requests(self.session, actor.id, "superseded")

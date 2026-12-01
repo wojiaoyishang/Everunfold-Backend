@@ -10,7 +10,7 @@ from app.core.database import Database
 from app.core.jobs.progress import report_progress
 from app.core.jobs.progress_models import TaskProgressEventRecord
 from app.modules.content.models import SiteSettings
-from app.modules.settings.mail_service import mail_profile, mail_ready, stored_mail_profiles
+from app.modules.settings.mail_service import select_mail_profile, stored_mail_profiles
 from app.modules.settings.mail_transport import MailEvent, send_test
 from app.modules.settings.models import MailTestDelivery
 
@@ -64,14 +64,9 @@ async def deliver_test(config: Settings) -> dict[str, int]:
                 return {"processed": 0}
             site = await session.get(SiteSettings, 1)
             data = site.data if site else {}
-            revision, _ = stored_mail_profiles(data)
-            profile = mail_profile(data, row.profile_id)
-            if (
-                revision != row.revision
-                or profile is None
-                or not profile.enabled
-                or not mail_ready(profile.value, profile.password)
-            ):
+            revision, profiles = stored_mail_profiles(data)
+            profile = select_mail_profile(profiles, row.profile_id)
+            if revision != row.revision or profile is None or not profile.ready:
                 session.add(
                     TaskProgressEventRecord(
                         resource="mail-test",

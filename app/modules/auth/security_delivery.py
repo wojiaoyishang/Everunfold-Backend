@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.plugins.business_events import BusinessSubscribers, dispatch
 from app.modules.content.models import SiteSettings
 from app.modules.notifications.catalog import EMAIL_VERIFICATION, VERIFICATION_PURPOSES
 from app.modules.notifications.email_context import (
@@ -16,12 +17,14 @@ from app.modules.notifications.email_context import (
     site_variables,
     stored_brand,
 )
+from app.modules.notifications.observability import delivery_event
 from app.modules.notifications.render import (
     header_value,
     render_html_template,
     render_template,
     sanitize_email_html,
 )
+from app.modules.notifications.routing import EMAIL
 from app.modules.notifications.service import NotificationService
 from app.modules.settings.mail_service import MailProfile
 from app.modules.settings.mail_transport import send_notification
@@ -91,3 +94,31 @@ async def send_security_mail(
     except TimeoutError:
         status, error = "unknown", "delivery_unknown"
     return status, error, round((perf_counter() - started) * 1000, 3)
+
+
+def observe_security_mail(
+    handlers: BusinessSubscribers,
+    status: str,
+    identity: UUID,
+    *,
+    kind: str,
+    reason: str | None,
+    recipient: str,
+    mail_profile_id: str | UUID | None,
+    duration_ms: float | None = None,
+) -> None:
+    dispatch(
+        handlers,
+        delivery_event(
+            status,
+            EMAIL,
+            identity,
+            kind=kind,
+            reason=reason,
+            stage="security_mail",
+            recipient=recipient,
+            mail_profile_id=mail_profile_id,
+            duration_ms=duration_ms,
+            attempt=1 if duration_ms is not None else None,
+        ),
+    )

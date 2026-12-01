@@ -1,7 +1,6 @@
 """Resolve the mail sender for purpose-bound authentication deliveries."""
 
 from dataclasses import dataclass
-from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from sqlalchemy import select
@@ -9,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.notifications.catalog import BUILTIN_BY_ID
 from app.modules.notifications.models import NotificationRoute
-from app.modules.settings.mail_service import MailProfile, mail_profile
+from app.modules.settings.mail_service import MailProfile, select_mail_profile
 
 IN_APP = "in-app"
 EMAIL = "email"
@@ -46,7 +45,10 @@ async def auth_mail_route(session: AsyncSession, event_type: str) -> AuthMailRou
 
 
 async def auth_code_mail(
-    session: AsyncSession, data: dict[str, Any], event_type: str, fallback: str | None
+    session: AsyncSession, profiles: list[MailProfile], event_type: str, fallback: str | None
 ) -> MailProfile | None:
     route = await auth_mail_route(session, event_type)
-    return mail_profile(data, route.profile_id if route.profile_id is not None else fallback)
+    selected = select_mail_profile(
+        profiles, route.profile_id if route.profile_id is not None else fallback
+    )
+    return selected if selected and selected.ready else None

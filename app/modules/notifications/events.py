@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.plugins.loader import plugin_catalog
-from app.core.plugins.state import enabled_ids, installed_info
+from app.core.plugins.state import plugin_availability
 from app.modules.auth.models import User
 from app.modules.auth.permissions import user_permissions
 from app.modules.content.models import SiteSettings
@@ -28,13 +28,9 @@ class EventRegistration:
 
 def event_registry(data: dict[str, Any]) -> dict[str, EventRegistration]:
     registry = {event.id: EventRegistration(event) for event in BUILTIN_EVENTS}
-    active = enabled_ids(data)
-    builds = {item.id: item.build for item in installed_info(data)}
-    for plugin in plugin_catalog().plugins:
-        owner = plugin.info
-        if owner.id in active and builds.get(owner.id) == owner.build:
-            for event in plugin.notification_events:
-                registry[event.id] = EventRegistration(event, owner.id, owner.build)
+    for plugin in plugin_availability(data, plugin_catalog()).ready.values():
+        for event in plugin.notification_events:
+            registry[event.id] = EventRegistration(event, plugin.info.id, plugin.info.build)
     return registry
 
 

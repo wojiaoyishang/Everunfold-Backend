@@ -9,17 +9,20 @@ from sqlalchemy import case, delete, select, update
 from app.core.config import Settings
 from app.core.database import Database
 from app.core.jobs.progress import task_progress
-from app.core.plugins.business_events import dispatch, subscribers
+from app.core.plugins.business_events import subscribers
 from app.modules.auth.models import User
 from app.modules.auth.recovery_models import PasswordRecovery
 from app.modules.auth.recovery_service import recovery_user
-from app.modules.auth.security_delivery import security_message, send_security_mail
+from app.modules.auth.security_delivery import (
+    observe_security_mail,
+    security_message,
+    send_security_mail,
+)
 from app.modules.auth.security_settings import recovery_policy
 from app.modules.content.models import SiteSettings
 from app.modules.notifications.catalog import PASSWORD_RECOVERY, PASSWORD_RESET_COMPLETED
-from app.modules.notifications.observability import delivery_event
-from app.modules.notifications.routing import EMAIL, auth_mail_route
-from app.modules.settings.mail_service import mail_profile, mail_ready, stored_mail_profiles
+from app.modules.notifications.routing import auth_mail_route
+from app.modules.settings.mail_service import delivery_profile
 
 
 async def deliver(config: Settings) -> dict[str, int]:
@@ -60,22 +63,16 @@ async def deliver(config: Settings) -> dict[str, int]:
             site = await session.get(SiteSettings, 1)
             data = site.data if site else {}
             handlers = subscribers(data)
-            mail = mail_profile(data, row.mail_profile_id)
+            mail = delivery_profile(data, row.mail_profile_id, row.mail_revision)
             user = await session.get(User, row.user_id) if row.user_id else None
             enabled, epoch = recovery_policy(data)
             notice_disabled = (
                 notice and not (await auth_mail_route(session, PASSWORD_RESET_COMPLETED)).enabled
             )
-            mail_available = (
-                mail is not None
-                and mail.enabled
-                and mail_ready(mail.value, mail.password)
-                and stored_mail_profiles(data)[0] == row.mail_revision
-            )
             if (
                 not user
                 or not recovery_user(row, user)
-                or not mail_available
+                or mail is None
                 or notice_disabled
                 or (
                     not notice
@@ -85,23 +82,18 @@ async def deliver(config: Settings) -> dict[str, int]:
                 row.status = "done" if notice else "failed"
                 row.delivery_code = ""
                 await session.commit()
-                dispatch(
+                observe_security_mail(
                     handlers,
-                    delivery_event(
-                        "suppressed" if mail_available or notice_disabled else "failed",
-                        EMAIL,
-                        row.id,
-                        kind=kind,
-                        stage="security_mail",
-                        recipient=row.email,
-                        mail_profile_id=row.mail_profile_id,
-                        reason="request_unavailable"
-                        if mail_available or notice_disabled
-                        else "email_not_configured",
-                    ),
+                    "suppressed" if mail is not None or notice_disabled else "failed",
+                    row.id,
+                    kind=kind,
+                    recipient=row.email,
+                    mail_profile_id=row.mail_profile_id,
+                    reason="request_unavailable"
+                    if mail is not None or notice_disabled
+                    else "email_not_configured",
                 )
                 return {"processed": 1}
-            assert mail is not None
             row.status = "notice_sending" if notice else "sending"
             row.lease_until = now + timedelta(seconds=150)
             identity, recipient = row.id, row.email
@@ -135,20 +127,15 @@ async def deliver(config: Settings) -> dict[str, int]:
             )
             await session.commit()
         if updated is not None:
-            dispatch(
+            observe_security_mail(
                 handlers,
-                delivery_event(
-                    result,
-                    EMAIL,
-                    message_id,
-                    kind=kind,
-                    reason=error,
-                    stage="security_mail",
-                    recipient=recipient,
-                    mail_profile_id=mail.id,
-                    duration_ms=duration_ms,
-                    attempt=1,
-                ),
+                result,
+                message_id,
+                kind=kind,
+                reason=error,
+                recipient=recipient,
+                mail_profile_id=mail.id,
+                duration_ms=duration_ms,
             )
         return {"processed": 1}
     finally:

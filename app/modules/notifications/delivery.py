@@ -11,7 +11,7 @@ from app.core.config import Settings
 from app.core.database import Database
 from app.core.plugins.business_events import dispatch, subscribers
 from app.core.plugins.loader import plugin_catalog
-from app.core.plugins.state import enabled_ids, installed_info
+from app.core.plugins.state import plugin_availability
 from app.modules.auth.models import User
 from app.modules.comments.reply_notifications import current_reply_link
 from app.modules.content.models import SiteSettings
@@ -26,7 +26,7 @@ from app.modules.notifications.observability import delivery_event
 from app.modules.notifications.platforms import NotificationDeliveryRequest
 from app.modules.notifications.routing import EMAIL
 from app.modules.notifications.service import NotificationService
-from app.modules.settings.mail_service import mail_profile, mail_ready, stored_mail_profiles
+from app.modules.settings.mail_service import select_mail_profile, stored_mail_profiles
 from app.modules.settings.mail_transport import send_notification
 
 MAX_ATTEMPTS = 5
@@ -192,13 +192,12 @@ async def _deliver_one(config: Settings, identity: UUID, lease: UUID) -> tuple[s
                     href = await current_reply_link(session, event.resource_id, event.subject_id)
                     if not href or href != row.href:
                         return "suppressed", "reply_unavailable"
-                revision, _ = stored_mail_profiles(data)
-                profile = mail_profile(data, row.mail_profile_id)
+                revision, profiles = stored_mail_profiles(data)
+                profile = select_mail_profile(profiles, row.mail_profile_id)
                 if (
                     (row.mail_config_revision is not None and revision != row.mail_config_revision)
                     or profile is None
-                    or not profile.enabled
-                    or not mail_ready(profile.value, profile.password)
+                    or not profile.ready
                 ):
                     if (
                         profile is not None
@@ -239,7 +238,6 @@ async def _deliver_one(config: Settings, identity: UUID, lease: UUID) -> tuple[s
 
             catalog = plugin_catalog()
             plugin = catalog.notification_platform(row.platform_id)
-            applied = {item.id: item for item in installed_info(data)}
             if plugin is None:
                 return "suppressed", "platform_unavailable"
             owner = next(
@@ -247,12 +245,7 @@ async def _deliver_one(config: Settings, identity: UUID, lease: UUID) -> tuple[s
                 for item in catalog.plugins
                 if any(platform.id == row.platform_id for platform in item.notifications)
             )
-            installed = applied.get(owner.info.id)
-            if (
-                owner.info.id not in enabled_ids(data)
-                or installed is None
-                or installed.build != owner.info.build
-            ):
+            if owner.info.id not in plugin_availability(data, catalog).ready:
                 return "suppressed", "platform_not_synced"
             try:
                 result = await plugin.deliver(

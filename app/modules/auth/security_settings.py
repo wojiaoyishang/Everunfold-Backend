@@ -16,7 +16,11 @@ from app.modules.auth.registration_schemas import RegistrationMode
 from app.modules.auth.service import AuthFailure
 from app.modules.captcha.service import CONFIG_KEY, config_from_data
 from app.modules.content.models import SiteSettings
-from app.modules.settings.mail_service import mail_profile, mail_ready, stored_mail_profiles
+from app.modules.settings.mail_service import (
+    mail_profile,
+    select_mail_profile,
+    stored_mail_profiles,
+)
 from app.modules.settings.models import SettingsAudit
 from app.modules.settings.service import SettingsService
 
@@ -52,8 +56,8 @@ def configured_sender(data: dict[str, Any]) -> str | None:
 def access_state(data: dict[str, Any]) -> AccessSettingsState:
     captcha = config_from_data(data)
     sender = configured_sender(data)
-    selected = mail_profile(data, sender)
     _, profiles = stored_mail_profiles(data)
+    selected = select_mail_profile(profiles, sender)
     return AccessSettingsState(
         revision=captcha.revision,
         login_captcha=captcha.rules.login,
@@ -62,13 +66,9 @@ def access_state(data: dict[str, Any]) -> AccessSettingsState:
         registration_captcha=captcha.rules.registration,
         email_verification_captcha=captcha.rules.email_verification,
         mail_profile_id=UUID(sender) if sender else None,
-        mail_ready=bool(
-            selected and selected.enabled and mail_ready(selected.value, selected.password)
-        ),
+        mail_ready=bool(selected and selected.ready),
         mail_profiles=[
-            AccessSenderOption(id=item.id, name=item.name)
-            for item in profiles
-            if item.enabled and mail_ready(item.value, item.password)
+            AccessSenderOption(id=item.id, name=item.name) for item in profiles if item.ready
         ],
     )
 
@@ -89,11 +89,7 @@ async def save_access_settings(
     updates_sender = "mail_profile_id" in payload.model_fields_set
     if updates_sender and sender is not None:
         selected = mail_profile(site.data, sender)
-        if (
-            not selected
-            or not selected.enabled
-            or not mail_ready(selected.value, selected.password)
-        ):
+        if not selected or not selected.ready:
             raise AuthFailure(422, 42272, "请选择已启用且配置完整的发信配置")
     recovery_enabled, recovery_epoch = recovery_policy(site.data)
     if (

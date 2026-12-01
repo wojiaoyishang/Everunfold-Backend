@@ -29,6 +29,10 @@ class MailProfile:
     value: MailPreferences
     password: str
 
+    @property
+    def ready(self) -> bool:
+        return self.enabled and mail_ready(self.value, self.password)
+
 
 def mail_ready(value: MailPreferences, password: str) -> bool:
     return bool(
@@ -79,13 +83,9 @@ def stored_mail_profiles(data: dict[str, Any]) -> tuple[int, list[MailProfile]]:
     return revision, profiles
 
 
-def default_mail_profile(data: dict[str, Any]) -> MailProfile | None:
-    _, profiles = stored_mail_profiles(data)
-    return next((item for item in profiles if item.is_default), None)
-
-
-def mail_profile(data: dict[str, Any], profile_id: UUID | str | None) -> MailProfile | None:
-    _, profiles = stored_mail_profiles(data)
+def select_mail_profile(
+    profiles: list[MailProfile], profile_id: UUID | str | None = None
+) -> MailProfile | None:
     if profile_id is None:
         return next((item for item in profiles if item.is_default), None)
     try:
@@ -93,6 +93,21 @@ def mail_profile(data: dict[str, Any], profile_id: UUID | str | None) -> MailPro
     except ValueError:
         return None
     return next((item for item in profiles if item.id == selected), None)
+
+
+def mail_profile(data: dict[str, Any], profile_id: UUID | str | None) -> MailProfile | None:
+    _, profiles = stored_mail_profiles(data)
+    return select_mail_profile(profiles, profile_id)
+
+
+def delivery_profile(
+    data: dict[str, Any], profile_id: UUID | str | None, expected_revision: int
+) -> MailProfile | None:
+    revision, profiles = stored_mail_profiles(data)
+    if revision != expected_revision:
+        return None
+    selected = select_mail_profile(profiles, profile_id)
+    return selected if selected and selected.ready else None
 
 
 def mail_profile_view(profile: MailProfile) -> MailSenderProfileView:

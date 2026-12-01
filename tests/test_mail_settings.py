@@ -25,7 +25,12 @@ from app.modules.settings.mail_schemas import (
     MailSenderProfileInput,
     SaveMailSettings,
 )
-from app.modules.settings.mail_service import MAIL_KEY, MailSettingsService
+from app.modules.settings.mail_service import (
+    LEGACY_PROFILE_ID,
+    MAIL_KEY,
+    MailSettingsService,
+    delivery_profile,
+)
 from app.modules.settings.models import SettingsAudit
 from app.modules.settings.service import SettingsService
 from tests.test_settings_processes import toml_text
@@ -48,6 +53,32 @@ from tests.test_settings_processes import toml_text
 def test_mail_rejects_malformed_configuration(invalid):
     with pytest.raises(ValidationError):
         MailPreferences.model_validate(invalid)
+
+
+def test_queued_mail_requires_its_current_revision_and_ready_sender() -> None:
+    prefs = MailPreferences(
+        enabled=True,
+        host="smtp.example.test",
+        authenticate=False,
+        from_address="sender@example.test",
+    ).model_dump(mode="json")
+    legacy = {MAIL_KEY: {"revision": 3, "value": prefs}}
+    default = delivery_profile(legacy, None, 3)
+    assert default is not None and default.id == LEGACY_PROFILE_ID
+    assert delivery_profile(legacy, str(uuid4()), 3) is None
+    assert delivery_profile(legacy, None, 2) is None
+
+    identity = uuid4()
+    row = {"id": str(identity), "enabled": True, "is_default": False, "value": prefs}
+    data = {MAIL_KEY: {"revision": 4, "profiles": [row]}}
+    selected = delivery_profile(data, str(identity), 4)
+    assert selected is not None and selected.id == identity
+    assert delivery_profile(data, None, 4) is None
+    row["enabled"] = False
+    assert delivery_profile(data, identity, 4) is None
+    row["enabled"] = True
+    prefs["authenticate"] = True
+    assert delivery_profile(data, identity, 4) is None
 
 
 def test_mail_secret_never_enters_public_projection_or_repr():

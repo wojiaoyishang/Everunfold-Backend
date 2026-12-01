@@ -9,16 +9,18 @@ from sqlalchemy import delete, select, update
 from app.core.config import Settings
 from app.core.database import Database
 from app.core.jobs.progress import task_progress
-from app.core.plugins.business_events import dispatch, subscribers
+from app.core.plugins.business_events import subscribers
 from app.modules.auth.registration_models import PendingRegistration, RegistrationInvite
 from app.modules.auth.registration_service import available
-from app.modules.auth.security_delivery import send_security_mail, verification_message
+from app.modules.auth.security_delivery import (
+    observe_security_mail,
+    send_security_mail,
+    verification_message,
+)
 from app.modules.auth.security_settings import registration_mode
 from app.modules.content.models import SiteSettings
 from app.modules.notifications.catalog import REGISTRATION_VERIFICATION
-from app.modules.notifications.observability import delivery_event
-from app.modules.notifications.routing import EMAIL
-from app.modules.settings.mail_service import mail_profile, mail_ready, stored_mail_profiles
+from app.modules.settings.mail_service import delivery_profile
 
 
 async def deliver(config: Settings) -> dict[str, Any]:
@@ -49,38 +51,27 @@ async def deliver(config: Settings) -> dict[str, Any]:
             site = await session.get(SiteSettings, 1)
             data = site.data if site else {}
             handlers = subscribers(data)
-            mail = mail_profile(data, row.mail_profile_id)
+            mail = delivery_profile(data, row.mail_profile_id, row.mail_revision)
             invite = await session.get(RegistrationInvite, row.invite_id) if row.invite_id else None
             mode = registration_mode(data)
-            mail_available = (
-                mail is not None
-                and mail.enabled
-                and mail_ready(mail.value, mail.password)
-                and stored_mail_profiles(data)[0] == row.mail_revision
-            )
             if (
-                not mail_available
+                mail is None
                 or mode == "closed"
                 or ((mode == "invite" or row.invite_id is not None) and not available(invite, now))
                 or not row.delivery_code
             ):
                 row.status, row.delivery_code = "failed", ""
                 await session.commit()
-                dispatch(
+                observe_security_mail(
                     handlers,
-                    delivery_event(
-                        "suppressed" if mail_available else "failed",
-                        EMAIL,
-                        row.id,
-                        kind=REGISTRATION_VERIFICATION,
-                        stage="security_mail",
-                        recipient=row.email,
-                        mail_profile_id=row.mail_profile_id,
-                        reason="request_unavailable" if mail_available else "email_not_configured",
-                    ),
+                    "suppressed" if mail is not None else "failed",
+                    row.id,
+                    kind=REGISTRATION_VERIFICATION,
+                    recipient=row.email,
+                    mail_profile_id=row.mail_profile_id,
+                    reason="request_unavailable" if mail is not None else "email_not_configured",
                 )
                 return {"processed": 1}
-            assert mail is not None
             row.status = "sending"
             row.lease_until = now + timedelta(seconds=150)
             identity, recipient = row.id, row.email
@@ -112,20 +103,15 @@ async def deliver(config: Settings) -> dict[str, Any]:
             )
             await session.commit()
         if updated is not None:
-            dispatch(
+            observe_security_mail(
                 handlers,
-                delivery_event(
-                    status,
-                    EMAIL,
-                    identity,
-                    kind=REGISTRATION_VERIFICATION,
-                    reason=error,
-                    stage="security_mail",
-                    recipient=recipient,
-                    mail_profile_id=mail.id,
-                    duration_ms=duration_ms,
-                    attempt=1,
-                ),
+                status,
+                identity,
+                kind=REGISTRATION_VERIFICATION,
+                reason=error,
+                recipient=recipient,
+                mail_profile_id=mail.id,
+                duration_ms=duration_ms,
             )
         return {"processed": 1}
     finally:

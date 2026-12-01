@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from app.core.jobs.progress_models import TaskProgressEventRecord
 from app.modules.auth.service import AuthFailure
 from app.modules.settings.mail_schemas import MailTestState, SendTestMail
-from app.modules.settings.mail_service import mail_profile, mail_ready, stored_mail_profiles
+from app.modules.settings.mail_service import select_mail_profile, stored_mail_profiles
 from app.modules.settings.models import MailTestDelivery, SettingsAudit
 from app.modules.settings.service import SettingsService
 
@@ -36,13 +36,13 @@ class MailTestService:
             ):
                 raise AuthFailure(409, 40999, "测试请求编号已被使用")
             return test_state(previous)
-        revision, _ = stored_mail_profiles(site.data)
+        revision, profiles = stored_mail_profiles(site.data)
         if revision != payload.expected_revision:
             raise AuthFailure(409, 40999, "邮件配置已改变，请重新读取后测试")
-        profile = mail_profile(site.data, payload.profile_id)
+        profile = select_mail_profile(profiles, payload.profile_id)
         if profile is None:
             raise AuthFailure(422, 42299, "所选发信配置不存在")
-        if not profile.enabled or not mail_ready(profile.value, profile.password):
+        if not profile.ready:
             raise AuthFailure(422, 42299, "请先保存完整的SMTP服务器、发件邮箱和认证信息")
         now = datetime.now(UTC)
         count = await session.scalar(

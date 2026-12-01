@@ -15,7 +15,7 @@ from app.core.config import Settings
 from app.core.jobs.schemas import RuntimeInstance
 from app.core.runtime import Runtime
 from app.modules.content.models import SiteSettings
-from app.modules.settings.mail_service import default_mail_profile, mail_ready, stored_mail_profiles
+from app.modules.settings.mail_service import select_mail_profile, stored_mail_profiles
 
 from .schemas import MaintenanceHealth, MaintenanceHealthCheck
 
@@ -82,10 +82,10 @@ async def _mail(session: AsyncSession) -> Outcome:
     site = await session.get(SiteSettings, 1)
     data = site.data if site else {}
     _, profiles = stored_mail_profiles(data)
-    active = default_mail_profile(data)
+    active = select_mail_profile(profiles)
     if not profiles:
         return "not_configured", "尚未配置发信资料。"
-    if active and active.enabled and mail_ready(active.value, active.password):
+    if active and active.ready:
         return "ok", "默认发信配置完整。可在发信设置中验证投递。"
     return "warning", "默认发信配置待完成或启用。"
 

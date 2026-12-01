@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.plugins.business_events import BusinessEvent, dispatch, subscribers
 from app.core.plugins.loader import plugin_catalog
-from app.core.plugins.state import enabled_ids, installed_info
+from app.core.plugins.state import plugin_availability
 from app.modules.auth.models import User
 from app.modules.auth.permissions import CAPABILITIES, user_permissions
 from app.modules.auth.service import AuthFailure
@@ -74,9 +74,7 @@ from app.modules.notifications.schemas import (
 )
 from app.modules.settings.languages import language_catalog
 from app.modules.settings.mail_service import (
-    default_mail_profile,
-    mail_profile,
-    mail_ready,
+    select_mail_profile,
     stored_mail_profiles,
 )
 from app.modules.settings.models import SettingsAudit
@@ -107,10 +105,10 @@ class NotificationService:
     async def platforms(self) -> list[NotificationPlatformView]:
         site = await self.session.get(SiteSettings, 1)
         data = site.data if site else {}
-        email = default_mail_profile(data)
         _, profiles = stored_mail_profiles(data)
-        installed = {item.id: item for item in installed_info(data)}
-        enabled = enabled_ids(data)
+        email = select_mail_profile(profiles)
+        catalog = plugin_catalog()
+        ready = plugin_availability(data, catalog).ready
         available: list[NotificationPlatformView] = [
             NotificationPlatformView(
                 id=IN_APP,
@@ -131,13 +129,12 @@ class NotificationService:
                 ),
                 kind="direct",
                 builtin=True,
-                available=bool(email and email.enabled and mail_ready(email.value, email.password)),
+                available=bool(email and email.ready),
                 delivery_semantics="unknown-no-retry",
             ),
         ]
-        for plugin in plugin_catalog().plugins:
+        for plugin in catalog.plugins:
             for platform in plugin.notifications:
-                applied = installed.get(plugin.info.id)
                 available.append(
                     NotificationPlatformView(
                         id=platform.id,
@@ -145,11 +142,7 @@ class NotificationService:
                         description=platform.description,
                         kind=platform.kind,
                         builtin=False,
-                        available=bool(
-                            plugin.info.id in enabled
-                            and applied
-                            and applied.build == plugin.info.build
-                        ),
+                        available=plugin.info.id in ready,
                         delivery_semantics=platform.delivery_semantics,
                     )
                 )
@@ -321,6 +314,7 @@ class NotificationService:
         platforms = {item.id for item in await self.platforms()}
         mail_data = site.data if site else {}
         registry = event_registry(mail_data)
+        _, mail_profiles = stored_mail_profiles(mail_data)
         for item in payload.routes:
             entry = registry.get(item.event_type)
             if entry is None:
@@ -337,7 +331,7 @@ class NotificationService:
             if item.mail_profile_id is not None:
                 if item.platform_id != EMAIL:
                     raise AuthFailure(422, 42299, "只有邮件平台可以选择发信配置")
-                if mail_profile(mail_data, item.mail_profile_id) is None:
+                if select_mail_profile(mail_profiles, item.mail_profile_id) is None:
                     raise AuthFailure(422, 42299, "所选发信配置不存在")
             if item.recipient_type == "permission" and item.recipient_value not in CAPABILITIES:
                 raise AuthFailure(422, 42299, "未知通知权限")
@@ -625,7 +619,7 @@ class NotificationService:
         registry = event_registry(mail_data)
         handlers = subscribers(mail_data) if events else ()
         business_events: list[BusinessEvent] = []
-        mail_revision, _ = stored_mail_profiles(mail_data)
+        mail_revision, mail_profiles = stored_mail_profiles(mail_data)
         brand_variables = None
         for event in events:
             entry = registry.get(event.event_type)
@@ -712,7 +706,9 @@ class NotificationService:
                     else ""
                 )
                 selected_mail_profile = (
-                    mail_profile(mail_data, route.mail_profile_id) if platform_id == EMAIL else None
+                    select_mail_profile(mail_profiles, route.mail_profile_id)
+                    if platform_id == EMAIL
+                    else None
                 )
                 delivery = NotificationDelivery(
                     id=uuid5(

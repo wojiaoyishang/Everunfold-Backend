@@ -20,7 +20,7 @@ from app.modules.auth.service import AuthFailure, AuthService
 from app.modules.content.models import SiteSettings
 from app.modules.notifications.catalog import PASSWORD_RECOVERY, PASSWORD_RESET_COMPLETED
 from app.modules.notifications.routing import auth_code_mail, auth_mail_route
-from app.modules.settings.mail_service import mail_ready, stored_mail_profiles
+from app.modules.settings.mail_service import stored_mail_profiles
 
 RECOVERY_TTL = timedelta(minutes=30)
 MAX_ATTEMPTS = 5
@@ -53,8 +53,11 @@ class RecoveryService:
         enabled, epoch = recovery_policy(data)
         if not enabled:
             raise AuthFailure(403, 40380, "站点未开放找回密码")
-        mail = await auth_code_mail(self.session, data, PASSWORD_RECOVERY, configured_sender(data))
-        if not mail or not mail.enabled or not mail_ready(mail.value, mail.password):
+        mail_revision, profiles = stored_mail_profiles(data)
+        mail = await auth_code_mail(
+            self.session, profiles, PASSWORD_RECOVERY, configured_sender(data)
+        )
+        if mail is None:
             raise AuthFailure(503, 50380, "找回密码邮件暂不可用")
         now = datetime.now(UTC)
         for key, limit, window in (
@@ -103,7 +106,7 @@ class RecoveryService:
                 policy_epoch=epoch,
                 email=user.email if user else "",
                 mail_profile_id=str(mail.id),
-                mail_revision=stored_mail_profiles(data)[0],
+                mail_revision=mail_revision,
                 code_hash=token_digest(code),
                 delivery_code=code if user else "",
                 status="queued" if user else "failed",

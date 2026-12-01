@@ -39,7 +39,7 @@ from app.modules.content.models import SiteSettings
 from app.modules.notifications.catalog import REGISTRATION_SUCCEEDED, REGISTRATION_VERIFICATION
 from app.modules.notifications.events import publish_account_created
 from app.modules.notifications.routing import auth_code_mail
-from app.modules.settings.mail_service import mail_ready, stored_mail_profiles
+from app.modules.settings.mail_service import stored_mail_profiles
 
 
 def state(row: PendingRegistration, now: datetime) -> RegistrationState:
@@ -69,12 +69,13 @@ class RegistrationService:
     async def options(self) -> RegistrationOptions:
         site = await self.session.get(SiteSettings, 1)
         data = site.data if site else {}
+        _, profiles = stored_mail_profiles(data)
         mail = await auth_code_mail(
-            self.session, data, REGISTRATION_VERIFICATION, configured_sender(data)
+            self.session, profiles, REGISTRATION_VERIFICATION, configured_sender(data)
         )
         return RegistrationOptions(
             mode=registration_mode(data),
-            mail_ready=bool(mail and mail.enabled and mail_ready(mail.value, mail.password)),
+            mail_ready=mail is not None,
         )
 
     async def request(
@@ -125,10 +126,11 @@ class RegistrationService:
             raise AuthFailure(
                 429, 42978, "请等待后再发送验证码", state(latest, now).retry_after_seconds
             )
+        mail_revision, profiles = stored_mail_profiles(data)
         mail = await auth_code_mail(
-            self.session, data, REGISTRATION_VERIFICATION, configured_sender(data)
+            self.session, profiles, REGISTRATION_VERIFICATION, configured_sender(data)
         )
-        if not mail or not mail.enabled or not mail_ready(mail.value, mail.password):
+        if mail is None:
             await self.session.commit()
             raise AuthFailure(503, 50378, "注册邮件暂不可用")
         password = await to_thread.run_sync(
@@ -154,7 +156,7 @@ class RegistrationService:
             code_hash=code_digest(identity, salt, code),
             delivery_code=code,
             mail_profile_id=str(mail.id),
-            mail_revision=stored_mail_profiles(data)[0],
+            mail_revision=mail_revision,
             status="queued",
             created_at=now,
             expires_at=min(now + CODE_TTL, browser.expires_at),
