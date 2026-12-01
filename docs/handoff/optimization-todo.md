@@ -19,15 +19,15 @@
 
 | 负责仓库 | 待办 | 第一件事 |
 | --- | --- | --- |
-| Everunfold-Deploy | [DEP-01 至 DEP-09](https://github.com/wojiaoyishang/Everunfold-Deploy/blob/main/docs/handoff/optimization-todo.md) | 修复原生首次启动；同一轮修正交给外部前端的配对命令。 |
-| Everunfold-Backend | 本页 BE-01 至 BE-05、跨仓 QA-01 | 统一迁移就绪判定，修复中文 Windows 下语言包读取失败。 |
-| Everunfold-Frontend | [FE-01 至 FE-05](https://github.com/wojiaoyishang/Everunfold-Frontend/blob/main/docs/handoff/optimization-todo.md) | 隔离单个公开插件的加载失败，用现有设置保存栏消除重复实现。 |
+| Everunfold-Deploy | [DEP-01 至 DEP-09](https://github.com/wojiaoyishang/Everunfold-Deploy/blob/main/docs/handoff/optimization-todo.md) | 在具备用户级 systemd 的隔离机完成原生首次启动验收，再验证候选版本就绪与恢复。 |
+| Everunfold-Backend | 本页 BE-01 至 BE-05、跨仓 QA-01 | 继续完善插件作者的离线登记诊断，消化测试类型检查遗留。 |
+| Everunfold-Frontend | [前端清单及验收记录](https://github.com/wojiaoyishang/Everunfold-Frontend/blob/main/docs/handoff/optimization-todo.md) | FE-01 至 FE-05 已完成，后续优化和浏览器验收见前端清单。 |
 
 三个独立检出的清单位置都是 `docs/handoff/optimization-todo.md`。上表的跨仓链接对应各仓 `main`，本地交付不依赖推送。
 
-**建议顺序：** 第一批处理 DEP-01 至 DEP-05、BE-01、BE-02、FE-01，并接入 QA-01 的快速检查。第二批用一个真实的后端短代码和一个前端页面走通作者流程（BE-04、FE-02），同时交付部署简版流程和首批共享设置组件（DEP-06、FE-03）。剩余拆分与构建提速各自独立提交。P0 表示已核实的正常流程阻断；P1 表示应优先处理的正确性或常用工作流；P2 表示有明确边界、可以随后交付的维护改进。
+原始审计用 P0 标记已核实的正常流程阻断，P1 标记影响正确性或常用工作流的问题，P2 标记可以随后交付的维护改进。当前优先项见上表，详细验收条件由各仓清单维护。
 
-## 审计范围与证据
+## 2026-11-29 审计范围与证据
 
 - 盘点 Git 跟踪的后端 `app/` 下 350 个 Python 文件、前端 `src/` 下 1,031 个 TS/TSX 文件、统一部署 `deploy/` 下 20 个 Python 文件。另读了三个 setup 入口、Docker/原生执行器、锁文件、测试和 CI。数字是盘点范围，不代表逐行审过每个文件。
 - 沿实际调用核对了配置保存、构建、停止、就绪、配对；两端插件的发现、登记、独立构建和加载；后台保存、错误及权限状态。保留已有效的机制：已存在的库显式迁移、插件按稳定 ID 登记、后端发布契约、前端宿主和插件分开构建。本次比对的 16 个前端锁定 Schema 与后端工作树按 LF 归一后的 SHA256 全部一致。
@@ -40,19 +40,18 @@
   **验收：** 无版本、旧版本、仅目标版本、含目标的多版本分别覆盖；只有「仅目标」可以就绪；`/health/ready` 和部署预检一致。使用隔离库，不自动修复或改写迁移记录。
 - [x] **BE-02 · P1 · 让 UTF-8 资源读取不依赖操作系统区域设置。** [语言包加载器](../../app/core/i18n.py#L44)以二进制读取标准 TOML、以 UTF-8 读取 JSON；运营和页面契约导出也固定 UTF-8/LF。没有改变用户上传内容。
   **验收：** Windows 默认中文代码页、不设置 `PYTHONUTF8` 能加载中英文语言包并完成公开接口测试；Linux 也通过。记录真实文件路径，但错误信息不回显私有配置。
-- [ ] **BE-03 · P2 · 明确哪些第一方插件可移除，消除未声明的强依赖。** [维护服务](../../app/modules/maintenance/service.py#L30)、[AI 写作](../../app/plugins/ai_writing/service.py#L23)和 [Alembic 环境](../../migrations/env.py#L33)直接导入具体插件模块。后台「停用」与从发行包「移除源码」不是同一回事。先列宿主必带、可选、仅迁移需要的依赖，再给可选调用建立窄接口；不把 ORM 整体放进 SDK。
-  **验收：** 最小发行包能装配 API 并读取历史迁移；缺少可选插件时，仅对应能力不可用或得到具名诊断。既有数据和迁移历史不删除，已启用插件的行为不变。
-- [ ] **BE-04 · P1 · 给作者一条单文件、离线可验的起步路径。** [示例卡片](../../app/plugins/example_cards/plugin.py)已只用 `app.plugin_sdk`；[Google 验证码](../../app/plugins/captcha_google/captcha.py)和 [Turnstile](../../app/plugins/captcha_turnstile/captcha.py)仍从宿主私有模块导入 SDK 已导出的类型和函数。以短代码做最小模板，路由、任务作为按需示例；沿用[现有只读登记命令](../../tools/register_backend_plugins.py#L27)，为单个插件提供带目录、ID、贡献名的诊断。说明自定义目录默认被 Git 忽略，如何独立管理源码。
-  **验收：** 从空目录按一页指南写一个插件，仅需 `plugin.py`；不配库、不加 `--apply` 就可验证成功登记、命名冲突和错误定位。简单示例不导入 `app.modules.*`；类式与函数式旧插件继续可用。
-- [ ] **BE-05 · P2 · 按用例拆术语服务，不按行数硬切。** [术语 service](../../app/plugins/glossary/service.py)的 1,131 行同时承担写入与重放、公开发现、文章匹配、钩子管理。先分出公开查询和文章匹配，再移动钩子用例；为维护模块保留明确入口。通知服务也较大，本项不捎带重写它。
-  **验收：** 原路由、权限、事务提交点及返回契约不变；覆盖公开/受限内容匹配、幂等重试，以及维护模块仍能导出术语。涉及事务的改动在隔离 PostgreSQL 验证。
+- [x] **BE-03 · 基础发行与插件的依赖边界。** 节点配对和持久化术语发现由宿主负责。维护、AI 写作和公共快照共用宿主的术语记录。常规升级直接运行历史迁移。开发时的完整 ORM 清单补齐两个短代码区域表，并与已迁移的 AI 写作索引名称对齐。部署控制台 UI 仍由其独立部署开关装配。[移除所有可选包后的空库升级回归](../../tests/test_database_init.py)覆盖 API 装配、核心配对入口、Alembic head 及历史插件表。
+- [ ] **BE-04 · 插件作者的首次登记诊断。** [示例卡片](../../app/plugins/example_cards/plugin.py)、[Google 验证码](../../app/plugins/captcha_google/captcha.py)和 [Turnstile](../../app/plugins/captcha_turnstile/captcha.py)都使用公开 SDK。待在工作树受 Git 忽略的自定义目录，从空目录验证单文件模板，并让离线检查能同时标明错误目录、插件 ID 及冲突贡献。[作者指南](../development/backend-plugins.md)
+- [x] **BE-05 · 按用例拆分术语服务。** 词条管理保留在 [service](../../app/plugins/glossary/service.py)，[公开展示](../../app/plugins/glossary/public_terms.py)、[正文匹配](../../app/plugins/glossary/content_matching.py)和[跨页钩子](../../app/plugins/glossary/hooks.py)各有入口。批量目标校验分别查询页面和内容，保留内容种类、可见性和发布状态约束。[真实 PostgreSQL 测试](../../tests/test_glossary.py)覆盖受限内容、重放、错误种类及先筛本页再取前 50 条钩子。
+- [x] **统一插件执行条件。** [可用状态](../../app/core/plugins/state.py)区分站点登记、有效启用及本机可以执行的构建。路由、任务、生命周期、通知、验证码、通用设置和媒体回调共用依赖检查。[跨任务和订阅回归](../../tests/test_business_observability.py)验证上游构建过期时下游保持惰性。
+- [x] **复用发信配置和安全邮件结果。** 三类账号邮件共用[按修订选择发件人](../../app/modules/settings/mail_service.py)和[投递结果记录](../../app/modules/auth/security_delivery.py)。通知批处理用同一次解析得到的 SMTP 列表选择各收件人的配置。[发件人回归](../../tests/test_mail_settings.py)包含旧单配置、显式选择、停用和修订失配。
 
 ## 跨仓质量 Todo
 
-- [ ] **QA-01 · P1 · 把已有规范变成每个仓库都能独立运行的检查。** 后端 GitHub 工作流仅[构建文档](../../.github/workflows/docs.yml)，[pytest 默认目录](../../pyproject.toml)不含 `deploy/`；前端现有 CI 跑 npm 检查和构建，但不跑其 Python 部署助手；Deploy 无提交到仓库的 GitHub 工作流。后端、Deploy 的 Ruff 规则也不同，前端 `.editorconfig` 的默认两格缩进没有为 Python 单列例外。
-  **验收：** 后端 PR 跑锁定的 Ruff lint/format、类型检查和无外部服务的测试。mypy 先修[网关响应类型](../../app/modules/settings/workspace_gateway.py#L207)和[部署入口导入](../../deploy/container_entry.py#L10)，再按测试模块消化基线；过渡期禁止新增诊断，不全局忽略错误。两端各跑自己的单端助手测试；Deploy 在 Linux 跑锁定测试。前端保留已有 ESLint、Prettier、宿主/插件类型检查。明确 Python 四格、TS 两格、文本 UTF-8、Shell 使用 LF，分批清理格式差异。发布前另跑真实 Docker、systemd 用户服务、隔离 PG/Redis 的冒烟测试；不能静默跳过后报全绿。
+- [ ] **QA-01 · 独立持续检查与集成验收。** [后端检查](../../.github/workflows/checks.yml)在 Linux 使用 Python 3.12 和锁定依赖运行 Ruff、应用及工具类型检查、发布索引核对、自包含 pytest 和后端部署助手。前端也已增加单端 Python 部署助手检查，以及 Python 四空格约定。三个仓库的部署与服务级冒烟仍须按各自环境执行。
+  **剩余工作** 包括逐步修复全仓严格 mypy 中历史测试注解、为需要真实服务的套件提供持续验收环境。现有开发检查记录了测试跳过项。
 
-## 本轮检查
+## 2026-11-29 检查记录
 
 | 范围 | 实际结果 |
 | --- | --- |
