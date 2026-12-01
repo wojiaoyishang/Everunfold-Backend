@@ -15,6 +15,8 @@ from app.modules.auth.avatar_schemas import (
     AvatarPolicyState,
     AvatarRemove,
     AvatarUpload,
+    AvatarUploadStart,
+    AvatarUploadStatus,
 )
 from app.modules.auth.credentials_schemas import (
     ApplicationCreate,
@@ -54,6 +56,7 @@ from app.modules.auth.registration_schemas import (
 )
 from app.modules.auth.schemas import AuthSessionState
 from app.modules.captcha.schemas import CaptchaAnswer
+from app.modules.media.upload_schemas import UploadStatusQuery
 from app.modules.settings.languages import LanguageCatalog
 from app.modules.settings.schemas import safe_url
 
@@ -272,6 +275,9 @@ class AccountContract(PublicModel):
     avatar_policy_save: AvatarPolicySave
     avatar_remove: AvatarRemove
     avatar_upload: AvatarUpload
+    avatar_upload_start: AvatarUploadStart
+    upload_status_query: UploadStatusQuery
+    avatar_upload_status: PublicResponse[AvatarUploadStatus]
     languages: PublicResponse[LanguageCatalog]
     key_query: KeyQuery
     key_create: KeyCreate

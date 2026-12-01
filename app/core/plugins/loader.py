@@ -20,6 +20,7 @@ from app.core.plugins.artwork import PluginArtwork, read_artwork
 from app.core.plugins.business_events import BusinessHandler
 from app.core.plugins.definition import Plugin, PluginRuntime
 from app.core.plugins.media_events import MediaEventHandler
+from app.core.plugins.media_uploads import MediaUploadStep
 from app.core.plugins.registry import PluginRegistry
 from app.core.plugins.routes import RouteContribution
 from app.modules.captcha.providers import CaptchaProvider
@@ -46,6 +47,7 @@ class LoadedPlugin:
     artwork: PluginArtwork | None = None
     business_handler: BusinessHandler | None = None
     media_event_handler: MediaEventHandler | None = None
+    media_upload_steps: tuple[MediaUploadStep, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -193,6 +195,19 @@ def collect_plugins(
                 fingerprint["business_events"] = "business-event-1"
             if registry.media_events.handler is not None:
                 fingerprint["media_events"] = "media-event-1"
+            if registry.media_uploads.items:
+                fingerprint["media_uploads"] = [
+                    {
+                        "id": step.id,
+                        "order": step.order,
+                        "label": step.label,
+                        "failure_policy": "configured"
+                        if callable(step.failure_policy)
+                        else step.failure_policy,
+                        "timeout_seconds": step.timeout_seconds,
+                    }
+                    for step in registry.media_uploads.items
+                ]
             if registry.notifications.events:
                 fingerprint["notification_events"] = [
                     asdict(event) for event in registry.notifications.events
@@ -221,6 +236,7 @@ def collect_plugins(
                     artwork=previews.get(key),
                     business_handler=registry.business_events.handler,
                     media_event_handler=registry.media_events.handler,
+                    media_upload_steps=tuple(registry.media_uploads.items),
                 )
             )
     return PluginCatalog(tuple(completed))

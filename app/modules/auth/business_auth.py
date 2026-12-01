@@ -136,7 +136,7 @@ def route_permission(path: str, method: str, body: dict[str, object]) -> tuple[s
     if path == "/v1/admin/extensions/usage":
         return "settings:write", True
     if path in MEDIA_UPLOAD:
-        return "media:upload", False
+        return "media:upload", method == "GET"
     if path in MEDIA_WRITE:
         return "media:write", False
     if path in MEDIA_DELETE:

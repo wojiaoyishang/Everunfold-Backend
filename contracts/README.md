@@ -5,7 +5,7 @@
 | 产物 | 当前版本 | 范围 |
 | --- | --- | --- |
 | auth-v0.1.schema.json | 0.3.0 | Cookie Session、CSRF、当前身份/授权、强制改密状态 |
-| accounts-v1.schema.json | 1.5.0 | 私有资料、会话/密码、用户/授权、身份预设、Key/应用与受限头像库 |
+| accounts-v1.schema.json | 1.12.0 | 私有资料、账号管理与受限头像库；新增逐文件头像上传状态 |
 | api-key-protocol-v1.schema.json | 1.0.0 | 应用签名校验、最小响应、签名回调/ACK与缓存边界 |
 | captcha-v1.schema.json | 1.12.0 | 验证码、阅读限制、讨论准入、评论发布回执与受保护页面标题显示 |
 | collaboration-v1.schema.json | 2.12.0 | 持久协同、源码租约、光标、合并暂停和草稿设置（含空摘要开关） |
@@ -21,7 +21,7 @@
 | public-openapi-v0.1.json | 0.1.4 | 当前 HTTP 业务路由和统一错误响应；仅离线导出 |
 | public-v0.1.schema.json | 0.21.0 | 公开快照，含文章卡片摘要设置 |
 | reader-preview-v0.1.schema.json | 0.1.0-preview.1 | 阅读演示指标（预览） |
-| settings-v1.schema.json | 1.68.0 | 站点、主题、系统与节点设置；CDN 增加独立主题前缀，公开设置投影包含启用的媒体前缀和已公开的媒体地址根 |
+| settings-v1.schema.json | 1.69.0 | 站点、主题、系统与节点设置；新增逐文件媒体上传状态和插件步骤结果 |
 
 权威导出入口为`tools/export_*_contract.py`；例如`uv run --locked python -m tools.export_accounts_contract`。协议Schema与独立Node参考对应，见[接入指南](../docs/development/api-key-applications.md)。`presentation-v0.2.schema.json`和`reader-preview-v0.1.schema.json`仍分别标记preview，不把展示草案当作正式写接口。`public-openapi-v0.1.json`由现有FastAPI公开业务路由导出，完整应用另含诊断路由。运行服务的 `/docs`、`/redoc`、`/openapi.json` 已关闭；离线导出不依赖这些 HTTP 入口。
 

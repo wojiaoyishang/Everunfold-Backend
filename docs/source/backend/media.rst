@@ -8,10 +8,12 @@
 客户端先通过授权接口上传文件，再使用响应中的资源标识建立内容引用。
 
 1. 用 ``POST /v1/admin/media/upload`` 上传原始文件字节，Content-Type 为
-   ``application/octet-stream``，查询参数由 ``MediaUpload`` 定义。
+   ``application/octet-stream``。前端指定 ``defer=true`` 获取逐文件状态。
 2. 服务检查尺寸、媒体类型和文件内容。校验入口见 ``upload_validation.py``、
    ``media_validation.py``，图像处理见 ``image_processing.py``。
-3. 用 ``/v1/admin/media/detail`` 查看资源，或者用
+3. 用 ``GET /v1/admin/media/upload?upload_id=...`` 读取本人的上传回执。
+   入队尚未完成；只有 ``ready`` 状态含附件和链接。
+4. 用 ``/v1/admin/media/detail`` 查看资源，或者用
    ``/v1/admin/media/query`` 查看媒体库列表。发布的媒体由
    ``/media/{object_key:path}`` 按对象键读取。路由只返回就绪且未删除的对象。
 
@@ -31,6 +33,11 @@
 并重新排队已耗尽重试的项；仍在传输或已经确认的项不会因重复点击而重发。
 操作结果以吐司提示；排队成功不等于文件已经落盘，应以接收回执为准。
 
+新文件启用投递时，上传项单独等待接收节点确认，不用全站投递计数判断上传完成。
+失败策略 ``[media_mirror].upload_failure_policy`` 默认为 ``continue``，保留原件并提示警告；
+设为 ``rollback`` 则不发出链接，清理原件并登记镜像删除。新流程要求数据库显式迁移
+``0071_media_upload_workflow``，再升级 API、Worker、Scheduler 并重新登记发送插件。
+
 在所选节点保存「媒体库数据接收位置」和「资源访问方式」后，投递等待接收端进程确认新的节点策略。
 接收位置留空沿用部署默认目录，例如 ``media-mirror/<node_id>/<source_epoch>/uploads``；
 设置 ``library/archive`` 则写入默认目录旁的 ``<默认目录>.locations/library/archive/.objects``，
@@ -41,7 +48,7 @@
 资源访问可沿用部署、仅内部接收或使用站内路径，例如 ``/media-files``。
 默认部署未设置公开路径则不对公网开放；仅内部接收会覆盖部署的公开路径。
 公开读取只返回当前目录内就绪的公开对象，不改变投递地址或已发布内容的链接；只修改公开路径不会重投。
-升级需重新登记后端发送插件，并更新前端宿主、重建和登记接收插件，无需迁移数据库。
+接收策略变更不改变发送方对本次上传已经冻结的节点集合。
 
 引用、删除与导出
 ----------------

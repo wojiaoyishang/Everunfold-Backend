@@ -3798,6 +3798,88 @@
       "title": "MediaUpload",
       "type": "object"
     },
+    "MediaUploadStart": {
+      "additionalProperties": false,
+      "properties": {
+        "purpose": {
+          "default": "library",
+          "enum": [
+            "library",
+            "icon",
+            "font"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "filename": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "upload_id": {
+          "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$",
+          "title": "Upload Id",
+          "type": "string"
+        },
+        "defer": {
+          "const": true,
+          "title": "Defer",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "filename",
+        "upload_id",
+        "defer"
+      ],
+      "title": "MediaUploadStart",
+      "type": "object"
+    },
+    "MediaUploadStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "upload_id": {
+          "format": "uuid",
+          "title": "Upload Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/UploadState"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/UploadProgressStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MediaItem"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "default": "",
+          "maxLength": 300,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "upload_id",
+        "status",
+        "steps"
+      ],
+      "title": "MediaUploadStatus",
+      "type": "object"
+    },
     "MenuItem": {
       "additionalProperties": false,
       "properties": {
@@ -5897,6 +5979,34 @@
         "data"
       ],
       "title": "PublicResponse[MediaRemoval]",
+      "type": "object"
+    },
+    "PublicResponse_MediaUploadStatus_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/MediaUploadStatus"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[MediaUploadStatus]",
       "type": "object"
     },
     "PublicResponse_MonitorStatus_": {
@@ -9723,6 +9833,111 @@
       "title": "UnavailableReplica",
       "type": "object"
     },
+    "UploadProgressStep": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/UploadStepState"
+        },
+        "failure_policy": {
+          "anyOf": [
+            {
+              "enum": [
+                "continue",
+                "rollback"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure Policy"
+        },
+        "completed": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completed"
+        },
+        "total": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total"
+        },
+        "message": {
+          "default": "",
+          "maxLength": 300,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "status"
+      ],
+      "title": "UploadProgressStep",
+      "type": "object"
+    },
+    "UploadState": {
+      "enum": [
+        "processing",
+        "ready",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "UploadStatusQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "upload_id": {
+          "format": "uuid",
+          "title": "Upload Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "upload_id"
+      ],
+      "title": "UploadStatusQuery",
+      "type": "object"
+    },
+    "UploadStepState": {
+      "enum": [
+        "pending",
+        "running",
+        "succeeded",
+        "failed",
+        "warning",
+        "skipped"
+      ],
+      "type": "string"
+    },
     "WatchTask": {
       "additionalProperties": false,
       "properties": {
@@ -10188,6 +10403,15 @@
     "media_upload": {
       "$ref": "#/$defs/MediaUpload"
     },
+    "media_upload_start": {
+      "$ref": "#/$defs/MediaUploadStart"
+    },
+    "upload_status_query": {
+      "$ref": "#/$defs/UploadStatusQuery"
+    },
+    "media_upload_status": {
+      "$ref": "#/$defs/PublicResponse_MediaUploadStatus_"
+    },
     "media_catalog": {
       "$ref": "#/$defs/PublicResponse_MediaCatalog_"
     },
@@ -10382,6 +10606,9 @@
     "media_details",
     "media_query",
     "media_upload",
+    "media_upload_start",
+    "upload_status_query",
+    "media_upload_status",
     "media_catalog",
     "media_item",
     "icons",
@@ -10437,7 +10664,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.68.0",
+  "x-everunfold-contract-version": "1.69.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
@@ -10825,6 +11052,21 @@
       "input": "media_upload",
       "encoding": "binary",
       "response": "media_item"
+    },
+    {
+      "name": "startMediaUpload",
+      "path": "/v1/admin/media/upload",
+      "method": "POST",
+      "input": "media_upload_start",
+      "encoding": "binary",
+      "response": "media_upload_status"
+    },
+    {
+      "name": "readMediaUpload",
+      "path": "/v1/admin/media/upload",
+      "method": "GET",
+      "input": "upload_status_query",
+      "response": "media_upload_status"
     },
     {
       "name": "queryIcons",

@@ -51,7 +51,11 @@ async def make_plan(
     group = list(
         await session.scalars(
             select(MediaAsset)
-            .where(MediaAsset.sha256 == asset.sha256, MediaAsset.purged_at.is_(None))
+            .where(
+                MediaAsset.sha256 == asset.sha256,
+                MediaAsset.purged_at.is_(None),
+                MediaAsset.status.not_in(("processing", "failed")),
+            )
             .order_by(MediaAsset.id)
             .with_for_update()
         )

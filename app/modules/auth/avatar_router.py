@@ -14,11 +14,13 @@ from app.modules.auth.avatar_schemas import (
     AvatarPolicySave,
     AvatarPolicyState,
     AvatarRemove,
-    AvatarUpload,
+    AvatarUploadRequest,
+    AvatarUploadStatus,
 )
 from app.modules.auth.avatar_service import AvatarService
 from app.modules.auth.router import auth_runtime
 from app.modules.auth.service import AuthFailure
+from app.modules.media.upload_schemas import UploadStatusQuery
 
 router = APIRouter(
     prefix="/v1",
@@ -37,9 +39,11 @@ async def avatars(request: Request, ctx: Authorized) -> JSONResponseSuccess:
     )
 
 
-@router.post("/account/avatars/upload", response_model=PublicResponse[AvatarItem])
+@router.post(
+    "/account/avatars/upload", response_model=PublicResponse[AvatarItem | AvatarUploadStatus]
+)
 async def upload(
-    request: Request, metadata: Annotated[AvatarUpload, Query()], ctx: Authorized
+    request: Request, metadata: Annotated[AvatarUploadRequest, Query()], ctx: Authorized
 ) -> JSONResponseSuccess:
     if (
         request.headers.get("content-type", "").split(";", 1)[0].lower()
@@ -56,7 +60,25 @@ async def upload(
         if size > limits.max_bytes:
             raise AuthFailure(413, 41365, "头像文件超过当前上传限制")
         chunks.append(part)
-    return JSONResponseSuccess(data=await service.upload(ctx.actor, metadata, b"".join(chunks)))
+    data = b"".join(chunks)
+    if metadata.defer:
+        return JSONResponseSuccess(
+            data=await service.start_upload(ctx.actor, metadata, data),
+            headers={"Cache-Control": "private, no-store"},
+        )
+    return JSONResponseSuccess(data=await service.upload(ctx.actor, metadata, data))
+
+
+@router.get("/account/avatars/upload", response_model=PublicResponse[AvatarUploadStatus])
+async def upload_status(
+    request: Request, query: Annotated[UploadStatusQuery, Query()], ctx: Authorized
+) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await AvatarService(ctx.service, auth_runtime(request).settings).upload_status(
+            ctx.actor, query.upload_id
+        ),
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.post("/account/avatars/remove", response_model=PublicResponse[AvatarCatalog])

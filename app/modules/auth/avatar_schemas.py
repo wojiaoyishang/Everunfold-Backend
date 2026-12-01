@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.core.schemas import PublicModel
+from app.modules.media.upload_schemas import UploadStatus
 
 
 class AvatarLimits(PublicModel):
@@ -52,6 +53,18 @@ class AvatarCatalog(PublicModel):
 class AvatarUpload(PublicModel):
     upload_id: UUID
     filename: str = Field(min_length=1, max_length=160)
+
+
+class AvatarUploadRequest(AvatarUpload):
+    defer: bool = False
+
+
+class AvatarUploadStart(AvatarUpload):
+    defer: Literal[True]
+
+
+class AvatarUploadStatus(UploadStatus[AvatarItem]):
+    pass
 
 
 class AvatarRemove(PublicModel):

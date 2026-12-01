@@ -18,13 +18,16 @@ from app.modules.auth.avatar_schemas import (
     AvatarPolicySave,
     AvatarPolicyState,
     AvatarUpload,
+    AvatarUploadStatus,
 )
 from app.modules.auth.models import AuthAuditEvent, User
 from app.modules.auth.operations import AccountOperations
 from app.modules.auth.service import AuthFailure
 from app.modules.media.locking import lock_references, media_operation
 from app.modules.media.models import MediaAsset
+from app.modules.media.publishing import publish
 from app.modules.media.service import MediaService
+from app.modules.media.upload_workflow import await_upload, read_upload, upload_progress
 
 
 def normalize_avatar(data: bytes, edge: int) -> bytes:
@@ -50,21 +53,23 @@ def policy_state(row: AvatarPolicy) -> AvatarPolicyState:
     return AvatarPolicyState.model_validate(row, from_attributes=True)
 
 
-def avatar_item(
-    row: UserAvatar, asset: MediaAsset | None, config: Settings, reused: bool = False
-) -> AvatarItem:
+def avatar_item(row: UserAvatar, asset: MediaAsset | None, reused: bool = False) -> AvatarItem:
     available = (
         asset is not None
+        and row.asset_id == asset.id
         and asset.status == "ready"
         and asset.deleted_at is None
         and not asset.purge_pending
+    )
+    pending = row.asset_id is None or (
+        asset is not None and asset.status in {"staging", "processing"}
     )
     return AvatarItem(
         id=row.id,
         filename=row.filename,
         created_at=row.created_at,
-        status="ready" if available else "pending" if row.asset_id is None else "unavailable",
-        url=config.media_base_url + "/" + asset.object_key if available and asset else None,
+        status="ready" if available else "pending" if pending else "unavailable",
+        url="/media/" + asset.object_key if available and asset else None,
         reused=reused,
     )
 
@@ -116,7 +121,7 @@ class AvatarService:
             .where(UserAvatar.user_id == actor.id, UserAvatar.removed_at.is_(None))
             .order_by(UserAvatar.created_at.desc(), UserAvatar.id)
         )
-        rows = [avatar_item(row, asset, self.config) for row, asset in records]
+        rows = [avatar_item(row, asset) for row, asset in records]
         today = await self.session.scalar(
             select(func.count())
             .select_from(UserAvatar)
@@ -131,6 +136,49 @@ class AvatarService:
         )
 
     async def upload(self, actor: User, metadata: AvatarUpload, data: bytes) -> AvatarItem:
+        repeated = await self._store_upload(actor, metadata, data)
+        receipt, asset = await await_upload(self.session, actor.id, str(metadata.upload_id))
+        row = await self.get_upload_row(actor, metadata.upload_id)
+        if row.removed_at is not None:
+            raise AuthFailure(410, 41065, "头像已从个人图库移除，请重新上传")
+        return avatar_item(row, asset, reused=repeated or receipt.reused)
+
+    async def start_upload(
+        self, actor: User, metadata: AvatarUpload, data: bytes
+    ) -> AvatarUploadStatus:
+        repeated = await self._store_upload(actor, metadata, data)
+        status = await self.upload_status(actor, metadata.upload_id)
+        if repeated and status.item is not None:
+            status.item.reused = True
+        return status
+
+    async def get_upload_row(self, actor: User, upload_id: UUID) -> UserAvatar:
+        row = await self.session.get(
+            UserAvatar, uuid5(actor.id, str(upload_id)), populate_existing=True
+        )
+        if row is None or row.user_id != actor.id:
+            raise AuthFailure(404, 40432, "未找到该上传记录")
+        return row
+
+    async def upload_status(self, actor: User, upload_id: UUID) -> AvatarUploadStatus:
+        row = await self.get_upload_row(actor, upload_id)
+        receipt, asset, workflow = await read_upload(
+            self.session, actor.id, str(upload_id), accepted_only=True
+        )
+        if row.asset_id != asset.id:
+            raise AuthFailure(404, 40432, "未找到该上传记录")
+        state, steps, message = upload_progress(asset, workflow)
+        if state == "ready" and row.removed_at is not None:
+            state, steps[-1].status, message = "failed", "skipped", "头像已从个人图库移除"
+        return AvatarUploadStatus(
+            upload_id=upload_id,
+            status=state,
+            steps=steps,
+            message=message,
+            item=avatar_item(row, asset, reused=receipt.reused) if state == "ready" else None,
+        )
+
+    async def _store_upload(self, actor: User, metadata: AvatarUpload, data: bytes) -> bool:
         if actor.must_change_password:
             raise AuthFailure(403, 40363, "请先在账号中心修改初始密码")
         limits = await self.policy()
@@ -150,14 +198,15 @@ class AvatarService:
         signature = hashlib.sha256(metadata.filename.encode() + b"\0" + data).hexdigest()
         async with media_operation(self.session, f"avatar-user:{actor.id}") as work:
             row = await work.get(UserAvatar, identity)
+            repeated = row is not None and row.asset_id is not None
             if row is not None:
                 if row.signature != signature:
                     raise AuthFailure(409, 40930, "该上传标识已经用于其他文件")
                 if row.removed_at is not None:
+                    asset = await work.get(MediaAsset, row.asset_id) if row.asset_id else None
+                    if asset is not None and asset.status == "failed":
+                        return repeated
                     raise AuthFailure(410, 41065, "头像已从个人图库移除，请重新上传")
-                asset = await work.get(MediaAsset, row.asset_id) if row.asset_id else None
-                if asset:
-                    return avatar_item(row, asset, self.config, reused=True)
             else:
                 owner = await work.get(User, actor.id)
                 if owner is None or not owner.active or owner.auth_version != actor.auth_version:
@@ -192,7 +241,9 @@ class AvatarService:
                 work.add(row)
             # A failed storage operation retains a durable reservation. Same upload_id retries it.
             await work.commit()
-            result = await MediaService(self.session, self.config).publish(
+        if not repeated:
+            await publish(
+                MediaService(self.session, self.config),
                 normalized,
                 "image/webp",
                 "webp",
@@ -201,29 +252,7 @@ class AvatarService:
                 actor.id,
                 "avatar",
             )
-            await lock_references(work)
-            asset = await work.get(
-                MediaAsset, UUID(result.id.removeprefix("media:")), populate_existing=True
-            )
-            if (
-                asset is None
-                or asset.status != "ready"
-                or asset.deleted_at is not None
-                or asset.purge_pending
-            ):
-                raise AuthFailure(409, 40965, "头像资源暂不可用，请重新上传")
-            row.asset_id = asset.id
-            work.add(
-                AuthAuditEvent(
-                    user_id=actor.id,
-                    target_user_id=actor.id,
-                    action="avatar_uploaded",
-                    created_at=datetime.now(UTC),
-                    details={"avatar_id": str(row.id)},
-                )
-            )
-            await work.commit()
-            return avatar_item(row, asset, self.config, reused=result.reused)
+        return repeated
 
     async def remove(
         self, actor: User, avatar_id: UUID, operation_id: UUID, *, owner: User | None = None

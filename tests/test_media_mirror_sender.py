@@ -10,7 +10,7 @@ import httpx2 as httpx
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import FrontendConfig
+from app.core.config import FrontendConfig, MediaMirrorConfig
 from app.modules.media.storage import LocalObjectStorage
 from app.modules.settings.media_mirror_targets import Destination
 from app.plugins.media_mirror_sender.models import MediaMirrorDelivery
@@ -118,6 +118,35 @@ def test_full_sync_puts_the_body_and_does_not_count_a_stale_receipt(tmp_path: Pa
 
     asyncio.run(run())
     assert methods == ["PATCH", "PUT", "PUT"]
+
+
+def test_upload_put_never_counts_an_exact_but_stale_receipt(tmp_path: Path) -> None:
+    row = delivery("put")
+    storage = LocalObjectStorage(tmp_path / "uploads")
+    storage.publish(OBJECT_KEY, PAYLOAD, row.sha256)
+    target = Destination("https://frontend.example", "x" * 43)
+    replies = iter(["stale", "applied", "duplicate"])
+
+    async def receive(request: httpx.Request) -> httpx.Response:
+        assert request.method == "PUT" and request.content == PAYLOAD
+        return response(
+            200, {"event_id": str(row.event_id), "revision": row.revision, "outcome": next(replies)}
+        )
+
+    async def run() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(receive)) as client:
+            assert await send(client, row, target, storage, 5) == "receiver_stale_receipt"
+            assert await send(client, row, target, storage, 5) is None
+            assert await send(client, row, target, storage, 5) is None
+
+    asyncio.run(run())
+
+
+def test_upload_failure_policy_is_explicit() -> None:
+    assert MediaMirrorConfig().upload_failure_policy == "continue"
+    assert MediaMirrorConfig(upload_failure_policy="rollback").upload_failure_policy == "rollback"
+    with pytest.raises(ValidationError):
+        MediaMirrorConfig.model_validate({"upload_failure_policy": "ignore"})
 
 
 @pytest.mark.parametrize(

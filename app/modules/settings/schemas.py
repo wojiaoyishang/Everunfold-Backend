@@ -37,7 +37,10 @@ from app.modules.media.schemas import (
     MediaRemove,
     MediaUpdate,
     MediaUpload,
+    MediaUploadStart,
+    MediaUploadStatus,
 )
+from app.modules.media.upload_schemas import UploadStatusQuery
 from app.modules.settings.cache_event_schema import CacheEvent
 from app.modules.settings.cache_schemas import (
     CacheClearReceipt,
@@ -648,6 +651,9 @@ class SettingsContract(PublicModel):
     media_details: PublicResponse[MediaDetails]
     media_query: MediaQuery
     media_upload: MediaUpload
+    media_upload_start: MediaUploadStart
+    upload_status_query: UploadStatusQuery
+    media_upload_status: PublicResponse[MediaUploadStatus]
     media_catalog: PublicResponse[MediaCatalog]
     media_item: PublicResponse[MediaItem]
     icons: PublicResponse[IconCatalog]

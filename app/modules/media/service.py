@@ -20,9 +20,11 @@ from app.modules.media.schemas import (
     MediaItem,
     MediaQuery,
     MediaUpload,
+    MediaUploadStatus,
 )
 from app.modules.media.storage import LocalObjectStorage, ObjectStorage
 from app.modules.media.upload_validation import media_kind, validate_upload
+from app.modules.media.upload_workflow import await_upload, read_upload, upload_progress
 from app.modules.media.validation import validate_icon
 
 
@@ -74,13 +76,43 @@ class MediaService:
         )
 
     async def upload_media(self, payload: MediaUpload, data: bytes, actor: uuid.UUID) -> MediaItem:
+        await self._store_media(payload, data, actor)
+        receipt, asset = await await_upload(self.session, actor, payload.upload_id)
+        return self.uploaded_item(asset, receipt.reused)
+
+    async def start_upload_media(
+        self, payload: MediaUpload, data: bytes, actor: uuid.UUID
+    ) -> MediaUploadStatus:
+        await self._store_media(payload, data, actor)
+        return await self.upload_status(payload.upload_id, actor)
+
+    async def _store_media(self, payload: MediaUpload, data: bytes, actor: uuid.UUID) -> None:
         mime, extension = await asyncio.to_thread(
             validate_upload, data, payload.filename, payload.purpose
         )
-        asset = await self.publish(
-            data, mime, extension, payload.filename, payload.upload_id, actor, payload.purpose
+        await publish(
+            self, data, mime, extension, payload.filename, payload.upload_id, actor, payload.purpose
         )
-        return MediaItem(**asset.model_dump(), kind=media_kind(mime))
+
+    def uploaded_item(self, asset: MediaAsset, reused: bool) -> MediaItem:
+        return MediaItem(
+            **self.dto(asset).model_dump(exclude={"reused"}),
+            kind=media_kind(asset.mime),
+            reused=reused,
+        )
+
+    async def upload_status(self, upload_id: str, actor: uuid.UUID) -> MediaUploadStatus:
+        receipt, asset, workflow = await read_upload(
+            self.session, actor, upload_id, accepted_only=True
+        )
+        state, steps, message = upload_progress(asset, workflow)
+        return MediaUploadStatus(
+            upload_id=uuid.UUID(upload_id),
+            status=state,
+            steps=steps,
+            message=message,
+            item=self.uploaded_item(asset, receipt.reused) if state == "ready" else None,
+        )
 
     async def publish(
         self,
@@ -96,7 +128,7 @@ class MediaService:
         recipe: dict[str, Any] | None = None,
         metadata: dict[str, str] | None = None,
     ) -> IconAsset:
-        return await publish(
+        await publish(
             self,
             data,
             mime,
@@ -109,6 +141,8 @@ class MediaService:
             recipe=recipe,
             metadata=metadata,
         )
+        receipt, asset = await await_upload(self.session, actor, upload_id)
+        return self.dto(asset).model_copy(update={"reused": receipt.reused})
 
     async def resolve_icons(self, ids: set[str]) -> dict[str, str]:
         if not ids:

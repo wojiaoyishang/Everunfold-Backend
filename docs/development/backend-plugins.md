@@ -46,6 +46,7 @@ plugin = MyPlugin()
 | registry.cache_events.register(handler) | 每插件一个异步函数，接收已提交公开版本的缓存事件 |
 | registry.business_events.register(handler) | 每插件一个同步函数，接收业务完成或失败事件 |
 | `registry.media_events.register(handler)` | 每插件一个异步处理器，在媒体状态提交前登记持久任务 |
+| `registry.media_uploads.register(step)` | 声明在媒体入库后、生成链接前执行的可恢复步骤 |
 
 当前宿主界面提供zh-CN/en语言包；插件可登记其他字典，但不会自行扩展宿主界面语言列表。文案通过i18n.t("插件ID.key", locale=...)读取。任务通过registry.tasks.register(TaskDefinition)登记，包含Worker有限任务及Scheduler所属常驻子进程，见[任务指南](runtime-tasks.md)。HTTP路由已按[ADR0098](../decisions/0098-backend-plugin-http-routes.md)交付，通用插件资源/配置接口仍未交付。
 
@@ -66,6 +67,31 @@ plugin = MyPlugin()
 `registry.media_events.register(handler)` 接收异步处理器 `handler(session, asset, operation, settings)`。`MediaOperation` 从 `app.plugin_sdk` 导入。`put` 表示新文件已经持久化并进入 `ready`，`visibility` 表示回收站或恢复状态变化，`delete` 在实物清理后登记。宿主只调用已登记、启用且与部署摘要一致的插件。
 
 处理器与媒体状态共用数据库事务。投递插件在该事务内写入可重试记录，将网络工作交给 Worker。处理器异常使本次数据库更改回滚。
+
+## 上传步骤
+
+从 `app.plugin_sdk` 导入 `MediaUploadStep`、`UploadStepStart`、`UploadStepResult`。在 `setup` 中登记稳定 `id`、用户可读 `label`、`order`、`timeout_seconds` 和 `failure_policy`。失败策略为 `"continue"`、`"rollback"` 或从部署设置读取这两种值的纯函数。宿主在入库时冻结适用的定义，按 `order`、完整步骤 ID 顺序执行。
+
+```python
+registry.media_uploads.register(
+    MediaUploadStep(
+        id="prepare-variants",
+        label="生成图片变体",
+        order=40,
+        timeout_seconds=120,
+        failure_policy="continue",
+        start=enqueue_variants,
+        check=read_variant_receipt,
+        cleanup=cleanup_variants,
+    )
+)
+```
+
+- `async start(session, asset, settings)`：返回 `None` 表示不适用；否则在事务中登记持久任务并返回 `UploadStepStart(payload=..., total=..., message=...)`。可明确覆盖本次失败策略。任务数据是可 JSON 持久化的标识，不是凭据或文件内容。此时不可变原件已在磁盘，但不可选用。
+- `async check(session, asset, settings, payload)`：从持久任务回执返回 `UploadStepResult(state=..., completed=..., total=..., message=...)`。`pending` 表示等待或重试，`succeeded` 必须代表真正完成，`failed` 表示终结失败。计数可留空；文案会展示给上传者，不能返回连接串、节点密钥或原始异常。
+- `async cleanup(session, asset, settings, payload, rollback)`：继续时清理本步骤的部分结果，回滚时还会逆序清理先前已启动步骤。若 `start` 未成功提交，`payload` 可能为空。清理失败会重试，必须幂等，不能删除已被其他上传使用的文件，不能自行提交事务。
+
+三类回调只登记或读取数据库任务，不在事务内调用外部网络。实际派生处理和投递交给 Worker；持久数据必须兼容同一稳定步骤 ID 的升级。没有注册步骤时直接发链接。图片压缩可以在此生成派生资源，不允许覆盖已登记原件；替换入库字节需要独立的入库前接口。详见 [ADR 0203](../decisions/0203-media-upload-workflow.md)。
 
 ## 缓存事件
 

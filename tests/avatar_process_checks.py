@@ -51,11 +51,14 @@ def check_private_avatars(
     upload_id, data = str(uuid4()), image_bytes()
     cookies = dict(member.cookies)
 
-    def upload(job: tuple[str, str, bytes]) -> httpx.Response:
+    def upload(job: tuple[str, str, bytes], *, defer: bool = False) -> httpx.Response:
         base, identity, content = job
+        params = {"upload_id": identity, "filename": "avatar.jpg"}
+        if defer:
+            params["defer"] = "true"
         return httpx.post(
             base + "/v1/account/avatars/upload",
-            params={"upload_id": identity, "filename": "avatar.jpg"},
+            params=params,
             content=content,
             cookies=cookies,
             headers={**csrf, "Origin": ORIGIN, "Content-Type": "application/octet-stream"},
@@ -73,9 +76,30 @@ def check_private_avatars(
     catalog = member.get("/v1/account/avatars").json()["data"]
     assert catalog["retained"] == catalog["uploaded_today"] == 1
     assert admin.get("/v1/account/avatars").json()["data"]["items"] == []
-    served = httpx.get(first["url"])
+    assert first["url"].startswith("/media/")
+    assert catalog["items"][0]["url"] == first["url"]
+    served = member.get("/_cdn/origin" + first["url"])
+    assert served.status_code == 200
     with Image.open(io.BytesIO(served.content)) as cleaned:
         assert cleaned.format == "WEBP" and max(cleaned.size) == 512 and not cleaned.getexif()
+    start = upload((api_b, upload_id, data), defer=True)
+    assert start.status_code == 200, start.text
+    assert start.headers["Cache-Control"] == "private, no-store"
+    workflow = start.json()["data"]
+    assert workflow["upload_id"] == upload_id and workflow["status"] == "ready"
+    assert [(step["id"], step["status"]) for step in workflow["steps"]] == [
+        ("store", "succeeded"),
+        ("link", "succeeded"),
+    ]
+    status_path = "/v1/account/avatars/upload"
+    params = {"upload_id": upload_id}
+    result = member.get(status_path, params=params)
+    assert result.status_code == 200, result.text
+    assert result.headers["Cache-Control"] == "private, no-store"
+    polled = result.json()["data"]
+    assert polled["item"]["id"] == workflow["item"]["id"] == first["id"]
+    assert polled["item"]["url"] == workflow["item"]["url"] == first["url"]
+    assert admin.get(status_path, params=params).status_code == 404
     assert upload((api_b, str(uuid4()), b"<svg></svg>")).status_code == 422
     assert upload((api_b, str(uuid4()), b"a" * 2097153)).status_code == 413
     profile = member.get("/v1/account/profile").json()["data"]
@@ -101,7 +125,9 @@ def check_private_avatars(
     assert set_avatar(admin, admin_csrf, admin_profile, first["id"]).status_code == 422
     selected = set_avatar(member, csrf, profile, first["id"])
     assert selected.status_code == 200, selected.text
-    assert selected.json()["data"]["avatar_url"].startswith("/media/")
+    assert selected.json()["data"]["avatar_url"] == first["url"]
+    session = member.get("/v1/auth/session")
+    assert session.json()["data"]["user"]["avatar_url"] == first["url"]
     assert (
         member.post(
             "/v1/account/avatars/remove",

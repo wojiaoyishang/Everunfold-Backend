@@ -51,12 +51,13 @@ SHA-256 相同则复用已有可用记录并提示「已复用」，保留原名
 
 ## 当前端点与限制
 
-契约源为后端 `contracts/settings-v1.schema.json` **1.6.0**。前端生成来源固定 **a543d7e4d539c84d34ff6c40293c2469b2f6cf58**，SHA256 `5663807462083c31918feef93aa6f235fa7d8d20068785e0325be47fab306fa7`；前端不维护独立业务字段。
+逐文件进度自后端 `contracts/settings-v1.schema.json` **1.69.0** 发布；前端使用契约锁和生成客户端，不维护独立业务字段。
 
 | 方法/路径 | 已实现行为 |
 | --- | --- |
 | POST `/v1/admin/media/query` | 标题/文件名、类型、页码查询；60 项/页；默认 ready/未删除，trash 查询可恢复或待清理条目 |
-| POST `/v1/admin/media/upload?filename=…&upload_id=…` | 原始字节 application/octet-stream；查询仅文件名/重试标识/用途，不放凭据；purpose=icon 复用图标上传 |
+| POST `/v1/admin/media/upload?filename=…&upload_id=…&defer=true` | 原始字节 application/octet-stream；返回该文件状态，`processing` 不含附件；`purpose=icon` 或 `font` 共用流程 |
+| GET `/v1/admin/media/upload?upload_id=…` | 按操作者查询该文件的已受理回执；`ready` 才有可用附件，入库未受理时为 404 |
 | POST `/v1/admin/media/detail` | `{id}` 读取完整附件资料 |
 | POST `/v1/admin/media/update` | `{id, expected_revision, metadata}` 保存四项资料；并发冲突 409 |
 | POST `/v1/admin/media/edit` | `{id, edit_id, recipe}` 转换并另存新媒体；同 ID/配方可重试 |
@@ -75,7 +76,7 @@ SHA-256 相同则复用已有可用记录并提示「已复用」，保留原名
 
 ## 数据库、存储与版本
 
-本机已显式迁移到 `0008_media_safe_delete`。其他环境先执行：
+现有数据库上线前显式迁移到 `0071_media_upload_workflow`：
 
 ```powershell
 uv run --locked alembic -c migrations/alembic.ini upgrade head
@@ -83,7 +84,7 @@ uv run --locked alembic -c migrations/alembic.ini upgrade head
 
 从零初始化仍用 `uv run --locked python init.database.py`。迁移给既有行增加兼容默认值，不清空媒体或账号；启动服务不会自动改表。此次迁移不支持通过 downgrade 丢弃元数据，恢复应采用数据库备份/经过审查的新迁移。
 
-原件为 `uploads/YYYY/MM/<UUID>/original.<ext>`，工作区为同盘旁路 `.everunfold-media-work/local/staging/`。数据库登记 staging 后发布不可覆盖文件，再提交 ready 和审计。编辑也沿用此流程，新增 source_id/edit_recipe；纯格式变体仍属于后续独立用例。
+原件为 `uploads/YYYY/MM/<UUID>/original.<ext>`，工作区为同盘旁路 `.everunfold-media-work/local/staging/`。数据库先登记 `staging`，原件落盘后提交审计和处理步骤，全部允许继续才进入 `ready`。图片编辑创建的新资源也沿用此流程。启用镜像发送并配置接收节点时，等待当前文件的接收确认；`[media_mirror].upload_failure_policy` 默认 `"continue"`（保留原件、明确提示同步失败），可设 `"rollback"`（撤销这次上传）。单个同步步骤最多等待 600 秒；等待失败不代表旧队列的所有投递都失败。若 CDN 仅指向不可达的镜像且未配置原站回退，建议使用回滚策略。
 
 设置中的 `avatar_media_id`、`background_media_id`、`background_video_media_id` 保存稳定 ID，服务器验证 ready/未删除和类型后派生地址。Base URL 切换前完整同步原 object_key，重启并「重新同步」；派生 URL 变化生成新的设置修订。公开快照无 TTL，元数据查询不进入公开缓存。
 

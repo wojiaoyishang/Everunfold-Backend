@@ -1,14 +1,27 @@
 """Opt-in backend delivery of immutable media and visibility changes."""
 
-from app.plugin_sdk import PluginRegistry, TaskDefinition, define_plugin
+from app.plugin_sdk import MediaUploadStep, PluginRegistry, TaskDefinition, define_plugin
 
 from .api import router
 from .outbox import stage_media_change
 from .schemas import PLUGIN_ID, RetryParameters
+from .upload_step import check, cleanup, start
 
 
 def setup(registry: PluginRegistry) -> None:
     registry.media_events.register(stage_media_change)
+    registry.media_uploads.register(
+        MediaUploadStep(
+            id="mirror",
+            label="同步媒体资源",
+            start=start,
+            check=check,
+            cleanup=cleanup,
+            failure_policy=lambda settings: settings.media_mirror.upload_failure_policy,
+            timeout_seconds=600,
+            order=100,
+        )
+    )
     registry.routes.register(
         router, prefix=f"/v1/plugins/{PLUGIN_ID}", access="permission", permission="settings:read"
     )
@@ -41,12 +54,13 @@ def setup(registry: PluginRegistry) -> None:
 plugin = define_plugin(
     id=PLUGIN_ID,
     title="媒体镜像发送",
-    description="向指定节点异步投递已登记媒体及其回收、恢复和清理状态。",
-    version="1.2.0",
+    description="向指定节点投递媒体及其回收、恢复和清理状态，并在上传时等待接收确认。",
+    version="1.3.0",
     author="Everunfold",
     preview="asset:assets/preview.webp",
     readme=(
-        "在「设置 → 内容分发 → 媒体同步」查看状态、立即同步或全量重发。发送使用节点已有的内部配对。"
+        "在「设置 → 内容分发 → 媒体同步」查看状态、立即同步或全量重发。"
+        "新上传在返回链接前等待已启用节点确认，失败策略在后端配置中管理。"
     ),
     setup=setup,
 )

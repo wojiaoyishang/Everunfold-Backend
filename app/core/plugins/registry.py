@@ -10,6 +10,7 @@ from fastapi import APIRouter
 from app.core.jobs.definitions import TaskDefinition
 from app.core.plugins.business_events import BusinessHandler
 from app.core.plugins.media_events import MediaEventHandler
+from app.core.plugins.media_uploads import MediaUploadStep
 from app.core.plugins.routes import RouteRegistry
 from app.modules.captcha.providers import CaptchaProvider
 from app.modules.notifications.definitions import NotificationEventDefinition
@@ -199,6 +200,31 @@ class MediaEventRegistry:
         self.handler = handler
 
 
+class MediaUploadRegistry:
+    def __init__(self, owner: "PluginRegistry") -> None:
+        self.owner = owner
+        self.items: list[MediaUploadStep] = []
+
+    def register(self, step: MediaUploadStep) -> None:
+        self.owner.check_open()
+        if (
+            not isinstance(step, MediaUploadStep)
+            or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", step.id)
+            or any(item.id == step.id for item in self.items)
+            or not 0 < len(step.label.strip()) <= 120
+            or (
+                not callable(step.failure_policy)
+                and step.failure_policy not in {"continue", "rollback"}
+            )
+            or not 1 <= step.timeout_seconds <= 3600
+            or not all(
+                inspect.iscoroutinefunction(func) for func in (step.start, step.check, step.cleanup)
+            )
+        ):
+            raise ValueError("Invalid or duplicate media upload step")
+        self.items.append(step)
+
+
 class PluginRegistry:
     def __init__(self, identity: str) -> None:
         self.id = identity
@@ -213,6 +239,7 @@ class PluginRegistry:
         self.cache_events = CacheEventRegistry(self)
         self.business_events = BusinessEventRegistry(self)
         self.media_events = MediaEventRegistry(self)
+        self.media_uploads = MediaUploadRegistry(self)
 
     def check_open(self) -> None:
         if not self._open:

@@ -412,6 +412,7 @@ class MediaConfig(ConfigModel):
 
 class MediaMirrorConfig(ConfigModel):
     request_timeout_seconds: int = Field(default=180, ge=10, le=240)
+    upload_failure_policy: Literal["continue", "rollback"] = "continue"
 
     @model_validator(mode="before")
     @classmethod

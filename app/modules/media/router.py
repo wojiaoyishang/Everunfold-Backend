@@ -33,10 +33,12 @@ from app.modules.media.schemas import (
     MediaRemovalPreview,
     MediaRemove,
     MediaUpdate,
-    MediaUpload,
+    MediaUploadRequest,
+    MediaUploadStatus,
 )
 from app.modules.media.service import MediaService
 from app.modules.media.storage import LocalObjectStorage
+from app.modules.media.upload_schemas import UploadStatusQuery
 from app.modules.settings.cdn_schemas import MANAGED_KEY, STORE_KEY, effective_cdn
 from app.modules.settings.extensions_schemas import ExtensionPreferences
 from app.modules.settings.router import Authorized
@@ -93,9 +95,9 @@ async def media_catalog(query: MediaQuery, ctx: Authorized) -> JSONResponseSucce
     )
 
 
-@router.post("/v1/admin/media/upload", response_model=PublicResponse[MediaItem])
+@router.post("/v1/admin/media/upload", response_model=PublicResponse[MediaItem | MediaUploadStatus])
 async def media_upload(
-    request: Request, metadata: Annotated[MediaUpload, Query()], ctx: Authorized
+    request: Request, metadata: Annotated[MediaUploadRequest, Query()], ctx: Authorized
 ) -> JSONResponseSuccess:
     if (
         request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
@@ -111,10 +113,24 @@ async def media_upload(
             raise AuthFailure(413, 41330, "单个文件不超过 128 MB")
         chunks.append(chunk)
     data = b"".join(chunks)
-    return JSONResponseSuccess(
-        data=await MediaService(ctx.service.session, ctx.service.config).upload_media(
-            metadata, data, ctx.actor.id
+    service = MediaService(ctx.service.session, ctx.service.config)
+    if metadata.defer:
+        return JSONResponseSuccess(
+            data=await service.start_upload_media(metadata, data, ctx.actor.id),
+            headers={"Cache-Control": "private, no-store"},
         )
+    return JSONResponseSuccess(data=await service.upload_media(metadata, data, ctx.actor.id))
+
+
+@router.get("/v1/admin/media/upload", response_model=PublicResponse[MediaUploadStatus])
+async def media_upload_status(
+    query: Annotated[UploadStatusQuery, Query()], ctx: Authorized
+) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await MediaService(ctx.service.session, ctx.service.config).upload_status(
+            str(query.upload_id), ctx.actor.id
+        ),
+        headers={"Cache-Control": "private, no-store"},
     )
 
 

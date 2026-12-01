@@ -12,6 +12,7 @@
 - [x] **媒体 CDN 公网前缀直接拼接对象键。** [ADR 0201](../decisions/0201-media-cdn-public-prefix.md)区分公网重定向与后端回源；[HTTP 回归](../../tests/test_cdn_settings.py)覆盖已保存配置、旧配置与缺失文件。
 - [x] **公开投影区分主题与媒体库 CDN。** 按[ADR 0202](../decisions/0202-public-resource-cdn-projection.md)发布 `settings-v1` 1.68.0；[回归](../../tests/test_cdn_settings.py)验证两类规则独立投递和站点设置写入边界。
 - [x] **验证新上传自动同步。** [配对回归](../../tests/test_paired_media_flow.py)验证同事务入队、无需补扫和实际落盘；[交接状态](STATUS.md#2026-11-30-媒体-cdn-路径与上传后投递)记录真实 Scheduler 与 Worker 的隔离时延。
+- [x] **新上传等待该文件的镜像回执。** [ADR 0203](../decisions/0203-media-upload-workflow.md)和[配对回归](../../tests/test_paired_media_flow.py)覆盖逐文件确认、等待、警告与回滚；既有数据库需显式迁移。
 
 | 负责仓库 | 待办 | 第一件事 |
 | --- | --- | --- |

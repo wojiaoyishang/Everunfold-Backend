@@ -11,7 +11,7 @@ from app.modules.auth.accounts_schemas import AccountContract
 def build_schema() -> dict[str, Any]:
     schema = AccountContract.model_json_schema()
     schema["$schema"] = "http://json-schema.org/draft-07/schema#"
-    schema["x-everunfold-contract-version"] = "1.11.0"
+    schema["x-everunfold-contract-version"] = "1.12.0"
     schema["x-everunfold-csrf-header"] = "X-CSRF-Token"
     schema["x-everunfold-credentials"] = "include"
     operations: list[dict[str, Any]] = []
@@ -39,6 +39,20 @@ def build_schema() -> dict[str, Any]:
             "POST",
             "avatar_item",
             "avatar_upload",
+        ),
+        (
+            "startAccountAvatarUpload",
+            "/v1/account/avatars/upload",
+            "POST",
+            "avatar_upload_status",
+            "avatar_upload_start",
+        ),
+        (
+            "readAccountAvatarUpload",
+            "/v1/account/avatars/upload",
+            "GET",
+            "avatar_upload_status",
+            "upload_status_query",
         ),
         (
             "removeAccountAvatar",
@@ -195,7 +209,7 @@ def build_schema() -> dict[str, Any]:
         }
         if input_name:
             operation["input"] = input_name
-        if name == "uploadAccountAvatar":
+        if name in {"uploadAccountAvatar", "startAccountAvatarUpload"}:
             operation["encoding"] = "binary"
         if path_params := re.findall(r"\{([a-z_]+)\}", path):
             operation["path_params"] = path_params

@@ -13,7 +13,9 @@ from app.core.database import Base
 
 class MediaAsset(Base):
     __tablename__ = "media_assets"
-    __table_args__ = (CheckConstraint("status IN ('staging', 'ready')", name="status"),)
+    __table_args__ = (
+        CheckConstraint("status IN ('staging', 'processing', 'ready', 'failed')", name="status"),
+    )
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     uploader_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     purpose: Mapped[str] = mapped_column(String(32), default="icon")
@@ -52,6 +54,8 @@ class MediaUploadReceipt(Base):
     signature: Mapped[str] = mapped_column(String(64))
     asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("media_assets.id"), index=True)
     reused: Mapped[bool] = mapped_column(Boolean)
+    workflow: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class MediaRemovalReceipt(Base):

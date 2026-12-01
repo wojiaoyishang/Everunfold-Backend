@@ -1104,6 +1104,78 @@
       "title": "AvatarUpload",
       "type": "object"
     },
+    "AvatarUploadStart": {
+      "additionalProperties": false,
+      "properties": {
+        "upload_id": {
+          "format": "uuid",
+          "title": "Upload Id",
+          "type": "string"
+        },
+        "filename": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "defer": {
+          "const": true,
+          "title": "Defer",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "upload_id",
+        "filename",
+        "defer"
+      ],
+      "title": "AvatarUploadStart",
+      "type": "object"
+    },
+    "AvatarUploadStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "upload_id": {
+          "format": "uuid",
+          "title": "Upload Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/UploadState"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/UploadProgressStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AvatarItem"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "default": "",
+          "maxLength": 300,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "upload_id",
+        "status",
+        "steps"
+      ],
+      "title": "AvatarUploadStatus",
+      "type": "object"
+    },
     "CallbackCommand": {
       "additionalProperties": false,
       "properties": {
@@ -2419,6 +2491,34 @@
       "title": "PublicResponse[AvatarPolicyState]",
       "type": "object"
     },
+    "PublicResponse_AvatarUploadStatus_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/AvatarUploadStatus"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[AvatarUploadStatus]",
+      "type": "object"
+    },
     "PublicResponse_EmailVerificationState_": {
       "additionalProperties": false,
       "properties": {
@@ -2861,6 +2961,111 @@
       "title": "SessionRevoke",
       "type": "object"
     },
+    "UploadProgressStep": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/UploadStepState"
+        },
+        "failure_policy": {
+          "anyOf": [
+            {
+              "enum": [
+                "continue",
+                "rollback"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure Policy"
+        },
+        "completed": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completed"
+        },
+        "total": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total"
+        },
+        "message": {
+          "default": "",
+          "maxLength": 300,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "status"
+      ],
+      "title": "UploadProgressStep",
+      "type": "object"
+    },
+    "UploadState": {
+      "enum": [
+        "processing",
+        "ready",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "UploadStatusQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "upload_id": {
+          "format": "uuid",
+          "title": "Upload Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "upload_id"
+      ],
+      "title": "UploadStatusQuery",
+      "type": "object"
+    },
+    "UploadStepState": {
+      "enum": [
+        "pending",
+        "running",
+        "succeeded",
+        "failed",
+        "warning",
+        "skipped"
+      ],
+      "type": "string"
+    },
     "UserCreate": {
       "additionalProperties": false,
       "properties": {
@@ -3281,6 +3486,15 @@
     "avatar_upload": {
       "$ref": "#/$defs/AvatarUpload"
     },
+    "avatar_upload_start": {
+      "$ref": "#/$defs/AvatarUploadStart"
+    },
+    "upload_status_query": {
+      "$ref": "#/$defs/UploadStatusQuery"
+    },
+    "avatar_upload_status": {
+      "$ref": "#/$defs/PublicResponse_AvatarUploadStatus_"
+    },
     "languages": {
       "$ref": "#/$defs/PublicResponse_LanguageCatalog_"
     },
@@ -3408,6 +3622,9 @@
     "avatar_policy_save",
     "avatar_remove",
     "avatar_upload",
+    "avatar_upload_start",
+    "upload_status_query",
+    "avatar_upload_status",
     "languages",
     "key_query",
     "key_create",
@@ -3450,7 +3667,7 @@
   "title": "AccountContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.11.0",
+  "x-everunfold-contract-version": "1.12.0",
   "x-everunfold-csrf-header": "X-CSRF-Token",
   "x-everunfold-credentials": "include",
   "x-everunfold-operations": [
@@ -3500,6 +3717,21 @@
       "response": "avatar_item",
       "input": "avatar_upload",
       "encoding": "binary"
+    },
+    {
+      "name": "startAccountAvatarUpload",
+      "path": "/v1/account/avatars/upload",
+      "method": "POST",
+      "response": "avatar_upload_status",
+      "input": "avatar_upload_start",
+      "encoding": "binary"
+    },
+    {
+      "name": "readAccountAvatarUpload",
+      "path": "/v1/account/avatars/upload",
+      "method": "GET",
+      "response": "avatar_upload_status",
+      "input": "upload_status_query"
     },
     {
       "name": "removeAccountAvatar",

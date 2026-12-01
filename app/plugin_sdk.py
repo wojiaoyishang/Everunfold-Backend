@@ -7,6 +7,12 @@ from app.core.plugins.business_events import BusinessEvent, BusinessRequest
 from app.core.plugins.definition import Plugin, PluginRuntime, define_plugin
 from app.core.plugins.frontend_identity import verify_frontend_node
 from app.core.plugins.media_events import MediaOperation
+from app.core.plugins.media_uploads import (
+    MediaUploadStep,
+    UploadFailurePolicy,
+    UploadStepResult,
+    UploadStepStart,
+)
 from app.core.plugins.registry import PluginRegistry
 from app.core.plugins.route_runtime import PluginRequest, PluginRequestContext
 from app.core.responses import JSONResponseFail, JSONResponseSuccess
@@ -42,6 +48,10 @@ __all__ = [
     "BusinessEvent",
     "BusinessRequest",
     "MediaOperation",
+    "MediaUploadStep",
+    "UploadFailurePolicy",
+    "UploadStepResult",
+    "UploadStepStart",
     "CaptchaProvider",
     "Plugin",
     "PluginRegistry",

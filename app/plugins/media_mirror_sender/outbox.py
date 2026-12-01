@@ -27,6 +27,10 @@ SCAN_PAGE = 100
 SCAN_INTERVAL = timedelta(minutes=10)
 
 
+def delivery_event_id(node: str, epoch: UUID, key: str, revision: int) -> UUID:
+    return uuid5(epoch, f"{node}\n{key}\n{revision}")
+
+
 def delivery_values(
     node_id: str, epoch: UUID, asset: MediaAsset, operation: Operation
 ) -> dict[str, object]:
@@ -34,7 +38,7 @@ def delivery_values(
         "node_id": node_id,
         "source_epoch": epoch,
         "object_key": asset.object_key,
-        "event_id": uuid5(epoch, f"{node_id}\n{asset.object_key}\n{asset.revision}"),
+        "event_id": delivery_event_id(node_id, epoch, asset.object_key, asset.revision),
         "revision": asset.revision,
         "mime": asset.mime,
         "filename": asset.filename,

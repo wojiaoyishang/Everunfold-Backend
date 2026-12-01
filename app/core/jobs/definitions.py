@@ -53,6 +53,15 @@ class TaskDefinition:
 
 BUILTINS = (
     TaskDefinition(
+        "core.media-upload-workflow",
+        "媒体上传流程",
+        "app.modules.media.upload_workflow:reconcile_uploads",
+        interval=1,
+        enabled=True,
+        recover_interrupted=True,
+        compact_noop=True,
+    ),
+    TaskDefinition(
         "core.cache-events",
         "缓存事件投递",
         "app.modules.settings.cache_events:deliver_cache_events",

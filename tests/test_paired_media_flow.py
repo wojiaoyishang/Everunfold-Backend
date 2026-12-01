@@ -10,7 +10,7 @@ import time
 from datetime import timedelta
 from importlib import import_module
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 import httpx2 as httpx
 import pytest
@@ -25,6 +25,8 @@ from app.core.jobs.models import TaskPlan
 from app.core.jobs.service import now
 from app.core.plugins.loader import plugin_catalog
 from app.core.runtime import Runtime
+from app.modules.auth.avatar_models import UserAvatar
+from app.modules.auth.models import User
 from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
 from app.modules.content.models import Content, SiteSettings
@@ -33,6 +35,7 @@ from app.modules.media.models import MediaAsset, MediaUploadReceipt
 from app.modules.media.schemas import MediaUpload
 from app.modules.media.service import MediaService
 from app.modules.media.storage import LocalObjectStorage
+from app.modules.media.upload_workflow import reconcile_uploads
 from app.modules.settings.cache_router import receiver_request
 from app.modules.settings.cache_schemas import CacheReceiverTarget
 from app.modules.settings.delivery import deliver_batch
@@ -278,6 +281,8 @@ async def exercise(
                         CacheEventRecord,
                         MediaAsset,
                         MediaUploadReceipt,
+                        User,
+                        UserAvatar,
                         MediaMirrorScan,
                         MediaMirrorDelivery,
                         SettingsAudit,
@@ -458,6 +463,9 @@ async def exercise(
                 runtime, config, target, client, epoch, asset, replica, storage
             )
             await exercise_new_upload(runtime, config, client, epoch, actor.id)
+            active_target = Destination(target.origin, target.token, CUSTOM_DIRECTORY)
+            await exercise_upload_rollback(runtime, config, client, epoch, actor.id, active_target)
+            await exercise_upload_continue(runtime, config, client, epoch, actor.id)
     finally:
         await runtime.close()
 
@@ -468,14 +476,20 @@ async def exercise_new_upload(
     payload = b"a new library upload, not an existing asset"
     upload = MediaUpload(filename="newly-uploaded.bin", upload_id=str(uuid4()))
     async with runtime.database.session() as session:
-        item = await MediaService(session, config).upload_media(upload, payload, actor)
+        service = MediaService(session, config)
+        pending = await service.start_upload_media(upload, payload, actor)
+        assert pending.status == "processing" and pending.item is None
+        step = next(step for step in pending.steps if step.id == MIRROR_SENDER + ".mirror")
+        assert step.completed == 0 and step.total == 1
     async with runtime.database.session() as session:
-        asset = await session.get(MediaAsset, UUID(item.id.removeprefix("media:")))
-        assert asset is not None and asset.status == "ready" and not item.reused
+        asset = await session.get(MediaAsset, uuid5(actor, upload.upload_id))
+        assert asset is not None and asset.status == "processing"
         key = asset.object_key
         row = await session.get(MediaMirrorDelivery, (NODE, epoch, key))
         assert row is not None and row.operation == "put"
         assert row.delivered_at is None and row.next_attempt_at <= now()
+        status = await MediaService(session, config).upload_status(upload.upload_id, actor)
+        assert status.status == "processing" and status.item is None
     assert (await client.get(f"{DEPLOYED_PREFIX}/{key}")).status_code == 404
 
     # No manual sync or history scan is needed for an asset uploaded with the hook enabled.
@@ -483,9 +497,103 @@ async def exercise_new_upload(
     assert result["scanned"] == 0 and result["delivered"] == 1
     received = await client.get(f"{DEPLOYED_PREFIX}/{key}")
     assert received.status_code == 200 and received.content == payload
+    await advance_uploads(config)
     async with runtime.database.session() as session:
         row = await session.get(MediaMirrorDelivery, (NODE, epoch, key))
         assert row is not None and row.delivered_at is not None
+        status = await MediaService(session, config).upload_status(upload.upload_id, actor)
+        assert status.status == "ready" and status.item is not None and not status.item.reused
+        step = next(step for step in status.steps if step.id == MIRROR_SENDER + ".mirror")
+        assert step.completed == step.total == 1 and step.status == "succeeded"
+
+
+async def advance_uploads(config: Settings) -> None:
+    # A workflow check is scheduled separately from the delivery acknowledgement.
+    await asyncio.sleep(1.1)
+    await reconcile_uploads(config)
+    # Compensation is a separate committed transition after the last failed check.
+    await reconcile_uploads(config)
+
+
+async def exercise_upload_rollback(
+    runtime: Runtime,
+    config: Settings,
+    client: httpx.AsyncClient,
+    epoch: UUID,
+    actor: UUID,
+    target: Destination,
+) -> None:
+    config = config.model_copy(
+        update={
+            "media_mirror": config.media_mirror.model_copy(
+                update={"upload_failure_policy": "rollback"}
+            )
+        }
+    )
+    storage = LocalObjectStorage(config.uploads_directory)
+    upload = MediaUpload(filename="rollback.bin", upload_id=str(uuid4()))
+    payload = b"an original to retract when its receiver acknowledgement is lost"
+    async with runtime.database.session() as session:
+        status = await MediaService(session, config).start_upload_media(upload, payload, actor)
+        assert status.status == "processing" and status.item is None
+    async with runtime.database.session() as session, session.begin():
+        asset = await session.get(MediaAsset, uuid5(actor, upload.upload_id))
+        assert asset is not None
+        key = asset.object_key
+        row = await session.get(MediaMirrorDelivery, (NODE, epoch, key))
+        assert row is not None
+        row.attempts = config.outbox.max_attempts - 1
+    (leased,) = await claim(runtime.database, config, epoch, [NODE], 1)
+    assert leased.object_key == key and leased.attempts == config.outbox.max_attempts
+    assert await send(client, leased, target, storage, 5) is None
+    assert (await client.get(f"{DEPLOYED_PREFIX}/{key}")).content == payload
+
+    # A final in-flight attempt is not exhausted until the worker releases its lease.
+    await advance_uploads(config)
+    async with runtime.database.session() as session:
+        status = await MediaService(session, config).upload_status(upload.upload_id, actor)
+        assert status.status == "processing" and status.item is None
+    assert await complete(runtime.database, config, leased, target, "receiver_timeout")
+    await advance_uploads(config)
+    async with runtime.database.session() as session:
+        status = await MediaService(session, config).upload_status(upload.upload_id, actor)
+        assert status.status == "failed" and status.item is None
+        row = await session.get(MediaMirrorDelivery, (NODE, epoch, key))
+        assert row and row.operation == "delete" and row.revision > leased.revision
+        assert row.delivered_at is None
+    assert not storage.path(key).exists()
+    assert not await complete(runtime.database, config, leased, target, None)
+    assert (await deliver(config))["delivered"] == 1
+    assert (await client.get(f"{DEPLOYED_PREFIX}/{key}")).status_code == 404
+
+
+async def exercise_upload_continue(
+    runtime: Runtime, config: Settings, client: httpx.AsyncClient, epoch: UUID, actor: UUID
+) -> None:
+    payload = b"an original kept when the receiver exhausts its attempts"
+    upload = MediaUpload(filename="retained.bin", upload_id=str(uuid4()))
+    async with runtime.database.session() as session:
+        status = await MediaService(session, config).start_upload_media(upload, payload, actor)
+        assert status.status == "processing" and status.item is None
+    async with runtime.database.session() as session, session.begin():
+        asset = await session.get(MediaAsset, uuid5(actor, upload.upload_id))
+        assert asset is not None
+        key = asset.object_key
+        row = await session.get(MediaMirrorDelivery, (NODE, epoch, key))
+        assert row is not None and row.lease is None
+        row.attempts, row.error = config.outbox.max_attempts, "receiver_timeout"
+    await advance_uploads(config)
+    async with runtime.database.session() as session, session.begin():
+        status = await MediaService(session, config).upload_status(upload.upload_id, actor)
+        assert status.status == "ready" and status.item is not None
+        step = next(step for step in status.steps if step.id == MIRROR_SENDER + ".mirror")
+        assert step.status == "warning" and step.completed == 0 and step.total == 1
+        assert LocalObjectStorage(config.uploads_directory).path(key).read_bytes() == payload
+        row = await session.get(MediaMirrorDelivery, (NODE, epoch, key))
+        assert row is not None and row.operation == "put" and row.delivered_at is None
+        row.attempts, row.next_attempt_at = 0, now()
+    assert (await deliver(config))["delivered"] == 1
+    assert (await client.get(f"{DEPLOYED_PREFIX}/{key}")).content == payload
 
 
 async def exercise_full_sync(

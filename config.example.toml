@@ -125,3 +125,6 @@ uploads_path = "./uploads"
 # base_url = "https://api.example.com/media" # 缺省 BACKEND_BASE_URL + /media
 
 # 媒体同步复用已配对节点的内部接收地址和后端到前端凭据，不单独配置目标。
+[media_mirror]
+# continue 保留原件并报告同步失败；rollback 撤销本次新上传并排队清理远端副本。
+upload_failure_policy = "continue"

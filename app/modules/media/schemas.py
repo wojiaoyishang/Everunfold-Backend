@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from app.core.schemas import PublicModel
+from app.modules.media.upload_schemas import UploadStatus
 
 
 class IconAsset(PublicModel):
@@ -79,6 +80,18 @@ class MediaUpload(PublicModel):
     purpose: Literal["library", "icon", "font"] = "library"
     filename: str = Field(min_length=1, max_length=160)
     upload_id: str = Field(pattern=r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+
+
+class MediaUploadRequest(MediaUpload):
+    defer: bool = False
+
+
+class MediaUploadStart(MediaUpload):
+    defer: Literal[True]
+
+
+class MediaUploadStatus(UploadStatus[MediaItem]):
+    pass
 
 
 class MediaLookup(PublicModel):

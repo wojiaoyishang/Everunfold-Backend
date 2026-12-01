@@ -54,7 +54,7 @@ async def receipt(
         and data["revision"] == row.revision
         and data.get("outcome") in ("applied", "duplicate", "stale")
     ):
-        if full_sync and data["outcome"] == "stale":
+        if (full_sync or row.operation == "put") and data["outcome"] == "stale":
             return "receiver_stale_receipt"
         return None
     return "invalid_receipt"
