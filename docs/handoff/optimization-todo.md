@@ -13,6 +13,7 @@
 - [x] **公开投影区分主题与媒体库 CDN。** 按[ADR 0202](../decisions/0202-public-resource-cdn-projection.md)发布 `settings-v1` 1.68.0；[回归](../../tests/test_cdn_settings.py)验证两类规则独立投递和站点设置写入边界。
 - [x] **验证新上传自动同步。** [配对回归](../../tests/test_paired_media_flow.py)验证同事务入队、无需补扫和实际落盘；[交接状态](STATUS.md#2026-11-30-媒体-cdn-路径与上传后投递)记录真实 Scheduler 与 Worker 的隔离时延。
 - [x] **新上传等待该文件的镜像回执。** [ADR 0203](../decisions/0203-media-upload-workflow.md)和[配对回归](../../tests/test_paired_media_flow.py)覆盖逐文件确认、等待、警告与回滚；既有数据库需显式迁移。
+- [x] **首次登记的后端插件默认停用。** [登记事务回归](../../tests/test_backend_plugins.py)覆盖旧禁用名单、新允许名单、同 ID 重装、投递和回滚；不改变已登记插件的启停。
 
 | 负责仓库 | 待办 | 第一件事 |
 | --- | --- | --- |

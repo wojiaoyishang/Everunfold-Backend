@@ -7,15 +7,32 @@ from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
 import pytest
+from sqlalchemy import select
 
+from app.core.config import Settings
+from app.core.database import Base, Database
 from app.core.i18n import i18n
 from app.core.plugins.definition import Plugin, PluginRuntime, define_plugin
 from app.core.plugins.loader import collect_plugins, discover_plugins, plugin_catalog
 from app.core.plugins.registry import PluginRegistry
-from app.core.plugins.state import CATALOG_KEY, provider_state
-from app.modules.settings.backend_plugins import validate_names
+from app.core.plugins.state import CATALOG_KEY, enabled_ids, provider_state
+from app.modules.auth.service import AuthFailure
+from app.modules.content.models import SiteSettings
+from app.modules.settings.backend_plugins import (
+    _prepare_activation,
+    install_backend_plugins,
+    validate_names,
+)
 from app.modules.settings.defaults import public_settings, stored_settings
 from app.modules.settings.extensions_schemas import ExtensionInventory
+from app.modules.settings.models import (
+    CacheEventRecord,
+    FrontendExtensionInventory,
+    FrontendNodeRegistry,
+    SettingsAudit,
+    SettingsDeliveryEvent,
+    TranslationOverride,
+)
 from app.modules.shortcodes.schemas import ShortcodeSource
 
 
@@ -168,9 +185,133 @@ def test_clean_install_keeps_deployed_plugins_disabled_until_explicitly_enabled(
     assert not provider_state(data, "cloudflare.turnstile")[0]
 
 
-def test_frontend_inventory_cannot_override_backend_or_custom_shortcodes() -> None:
-    from app.modules.auth.service import AuthFailure
+@pytest.mark.parametrize("enabled", [[], ["test.preapproved"]])
+def test_registration_does_not_override_explicit_preferences(enabled: list[str]) -> None:
+    extensions = {"enabled_plugins": enabled}
+    data: dict[str, Any] = {"extensions": extensions}
+    preferences = _prepare_activation(data, set(), {"test.fresh", "test.preapproved"})
+    assert data == {"extensions": extensions}
+    assert not preferences.enables("test.fresh")
+    assert preferences.enables("test.preapproved") == bool(enabled)
 
+
+def test_legacy_registration_defaults_to_disabled_without_changing_old_choices() -> None:
+    data: dict[str, Any] = {"extensions": {"disabled_plugins": ["test.off", "ui.off"]}}
+    previous = {"test.on", "test.off"}
+    current = previous | {"test.fresh"}
+    value = _prepare_activation(data, previous, current)
+    assert value.enables("test.on") and value.enables("ui.legacy")
+    assert value.disabled_plugins == ["test.fresh", "test.off", "ui.off"]
+
+    remaining = current - previous
+    _prepare_activation(data, current, remaining)
+    restored = _prepare_activation(data, remaining, current)
+    assert restored.enables("test.on")
+    assert restored.disabled_plugins == ["test.fresh", "test.off", "ui.off"]
+
+    default = _prepare_activation({}, set(), {"test.fresh"})
+    assert default.disabled_plugins == ["test.fresh"]
+
+
+def test_registration_publishes_defaults_atomically_and_is_idempotent(
+    disposable_postgres: str, test_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = Settings.model_validate(
+        {
+            **test_settings.model_dump(),
+            "database": {"url": disposable_postgres},
+            "frontends": {
+                "web": {
+                    "enabled": True,
+                    "settings_receiver_url": "https://receiver.example.test",
+                    "nextjs_to_fastapi_token_env": "TEST_FROM_WEB",
+                    "fastapi_to_nextjs_token_env": "TEST_TO_WEB",
+                }
+            },
+        }
+    )
+
+    def fixture_plugin(identity: str, *requires: str) -> tuple[Plugin, str]:
+        def setup(registry: PluginRegistry) -> None:
+            registry.shortcodes.register(
+                ShortcodeSource(name=identity.replace(".", ":"), title=identity, html="{{content}}")
+            )
+
+        return define_plugin(id=identity, title=identity, setup=setup, requires=requires), "0" * 64
+
+    active, inactive = (fixture_plugin(f"test.{name}") for name in ("active", "inactive"))
+    new = fixture_plugin("test.new", "test.inactive")
+    old_catalog = collect_plugins([active, inactive])
+    candidate = collect_plugins([active, inactive, new])
+
+    async def run() -> None:
+        database = Database(disposable_postgres)
+        try:
+            async with database.engine.begin() as connection:
+                await connection.run_sync(
+                    Base.metadata.create_all,
+                    tables=[
+                        Base.metadata.tables[model.__tablename__]
+                        for model in (
+                            SiteSettings,
+                            CacheEventRecord,
+                            FrontendExtensionInventory,
+                            FrontendNodeRegistry,
+                            SettingsAudit,
+                            SettingsDeliveryEvent,
+                            TranslationOverride,
+                        )
+                    ],
+                )
+            async with database.session() as session, session.begin():
+                session.add(
+                    SiteSettings(
+                        id=1,
+                        data={
+                            CATALOG_KEY: old_catalog.snapshot(),
+                            "extensions": {"disabled_plugins": ["test.inactive"]},
+                        },
+                    )
+                )
+            async with database.session() as session:
+                monkeypatch.setattr(
+                    "app.modules.settings.backend_plugins.plugin_catalog", lambda: candidate
+                )
+                assert await install_backend_plugins(session, config)
+                assert not await install_backend_plugins(session, config)
+                site = await session.get(SiteSettings, 1)
+                assert site is not None and site.generation == 2
+                assert enabled_ids(site.data) == {"test.active"}
+                delivery = (await session.scalars(select(SettingsDeliveryEvent))).one()
+                assert delivery.revision == 2
+                assert delivery.payload["value"]["extensions"]["disabled_plugins"] == [
+                    "test.inactive",
+                    "test.new",
+                ]
+                assert "test:new" not in {
+                    item["name"] for item in delivery.payload["value"]["shortcodes"]
+                }
+                assert (await session.scalars(select(SettingsAudit))).one().revision == 2
+
+            invalid = collect_plugins([fixture_plugin("test.active", "test.new"), inactive, new])
+            monkeypatch.setattr(
+                "app.modules.settings.backend_plugins.plugin_catalog", lambda: invalid
+            )
+            async with database.session() as session:
+                with pytest.raises(AuthFailure) as failed:
+                    await install_backend_plugins(session, config)
+                assert failed.value.code == 42298
+                await session.rollback()
+                site = await session.get(SiteSettings, 1)
+                assert site is not None and site.generation == 2
+                assert site.data[CATALOG_KEY] == candidate.snapshot()
+        finally:
+            await database.close()
+
+    asyncio.run(run())
+
+
+def test_frontend_inventory_cannot_override_backend_or_custom_shortcodes() -> None:
     for name in ("notice", "example:card", "custom:spoof"):
         manifest = ExtensionInventory.model_validate(
             {

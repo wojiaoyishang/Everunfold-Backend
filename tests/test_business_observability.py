@@ -1,12 +1,15 @@
 """Business hooks respect deployment state and report real outcomes without private data."""
 
 import asyncio
+import hashlib
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 
@@ -28,6 +31,7 @@ from app.modules.notifications.events import publish_event
 from app.modules.notifications.models import NotificationDelivery, NotificationRoute
 from app.modules.notifications.routing import EMAIL, IN_APP
 from app.modules.settings.backend_plugins import install_backend_plugins
+from app.modules.settings.extensions_router import router as extensions_router
 from tests.test_accounts import AccountsTest, headers, signed_in
 from tests.test_mail_delivery import preferences, smtp_server
 from tests.test_page_comments import approve, comment, comments, custom
@@ -35,6 +39,26 @@ from tests.test_page_comments import approve, comment, comments, custom
 business_database = comments
 
 PLUGIN_ID = "core.business-observability"
+
+
+def test_business_plugin_preview_is_served_from_its_package() -> None:
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "app/plugins/business_observability/assets/preview.webp"
+    )
+    image = path.read_bytes()
+    digest = hashlib.sha256(image).hexdigest()
+    plugin = next(item for item in plugin_catalog().plugins if item.info.id == PLUGIN_ID)
+    assert plugin.info.preview == f"/v1/extensions/artwork/{PLUGIN_ID}/preview.{digest}.webp"
+
+    app = FastAPI()
+    app.include_router(extensions_router)
+    with TestClient(app) as client:
+        response = client.get(plugin.info.preview)
+    assert response.status_code == 200
+    assert response.content == image
+    assert response.headers["content-type"] == "image/webp"
+    assert "immutable" in response.headers["cache-control"]
 
 
 def test_business_hook_checks_activation_and_isolates_handler_errors(
