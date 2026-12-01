@@ -40,7 +40,7 @@ class AiWritingRequest(Base):
             "status IN ('queued', 'running', 'succeeded', 'failed', 'unknown')", name="status"
         ),
         Index("ix_ai_writing_requests_status_created_at", "status", "created_at"),
-        Index("ix_ai_writing_requests_actor_created_at", "actor_id", "created_at"),
+        Index("ix_ai_writing_requests_actor_id_created_at", "actor_id", "created_at"),
         Index("ix_ai_writing_requests_finished_at", "finished_at"),
     )
 

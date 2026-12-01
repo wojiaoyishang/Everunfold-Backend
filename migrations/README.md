@@ -1,6 +1,6 @@
 # 显式数据库迁移
 
-项目根执行`uv run --locked alembic -c migrations/alembic.ini upgrade head`。连接来自显式加载器的`CONFIG_FILE`/`DATABASE_URL`，凭据不进Alembic配置；服务启动不调用迁移或`create_all()`。当前head为`0024_page_internal_metadata`。
+项目根执行`uv run --locked alembic -c migrations/alembic.ini upgrade head`。连接来自显式加载器的`CONFIG_FILE`/`DATABASE_URL`，凭据不进Alembic配置；服务启动不调用迁移或`create_all()`。当前目标版本见[数据库就绪检查](../app/core/database.py)和 `alembic heads`。显式升级读取历史脚本，支持仅安装宿主的部署。开发时执行 `alembic check` 或自动生成迁移，会加载[完整 ORM 元数据](model_metadata.py)，请使用包含内置插件的源码检出。
 
 完整顺序见`versions/`：0001–0018已覆盖公开内容、登录、设置、媒体、草稿/发布、协同、字体、短代码、版本合并和多语言。账号阶段新增：
 

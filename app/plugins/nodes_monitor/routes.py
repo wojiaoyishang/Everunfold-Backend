@@ -19,12 +19,12 @@ from app.core.query_cache_schemas import QueryCacheReportRequest
 from app.core.responses import JSONResponseFail, JSONResponseSuccess
 from app.core.runtime import Runtime
 from app.modules.auth.service import AuthFailure
+from app.modules.settings.node_deployment_schemas import DeploymentNodeChange
+from app.modules.settings.node_management import manage_node
 from app.modules.settings.nodes_monitor_status import read_status
 from app.modules.settings.nodes_schemas import MonitorStatus
 from app.modules.settings.sync_access import SYNC_WINDOWS, read_sync_access
 
-from .deployment_schemas import DeploymentNodeChange
-from .management import manage_node
 from .security import COOKIE_NAME, LOGIN_WINDOW, MonitorAccess
 
 PREFIX = "/_nodes"

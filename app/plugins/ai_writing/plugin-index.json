@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "source": "3b62a2d74b190746ec285b26dab125b79671ed6d8d3cfc917a197447c52d2af1",
+  "source": "9fae407b5e89cf01ad6acea776ed908aa94a99c562a8ffe56ee6137852909130",
   "info": {
     "version": "1.1.0",
     "author": "Everunfold",
@@ -11,7 +11,7 @@
     "id": "core.ai-writing",
     "title": "AI 写作助手",
     "description": "在后台为摘要、搜索与分享等字段生成待审阅的文字。",
-    "build": "c5b1dbc51b99f99c2f088dde9fa1eaf855201f3240b9768ab8b74ce9c7b823ce",
+    "build": "f758f9d11113f704bc2eeb49c87922c735774e88e0214a8f0eaa701cbd0b58f2",
     "page_ids": [],
     "components": [],
     "shortcodes": [],

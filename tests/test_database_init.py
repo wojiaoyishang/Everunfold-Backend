@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -26,6 +27,91 @@ from app.modules.content.models import Comment, CommentLike, Content
 def test_runtime_schema_revision_matches_alembic_head() -> None:
     config = Config(str(Path(__file__).resolve().parents[1] / "migrations" / "alembic.ini"))
     assert ScriptDirectory.from_config(config).get_heads() == [SCHEMA_REVISION]
+
+
+def test_minimal_install_can_mount_api_and_apply_historical_revisions(
+    tmp_path: Path, disposable_postgres: str
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    shutil.copytree(
+        root / "app",
+        tmp_path / "app",
+        ignore=lambda directory, files: {
+            name
+            for name in files
+            if name == "__pycache__" or (name == "plugins" and Path(directory) == root / "app")
+        },
+    )
+    plugins = tmp_path / "app/plugins"
+    plugins.mkdir()
+    (plugins / "__init__.py").touch()
+    shutil.copytree(
+        root / "migrations", tmp_path / "migrations", ignore=shutil.ignore_patterns("__pycache__")
+    )
+    script = """
+import asyncio
+import os
+import sys
+from pathlib import Path
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import text
+from app.core.config import Settings
+from app.core.database import Database, SCHEMA_REVISION
+from app.entrypoints.api import create_app
+from app.modules.settings.node_management import manage_node
+
+settings = Settings.model_validate({
+    "BACKEND_BASE_URL": "http://127.0.0.1:8000",
+    "database": {"url": os.environ["CHECK_DATABASE"]},
+    "redis": {"url": "redis://127.0.0.1:1/0", "namespace_scope": "test-minimal"},
+})
+assert "/v1/auth/session" in create_app(settings).openapi()["paths"]
+config = Config(str(Path("migrations/alembic.ini").resolve()))
+config.attributes["settings"] = settings
+command.upgrade(config, "head")
+
+async def check():
+    database = Database(settings.database.url.get_secret_value())
+    try:
+        async with database.session_factory() as session:
+            current = await session.scalar(text("SELECT version_num FROM alembic_version"))
+            assert current == SCHEMA_REVISION
+            for table in ("ai_writing_settings", "glossary_hooks", "media_mirror_scans"):
+                assert await session.scalar(text("SELECT to_regclass(:name)"), {"name": table})
+    finally:
+        await database.close()
+asyncio.run(check())
+assert not any(name.startswith("app.plugins.") for name in sys.modules)
+"""
+    subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=tmp_path,
+        check=True,
+        env={**os.environ, "PYTHONPATH": str(tmp_path), "CHECK_DATABASE": disposable_postgres},
+    )
+
+    # Developer schema comparison in a full checkout must still see the optional tables.
+    compare = """
+import os
+from alembic import command
+from alembic.config import Config
+from app.core.config import load_settings
+from app.core.database import Base
+config = Config("migrations/alembic.ini")
+config.attributes["settings"] = load_settings(
+    "config.example.toml", environ={"DATABASE_URL": os.environ["CHECK_DATABASE"]}
+)
+command.check(config)
+assert {"ai_writing_settings", "glossary_hooks", "media_mirror_scans", "shortcode_regions",
+    "shortcode_region_passwords"} <= Base.metadata.tables.keys()
+"""
+    subprocess.run(
+        [sys.executable, "-c", compare],
+        cwd=root,
+        check=True,
+        env={**os.environ, "PYTHONPATH": str(root), "CHECK_DATABASE": disposable_postgres},
+    )
 
 
 @pytest.mark.parametrize(

@@ -7,10 +7,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from listener_address import listener_host  # noqa: E402
-
 from app.core.config import configuration_path, load_settings  # noqa: E402
 from app.core.deployment_config import read_deployment  # noqa: E402
+from deploy.listener_address import listener_host  # noqa: E402
 
 
 def main() -> None:
