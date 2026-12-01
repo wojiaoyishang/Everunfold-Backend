@@ -19,6 +19,7 @@ from app.core.plugins.loader import (
     collect_plugins,
     directory_digest,
     plugin_folders,
+    unresolved_requirements,
 )
 from app.core.plugins.media_uploads import MediaUploadStep
 from app.modules.captcha.providers import CaptchaProvider
@@ -35,9 +36,11 @@ def read_package(folder: Path, package: str) -> LoadedPlugin:
     if index.is_symlink() or not index.is_file():
         raise ValueError(f"Missing release index for {folder.name}")
     data = json.loads(index.read_text(encoding="utf-8"))
-    if data["format"] != 1 or data["source"] != directory_digest(folder):
+    if data["format"] != 1:
         raise ValueError(f"Stale release index for {folder.name}")
     info = BackendPluginInfo.model_validate(data["info"])
+    if data["source"] != directory_digest(folder):
+        raise ValueError(f"Stale release index for {info.id} ({folder})")
     preview = data["preview"]
     artwork = read_artwork(folder, preview) if preview.startswith("asset:") else None
 
@@ -145,6 +148,7 @@ def read_package(folder: Path, package: str) -> LoadedPlugin:
 
 def read_packages(root: Path, package: str = "app.plugins") -> PluginCatalog:
     pending: dict[str, LoadedPlugin] = {}
+    folders: dict[str, Path] = {}
     invalid: list[str] = []
     for folder in plugin_folders(root, package):
         try:
@@ -154,15 +158,22 @@ def read_packages(root: Path, package: str = "app.plugins") -> PluginCatalog:
             logger.warning("Skipping backend plugin %s: %s", folder.name, error)
             continue
         if item.info.id in pending:
-            raise ValueError(f"Duplicate backend plugin: {item.info.id}")
+            raise ValueError(
+                f"Duplicate backend plugin: {item.info.id} ({folders[item.info.id]} and {folder})"
+            )
         pending[item.info.id] = item
+        folders[item.info.id] = folder
     ordered: dict[str, LoadedPlugin] = {}
     while pending:
         ready = sorted(k for k, v in pending.items() if set(v.info.requires) <= ordered.keys())
         if not ready:
             invalid.extend(pending)
-            logger.warning("Unresolved plugin dependencies: %s", ", ".join(sorted(pending)))
+            unresolved = unresolved_requirements(
+                ((f"{key} ({folders[key]})", item.info.requires) for key, item in pending.items()),
+                ordered.keys(),
+            )
+            logger.warning("Unresolved plugin dependencies: %s", unresolved)
             break
         for key in ready:
             ordered[key] = pending.pop(key)
-    return PluginCatalog(tuple(ordered.values()), tuple(invalid))
+    return PluginCatalog(tuple(ordered.values()), tuple(invalid), folders)

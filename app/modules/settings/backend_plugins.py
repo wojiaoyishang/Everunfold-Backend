@@ -60,11 +60,7 @@ async def install_backend_plugins(
     session: AsyncSession, config: Settings, *, commit: bool = True
 ) -> bool:
     catalog = plugin_catalog()
-    if catalog.invalid_packages:
-        raise ValueError(
-            "Rebuild the release index before registering backend plugins: "
-            + ", ".join(catalog.invalid_packages)
-        )
+    catalog.validate_registration()
     await lock_references(session)
     service = SettingsService(session, config)
     site = await service.site(locked=True)

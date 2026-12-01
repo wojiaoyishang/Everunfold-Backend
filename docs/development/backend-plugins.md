@@ -36,6 +36,18 @@ class MyPlugin(Plugin):
 plugin = MyPlugin()
 ```
 
+首次试用可在后端根目录新建 `app/plugins/custom_note/plugin.py`，只保存上面的代码。默认 Git 规则会忽略这个自定义插件目录。用以下命令构建并预览登记结果。
+
+```sh
+uv run --locked python -m tools.build_plugin_indexes
+uv run --locked python -m tools.build_plugin_indexes --check
+uv run --locked python -m tools.register_backend_plugins
+```
+
+前两条命令分别写入和核对发布索引。第三条命令读取索引，输出中应有 `example.note 1.0.0: 1 shortcodes`。首次显式登记后插件处于停用状态，同一版本再次登记时显示目录未变更。
+
+构建错误显示插件目录及能确定的稳定 ID。短代码名称或 UUID 跨插件重复时，错误列出冲突的值和双方目录。先修正声明，再重新构建整个目录。构建器在替换文件前完成全部插件的声明和索引准备，写入报错时恢复本轮已替换的索引。同一检出的并发构建和检查按顺序执行。进程被强制结束后可直接重新构建并检查整份目录。分别构建的插件安装到一起时，静态登记会用已发布的描述再次检查贡献归属。索引缺失、过期或贡献重复时，预览以非零状态退出，显式登记保留已保存的目录。
+
 函数形式为define_plugin(id="example.note", title="笔记", setup=setup)，可传version、description、author、requires和异步startup/shutdown函数。类形式覆盖同名方法即可。requires为稳定插件ID元组；接口代号api_version当前为1。依赖缺失、循环、重复ID/名称/提供方、无效模板、异步setup均明确失败，注册结果不会部分发布。
 
 ## 已实现的注册方法

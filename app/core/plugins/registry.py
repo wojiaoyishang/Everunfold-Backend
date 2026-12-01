@@ -69,7 +69,7 @@ class CaptchaRegistry:
             or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_.:-]{0,127}", provider.widget)
             or not inspect.iscoroutinefunction(provider.verify)
         ):
-            raise ValueError("Invalid CAPTCHA provider")
+            raise ValueError(f"Invalid CAPTCHA provider: {getattr(provider, 'id', None)}")
         self._items.append(provider)
 
 
@@ -89,7 +89,7 @@ class LocaleRegistry:
                 or not isinstance(value, str)
                 or key in existing
             ):
-                raise ValueError("Invalid or duplicate plugin translation")
+                raise ValueError(f"Invalid or duplicate plugin translation: {locale}.{key}")
             existing[key] = value
 
 
@@ -105,7 +105,7 @@ class TaskRegistry:
         if not definition.id.startswith(self.owner.id + ".") or any(
             x.id == definition.id for x in self.items
         ):
-            raise ValueError("Task ID must be unique within its plugin namespace")
+            raise ValueError(f"Task ID must be unique within its plugin namespace: {definition.id}")
         self.items.append(definition)
 
 
@@ -125,7 +125,7 @@ class NotificationRegistry:
             or not inspect.iscoroutinefunction(platform.deliver)
             or any(item.id == platform.id for item in self.items)
         ):
-            raise ValueError("Invalid notification platform")
+            raise ValueError(f"Invalid notification platform: {getattr(platform, 'id', None)}")
         self.items.append(platform)
 
     def register_event(self, definition: NotificationEventDefinition) -> None:
@@ -147,7 +147,10 @@ class NotificationRegistry:
             or len(set(definition.variables)) != len(definition.variables)
             or any(item.id == definition.id for item in self.events)
         ):
-            raise ValueError("Invalid or duplicate notification event in plugin namespace")
+            raise ValueError(
+                "Invalid or duplicate notification event in plugin namespace: "
+                f"{getattr(definition, 'id', None)}"
+            )
         for key in definition.variables:
             if (
                 not re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){0,3}", key)
@@ -155,7 +158,7 @@ class NotificationRegistry:
                 or key.split(".", 1)[0] in {"event", "site", "recipient", "mail", "verification"}
                 or any(other.startswith(key + ".") for other in definition.variables)
             ):
-                raise ValueError("Invalid notification event variable")
+                raise ValueError(f"Invalid notification event variable: {definition.id} ({key})")
         self.events.append(definition)
 
 
@@ -221,7 +224,7 @@ class MediaUploadRegistry:
                 inspect.iscoroutinefunction(func) for func in (step.start, step.check, step.cleanup)
             )
         ):
-            raise ValueError("Invalid or duplicate media upload step")
+            raise ValueError(f"Invalid or duplicate media upload step: {getattr(step, 'id', None)}")
         self.items.append(step)
 
 

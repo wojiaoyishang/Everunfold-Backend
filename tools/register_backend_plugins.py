@@ -33,7 +33,11 @@ def main() -> None:
         "--apply", action="store_true", help="Persist declarations and enqueue public settings"
     )
     args = parser.parse_args()
-    catalog = plugin_catalog()
+    try:
+        catalog = plugin_catalog()
+        catalog.validate_registration()
+    except ValueError as error:
+        parser.exit(1, f"{error}\n")
     for plugin in catalog.plugins:
         declarations = plugin.runtime_manifest or {}
         print(

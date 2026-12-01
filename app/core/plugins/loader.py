@@ -5,9 +5,9 @@ import importlib
 import inspect
 import json
 import re
-from collections.abc import AsyncIterator, Callable, Iterable, Mapping
-from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import asdict, dataclass
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping, Set
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
+from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from types import MappingProxyType
@@ -61,6 +61,17 @@ class LoadedPlugin:
 class PluginCatalog:
     plugins: tuple[LoadedPlugin, ...]
     invalid_packages: tuple[str, ...] = ()
+    _source_folders: Mapping[str, Path] | None = field(default=None, compare=False, repr=False)
+
+    def validate_registration(self) -> None:
+        if self.invalid_packages:
+            raise ValueError(
+                "Rebuild the release index before registering backend plugins: "
+                + ", ".join(self.invalid_packages)
+            )
+        owners: dict[tuple[str, str], str] = {}
+        for item in self.plugins:
+            _claim_contributions(owners, item, _location(item.info.id, self._source_folders))
 
     def snapshot(self) -> list[dict[str, Any]]:
         return [
@@ -102,78 +113,113 @@ class PluginCatalog:
             yield
 
 
+@contextmanager
+def build_context(location: str | None) -> Iterator[None]:
+    """Attach the known package location to errors from trusted author code."""
+    try:
+        yield
+    except Exception as error:
+        if location is None:
+            raise
+        raise ValueError(f"{location}: {error}") from error
+
+
+def _location(identity: str, folders: Mapping[str, Path] | None) -> str:
+    folder = folders.get(identity) if folders else None
+    return f"{identity} ({folder})" if folder else identity
+
+
+def _claim_contributions(
+    owners: dict[tuple[str, str], str], item: LoadedPlugin, location: str
+) -> None:
+    def claim(kind: str, identity: str) -> None:
+        key = (kind, identity)
+        if key in owners:
+            raise ValueError(f"Duplicate {kind}: {identity} ({owners[key]} and {location})")
+        owners[key] = location
+
+    for code in item.shortcodes:
+        claim("backend shortcode ID", code.id)
+        claim("backend shortcode name", code.source.name)
+    for provider in item.captcha:
+        claim("CAPTCHA provider", provider.id)
+    for platform in item.notifications:
+        claim("notification platform", platform.id)
+    for event in item.notification_events:
+        claim("notification event", event.id)
+
+
+def unresolved_requirements(
+    pending: Iterable[tuple[str, Iterable[str]]], available: Set[str]
+) -> str:
+    return "; ".join(
+        f"{owner} requires {', '.join(sorted(set(requires) - available))}"
+        for owner, requires in sorted(pending)
+    )
+
+
 def collect_plugins(
     entries: Iterable[tuple[Plugin, str]],
     *,
     artwork: Mapping[str, PluginArtwork] | None = None,
     resolved_dependencies: Iterable[str] = (),
+    source_folders: Mapping[str, Path] | None = None,
 ) -> PluginCatalog:
     previews = artwork or {}
     satisfied = set(resolved_dependencies)
     pending: dict[str, tuple[Plugin, BackendPluginInfo]] = {}
     for plugin, digest in entries:
-        if not isinstance(plugin, Plugin) or plugin.api_version != 1:
+        if not isinstance(plugin, Plugin):
             raise ValueError("Unsupported backend plugin interface")
-        preview = previews.get(plugin.id)
-        info = BackendPluginInfo(
-            id=plugin.id,
-            title=plugin.title,
-            version=plugin.version,
-            description=plugin.description,
-            author=plugin.author,
-            homepage=plugin.homepage,
-            license=plugin.license,
-            preview=f"/v1/extensions/artwork/{plugin.id}/{preview.filename}"
-            if preview
-            else plugin.preview,
-            readme=plugin.readme,
-            requires=list(plugin.requires),
-            build=digest,
-        )
+        with build_context(_location(plugin.id, source_folders) if source_folders else None):
+            if plugin.api_version != 1:
+                raise ValueError("Unsupported backend plugin interface")
+            preview = previews.get(plugin.id)
+            info = BackendPluginInfo(
+                id=plugin.id,
+                title=plugin.title,
+                version=plugin.version,
+                description=plugin.description,
+                author=plugin.author,
+                homepage=plugin.homepage,
+                license=plugin.license,
+                preview=f"/v1/extensions/artwork/{plugin.id}/{preview.filename}"
+                if preview
+                else plugin.preview,
+                readme=plugin.readme,
+                requires=list(plugin.requires),
+                build=digest,
+            )
         if info.id in pending:
             raise ValueError(f"Duplicate backend plugin: {info.id}")
         pending[info.id] = plugin, info
     completed: list[LoadedPlugin] = []
-    ids: set[str] = set()
-    names: set[str] = set()
-    providers: set[str] = set()
-    notification_platforms: set[str] = set()
-    notification_events: set[str] = set()
+    owners: dict[tuple[str, str], str] = {}
     while pending:
         ready = sorted(key for key, (_, info) in pending.items() if set(info.requires) <= satisfied)
         if not ready:
-            raise ValueError(
-                "Missing or cyclic backend plugin dependencies: " + ", ".join(sorted(pending))
+            unresolved = unresolved_requirements(
+                (
+                    (_location(key, source_folders), info.requires)
+                    for key, (_, info) in pending.items()
+                ),
+                satisfied,
             )
+            raise ValueError("Missing or cyclic backend plugin dependencies: " + unresolved)
         for key in ready:
             plugin, info = pending.pop(key)
             satisfied.add(key)
             registry = PluginRegistry(key)
-            try:
-                result = cast(Callable[[PluginRegistry], object], plugin.setup)(registry)
-                if result is not None:
-                    if inspect.iscoroutine(result):
-                        result.close()
-                    raise ValueError(f"Plugin setup must be synchronous: {key}")
-            finally:
-                registry.close()
-            for code in registry.shortcodes._items:
-                if code.id in ids or code.source.name in names:
-                    raise ValueError(f"Duplicate backend shortcode: {code.source.name}")
-                ids.add(code.id)
-                names.add(code.source.name)
-            for provider in registry.captcha._items:
-                if provider.id in providers:
-                    raise ValueError(f"Duplicate CAPTCHA provider: {provider.id}")
-                providers.add(provider.id)
-            for platform in registry.notifications.items:
-                if platform.id in notification_platforms:
-                    raise ValueError(f"Duplicate notification platform: {platform.id}")
-                notification_platforms.add(platform.id)
-            for event in registry.notifications.events:
-                if event.id in notification_events:
-                    raise ValueError(f"Duplicate notification event: {event.id}")
-                notification_events.add(event.id)
+            location = _location(key, source_folders)
+            with build_context(location if source_folders else None):
+                try:
+                    result = cast(Callable[[PluginRegistry], object], plugin.setup)(registry)
+                    if result is not None:
+                        if inspect.iscoroutine(result):
+                            result.close()
+                        raise ValueError(f"Plugin setup must be synchronous: {key}")
+                finally:
+                    registry.close()
             info.tasks = [item.id for item in registry.tasks.items]
             info.shortcodes = [item.source.name for item in registry.shortcodes._items]
             info.captcha_providers = [item.id for item in registry.captcha._items]
@@ -226,32 +272,32 @@ def collect_plugins(
             info.build = hashlib.sha256(
                 json.dumps(fingerprint, sort_keys=True).encode()
             ).hexdigest()
-            completed.append(
-                LoadedPlugin(
-                    tuple(registry.routes.items),
-                    registry.router,
-                    tuple(registry.tasks.items),
-                    plugin,
-                    info,
-                    tuple(registry.shortcodes._items),
-                    tuple(registry.captcha._items),
-                    tuple(registry.notifications.items),
-                    MappingProxyType(
-                        {
-                            locale: MappingProxyType(messages.copy())
-                            for locale, messages in registry.locales._items.items()
-                        }
-                    ),
-                    cache_event_handler=registry.cache_events.handler,
-                    notification_events=tuple(registry.notifications.events),
-                    artwork=previews.get(key),
-                    business_handler=registry.business_events.handler,
-                    media_event_handler=registry.media_events.handler,
-                    media_upload_steps=tuple(registry.media_uploads.items),
-                    general_settings=tuple(registry.general_settings.callbacks),
-                )
+            item = LoadedPlugin(
+                tuple(registry.routes.items),
+                registry.router,
+                tuple(registry.tasks.items),
+                plugin,
+                info,
+                tuple(registry.shortcodes._items),
+                tuple(registry.captcha._items),
+                tuple(registry.notifications.items),
+                MappingProxyType(
+                    {
+                        locale: MappingProxyType(messages.copy())
+                        for locale, messages in registry.locales._items.items()
+                    }
+                ),
+                cache_event_handler=registry.cache_events.handler,
+                notification_events=tuple(registry.notifications.events),
+                artwork=previews.get(key),
+                business_handler=registry.business_events.handler,
+                media_event_handler=registry.media_events.handler,
+                media_upload_steps=tuple(registry.media_uploads.items),
+                general_settings=tuple(registry.general_settings.callbacks),
             )
-    return PluginCatalog(tuple(completed))
+            _claim_contributions(owners, item, location)
+            completed.append(item)
+    return PluginCatalog(tuple(completed), _source_folders=source_folders)
 
 
 def directory_digest(directory: Path) -> str:
@@ -280,23 +326,47 @@ def plugin_folders(root: Path, package: str) -> Iterable[Path]:
             or entry.is_symlink()
             or entry.parent.is_symlink()
         ):
-            raise ValueError("Invalid backend plugin directory")
+            raise ValueError(f"Invalid backend plugin directory: {entry.parent}")
         yield entry.parent
+
+
+@dataclass(frozen=True)
+class CompiledPackage:
+    folder: Path
+    source_digest: str
+    plugin: LoadedPlugin
+
+
+def compile_packages(root: Path, package: str) -> list[CompiledPackage]:
+    """Read trusted source once, then run setup in dependency order."""
+    folders: dict[str, Path] = {}
+    entries: dict[str, tuple[Plugin, str]] = {}
+    artwork: dict[str, PluginArtwork] = {}
+    for folder in plugin_folders(root, package):
+        with build_context(str(folder)):
+            module = importlib.import_module(f"{package}.{folder.name}.plugin")
+            plugin = getattr(module, "plugin", None)
+            if not isinstance(plugin, Plugin):
+                raise ValueError("Entry must export a Plugin object")
+        with build_context(f"{plugin.id} ({folder})"):
+            if plugin.id in folders:
+                raise ValueError(
+                    f"Duplicate backend plugin: {plugin.id} also in {folders[plugin.id]}"
+                )
+            folders[plugin.id] = folder
+            entries[plugin.id] = plugin, directory_digest(folder)
+            if plugin.preview.startswith("asset:"):
+                artwork[plugin.id] = read_artwork(folder, plugin.preview)
+    catalog = collect_plugins(entries.values(), artwork=artwork, source_folders=folders)
+    return [
+        CompiledPackage(folders[item.info.id], entries[item.info.id][1], item)
+        for item in catalog.plugins
+    ]
 
 
 def discover_plugins(root: Path, package: str = "app.plugins") -> PluginCatalog:
     """Compile SDK declarations in the trusted, offline package builder only."""
-    entries: list[tuple[Plugin, str]] = []
-    artwork: dict[str, PluginArtwork] = {}
-    for folder in plugin_folders(root, package):
-        module = importlib.import_module(f"{package}.{folder.name}.plugin")
-        plugin = getattr(module, "plugin", None)
-        if not isinstance(plugin, Plugin):
-            raise ValueError(f"Entry must export a Plugin object: {folder.name}")
-        entries.append((plugin, directory_digest(folder)))
-        if plugin.preview.startswith("asset:"):
-            artwork[plugin.id] = read_artwork(folder, plugin.preview)
-    return collect_plugins(entries, artwork=artwork)
+    return PluginCatalog(tuple(item.plugin for item in compile_packages(root, package)))
 
 
 @lru_cache(maxsize=1)
