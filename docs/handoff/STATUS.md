@@ -6,6 +6,8 @@
 
 [跨端回归](../../tests/test_paired_media_flow.py)在隔离 PostgreSQL 和实际前端接收器验证入队不可用、确认后可用、最后一次投递租约未释放仍等待、丢失确认后的回退清理、继续策略与后续重试。未推送、未在生产迁移，本轮跳过 AOCI。
 
+[多步骤回归](../../tests/test_media_upload_workflow.py)验证清理失败会重试，清理完成后下一步不继承旧提示。另在隔离 PostgreSQL、Redis 启动实际 API、Scheduler、Celery Worker，确认 API 重启后无须重传即可续跑，任务完成后才发出链接。更广的定时内容进程用例未通过其内容可见性断言。
+
 ## 2026-12-01 公开资源 CDN 分发
 
 [ADR 0202](../decisions/0202-public-resource-cdn-projection.md)新增独立主题前缀，`settings-v1` 升至 `1.68.0`。有效媒体 CDN 和主题规则随公开设置投递，媒体根只取已有公开地址；原件存储、回源接口、上传同步及权限不变。部署先升级前端接收契约，旧配置可直接重新同步，不需要迁移数据库或重填。

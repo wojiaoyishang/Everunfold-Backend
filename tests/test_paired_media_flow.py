@@ -75,6 +75,7 @@ from app.plugins.media_mirror_sender.outbox import (
     stage_media_change,
 )
 from app.plugins.media_mirror_sender.transport import send
+from app.plugins.media_mirror_sender.upload_step import start as start_mirror_upload
 from app.plugins.media_mirror_sender.worker import claim, complete, deliver
 
 NODE = "paired-test"
@@ -323,9 +324,11 @@ async def exercise(
             )
         async with db.session() as s:
             await stage_media_change(s, asset, "put", config)
+            assert not await s.scalar(select(MediaMirrorDelivery))
+            assert await start_mirror_upload(s, asset, config) is not None
             await s.rollback()
             assert not await s.scalar(select(MediaMirrorDelivery))
-            await stage_media_change(s, asset, "put", config)
+            assert await start_mirror_upload(s, asset, config) is not None
             await s.commit()
         assert (await deliver(config))["processed"] == 0  # Desired but not yet acknowledged.
         assert not destination_file.exists()
@@ -657,7 +660,7 @@ async def exercise_full_sync(
         late = fixture_asset("late.bin")
         session.add(late)
         await session.flush()
-        await stage_media_change(session, late, "put", config)
+        assert await start_mirror_upload(session, late, config) is not None
         removed = await session.merge(removed)
         removed.deleted_at = now()
         removed.revision += 1

@@ -203,6 +203,7 @@ async def advance(
                 save(receipt, workflow, current + CLEANUP_RETRY)
                 return
             step.status = "warning"
+            workflow.message = ""
 
     asset.status, workflow.phase = "ready", "ready"
     workflow.message = ""

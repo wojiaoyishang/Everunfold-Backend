@@ -83,7 +83,8 @@ async def enqueue(
 async def stage_media_change(
     session: AsyncSession, media: MediaAsset, operation: Operation, settings: Settings
 ) -> None:
-    if media.storage_id != "local" or media.status != "ready":
+    # First delivery belongs to the upload step. Do not add new targets after its receipt.
+    if operation == "put" or media.storage_id != "local" or media.status != "ready":
         return
     site = await session.get(SiteSettings, 1)
     if site is not None:
