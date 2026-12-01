@@ -20,7 +20,7 @@
 | 负责仓库 | 待办 | 第一件事 |
 | --- | --- | --- |
 | Everunfold-Deploy | [DEP-01 至 DEP-09](https://github.com/wojiaoyishang/Everunfold-Deploy/blob/main/docs/handoff/optimization-todo.md) | 在具备用户级 systemd 的隔离机完成原生首次启动验收，再验证候选版本就绪与恢复。 |
-| Everunfold-Backend | 本页 BE-01 至 BE-05、跨仓 QA-01 | 继续完善插件作者的离线登记诊断，消化测试类型检查遗留。 |
+| Everunfold-Backend | 本页 BE-01 至 BE-05、跨仓 QA-01 | BE-01 至 BE-05 已完成。QA-01 跟踪服务级持续验收和遗留测试的严格类型检查。 |
 | Everunfold-Frontend | [前端清单及验收记录](https://github.com/wojiaoyishang/Everunfold-Frontend/blob/main/docs/handoff/optimization-todo.md) | FE-01 至 FE-05 已完成，后续优化和浏览器验收见前端清单。 |
 
 三个独立检出的清单位置都是 `docs/handoff/optimization-todo.md`。上表的跨仓链接对应各仓 `main`，本地交付不依赖推送。
@@ -41,7 +41,7 @@
 - [x] **BE-02 · P1 · 让 UTF-8 资源读取不依赖操作系统区域设置。** [语言包加载器](../../app/core/i18n.py#L44)以二进制读取标准 TOML、以 UTF-8 读取 JSON；运营和页面契约导出也固定 UTF-8/LF。没有改变用户上传内容。
   **验收：** Windows 默认中文代码页、不设置 `PYTHONUTF8` 能加载中英文语言包并完成公开接口测试；Linux 也通过。记录真实文件路径，但错误信息不回显私有配置。
 - [x] **BE-03 · 基础发行与插件的依赖边界。** 节点配对和持久化术语发现由宿主负责。维护、AI 写作和公共快照共用宿主的术语记录。常规升级直接运行历史迁移。开发时的完整 ORM 清单补齐两个短代码区域表，并与已迁移的 AI 写作索引名称对齐。部署控制台 UI 仍由其独立部署开关装配。[移除所有可选包后的空库升级回归](../../tests/test_database_init.py)覆盖 API 装配、核心配对入口、Alembic head 及历史插件表。
-- [ ] **BE-04 · 插件作者的首次登记诊断。** [示例卡片](../../app/plugins/example_cards/plugin.py)、[Google 验证码](../../app/plugins/captcha_google/captcha.py)和 [Turnstile](../../app/plugins/captcha_turnstile/captcha.py)都使用公开 SDK。待在工作树受 Git 忽略的自定义目录，从空目录验证单文件模板，并让离线检查能同时标明错误目录、插件 ID 及冲突贡献。[作者指南](../development/backend-plugins.md)
+- [x] **BE-04 · 插件作者首次登记。** [构建器](../../app/core/plugins/package_build.py)沿用同一次发现得到的目录、声明和摘要，重复贡献列出双方及具体名称或 UUID。索引先整体校验再发布，单个文件替换报错可恢复旧索引。按[作者指南](../development/backend-plugins.md)在默认忽略的独立目录仅放一个 `plugin.py`，已通过真实命令的构建、静态预览及 PostgreSQL 显式登记。[回归](../../tests/test_plugin_build.py)也覆盖新包默认停用、再次登记幂等、进程中断后重建及并发检查。
 - [x] **BE-05 · 按用例拆分术语服务。** 词条管理保留在 [service](../../app/plugins/glossary/service.py)，[公开展示](../../app/plugins/glossary/public_terms.py)、[正文匹配](../../app/plugins/glossary/content_matching.py)和[跨页钩子](../../app/plugins/glossary/hooks.py)各有入口。批量目标校验分别查询页面和内容，保留内容种类、可见性和发布状态约束。[真实 PostgreSQL 测试](../../tests/test_glossary.py)覆盖受限内容、重放、错误种类及先筛本页再取前 50 条钩子。
 - [x] **统一插件执行条件。** [可用状态](../../app/core/plugins/state.py)区分站点登记、有效启用及本机可以执行的构建。路由、任务、生命周期、通知、验证码、通用设置和媒体回调共用依赖检查。[跨任务和订阅回归](../../tests/test_business_observability.py)验证上游构建过期时下游保持惰性。
 - [x] **复用发信配置和安全邮件结果。** 三类账号邮件共用[按修订选择发件人](../../app/modules/settings/mail_service.py)和[投递结果记录](../../app/modules/auth/security_delivery.py)。通知批处理用同一次解析得到的 SMTP 列表选择各收件人的配置。[发件人回归](../../tests/test_mail_settings.py)包含旧单配置、显式选择、停用和修订失配。
