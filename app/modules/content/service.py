@@ -305,9 +305,7 @@ class PublicContentService:
 
         glossary = []
         if "everunfold.glossary" in enabled_ids(stored.data):
-            from app.plugins.glossary.service import public_discovery
-
-            glossary = await public_discovery(self.repository.session)
+            glossary = await self.repository.glossary_discovery()
 
         return PublicSnapshot(
             source_epoch=str(stored.source_epoch),

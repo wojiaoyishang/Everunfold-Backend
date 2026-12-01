@@ -7,8 +7,12 @@ from fastapi import APIRouter, Query, Request
 
 from app.modules.auth.service import AuthFailure
 from app.modules.captcha.read_grants import read_grant_target
+from app.modules.maintenance.glossary_terms import create_term
 from app.plugin_sdk import JSONResponseSuccess, PluginRequest, PublicResponse
 
+from .content_matching import content_matches, preview_matches, restricted_content_matches
+from .hooks import archive_hook, create_hook, hook_detail, list_hooks, public_hooks, update_hook
+from .public_terms import public_index, public_term
 from .schemas import (
     ContentGlossaryMatches,
     GlossaryCreate,
@@ -28,23 +32,7 @@ from .schemas import (
     PublicGlossaryHooks,
     PublicGlossaryIndex,
 )
-from .service import (
-    archive_hook,
-    content_matches,
-    create_hook,
-    create_term,
-    hook_detail,
-    list_hooks,
-    list_terms,
-    preview_matches,
-    public_hooks,
-    public_index,
-    public_term,
-    read_term,
-    restricted_content_matches,
-    update_hook,
-    update_term,
-)
+from .service import list_terms, read_term, update_term
 
 public = APIRouter()
 read_admin = APIRouter()

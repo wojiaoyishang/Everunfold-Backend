@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "source": "e87c9bb114c4357e1ae65608b460f8537009cae85d6305253075e2ec35575d11",
+  "source": "86c0919be79910cea2fade7d6da08e9637a50e6167ad60eabe4ac09190ced708",
   "info": {
     "version": "1.9.0",
     "author": "Everunfold",
@@ -11,7 +11,7 @@
     "id": "everunfold.glossary",
     "title": "术语表与悬浮提示",
     "description": "维护术语、别名和说明，并按需在前台文章正文中显示提示。",
-    "build": "d0ddb2f2bc382f7dd771330488f18bb6fb53c45e43d172b801bec80d65ceb125",
+    "build": "80e34cb59d7f37b2767b65d24297ae1b8ca3a76c913498e7013889df28e175de",
     "page_ids": [],
     "components": [],
     "shortcodes": [],

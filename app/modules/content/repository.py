@@ -17,6 +17,8 @@ from app.modules.content.models import (
     Taxonomy,
 )
 from app.modules.content.schemas import ContentKind, TaxonomyKind
+from app.modules.content.seo import GlossaryDiscoveryEntry
+from app.modules.maintenance.glossary_models import GlossaryTerm
 
 
 def public_conditions() -> tuple[ColumnElement[bool], ColumnElement[bool]]:
@@ -233,3 +235,27 @@ class ContentRepository:
             )
         )
         return int(result or 0)
+
+    async def glossary_discovery(self) -> list[GlossaryDiscoveryEntry]:
+        rows = await self.session.execute(
+            select(
+                GlossaryTerm.id,
+                GlossaryTerm.language,
+                GlossaryTerm.slug,
+                GlossaryTerm.updated_at,
+                GlossaryTerm.seo,
+            )
+            .where(GlossaryTerm.status == "published")
+            .order_by(GlossaryTerm.id)
+        )
+        return [
+            GlossaryDiscoveryEntry(
+                id=identity,
+                language=language,
+                slug=slug,
+                updated_at=updated_at.isoformat(),
+                allow_indexing=seo.get("allow_indexing", True),
+                seo_canonical_path=seo.get("seo_canonical_path", ""),
+            )
+            for identity, language, slug, updated_at, seo in rows
+        ]

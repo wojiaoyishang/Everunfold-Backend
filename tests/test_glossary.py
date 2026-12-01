@@ -5,29 +5,28 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import Database
+from app.modules.auth.models import User
 from app.modules.auth.security import hash_password
 from app.modules.content.editor_schema import EditorSettings
 from app.modules.content.models import Content, SiteSettings
+from app.modules.maintenance.glossary_terms import operation_fingerprint, term_targets
 from app.modules.pages.schemas import PageValue
 from app.modules.settings.backend_plugins import install_backend_plugins
 from app.modules.settings.schemas import GlossaryPreferences
+from app.plugins.glossary.content_matching import preview_matches, searchable_source
+from app.plugins.glossary.hooks import public_hooks
 from app.plugins.glossary.matching import MatchRule, evaluate_rules
-from app.plugins.glossary.models import GlossaryHook
+from app.plugins.glossary.models import GlossaryHook, GlossaryTerm
 from app.plugins.glossary.schemas import (
     GlossaryBlock,
     GlossaryFields,
     GlossaryHookFields,
+    GlossaryHookTarget,
     GlossaryMatchPreviewInput,
     GlossaryMatchRule,
-)
-from app.plugins.glossary.service import (
-    hook_targets_surface,
-    operation_fingerprint,
-    preview_matches,
-    searchable_source,
-    target_in_source,
 )
 from tests.test_accounts import ORIGIN, AccountsTest, headers
 from tests.test_page_comments import comments as glossary_database  # noqa: F401
@@ -45,9 +44,9 @@ def test_glossary_text_matching_ignores_code_links_and_markup() -> None:
         ]
     )
     assert source.count("金灵") == 2
-    assert target_in_source(source, "金灵")
-    assert target_in_source("uses json safely", "JSON")
-    assert not target_in_source("uses json safely", "JS")
+    assert evaluate_rules(source, [MatchRule(kind="literal", pattern="金灵")])
+    assert evaluate_rules("uses json safely", [MatchRule(kind="literal", pattern="JSON")])
+    assert not evaluate_rules("uses json safely", [MatchRule(kind="literal", pattern="JS")])
     assert (
         GlossaryFields(
             slug="all-languages",
@@ -114,8 +113,6 @@ def test_regex_glossary_rules_are_bounded_and_preserve_match_options() -> None:
         auto_match_title=False,
         match_rules=[],
     )
-    from app.plugins.glossary.service import term_targets
-
     assert term_targets(fields) == ["旧别名"]
     preview = preview_matches(
         GlossaryMatchPreviewInput(
@@ -155,7 +152,7 @@ def test_cross_page_hook_selectors_and_targets_are_bounded() -> None:
     fields = GlossaryHookFields(
         selector=".article-header .avatar",
         scope="content",
-        targets=[{"kind": "article", "id": target}],
+        targets=[GlossaryHookTarget(kind="article", id=target)],
         priority=20,
     )
     assert fields.targets[0].id == target
@@ -178,15 +175,72 @@ def test_cross_page_hook_selectors_and_targets_are_bounded() -> None:
         GlossaryHookFields(
             selector="#avatar",
             scope="all",
-            targets=[{"kind": "article", "id": target}],
+            targets=[GlossaryHookTarget(kind="article", id=target)],
         )
-    hook = GlossaryHook(
-        scope="content",
-        targets=[{"kind": "article", "id": str(target)}],
+
+
+@pytest.mark.anyio
+async def test_public_hook_limit_applies_to_each_target(database_session: AsyncSession) -> None:
+    session = database_session
+    now = datetime.now(UTC)
+    author = User(
+        username="glossary-" + uuid4().hex,
+        display_name="Author",
+        password_hash="unused",
+        created_at=now,
     )
-    assert hook_targets_surface(hook, "article", target, None)
-    assert not hook_targets_surface(hook, "article", uuid4(), None)
-    assert not hook_targets_surface(hook, "code", target, None)
+    session.add(author)
+    await session.flush()
+    term = GlossaryTerm(
+        id=uuid4(),
+        language="zh-CN",
+        slug=uuid4().hex,
+        title="Term",
+        summary="",
+        created_by=author.id,
+        updated_by=author.id,
+        created_at=now,
+        updated_at=now,
+        status="published",
+    )
+    session.add(term)
+    await session.flush()
+
+    target, other = uuid4(), uuid4()
+
+    def add_hook(selector: str, priority: int, targets: list[dict[str, object]]) -> None:
+        session.add(
+            GlossaryHook(
+                id=uuid4(),
+                term_id=term.id,
+                selector=selector,
+                scope="content" if targets else "all",
+                targets=targets,
+                priority=priority,
+                created_by=author.id,
+                updated_by=author.id,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+
+    for _ in range(50):
+        add_hook(".other", 100, [{"kind": "article", "id": str(other)}])
+    add_hook(".article", 40, [{"kind": "article", "id": str(target)}])
+    add_hook(".page", 30, [{"kind": "page", "id": str(target)}])
+    add_hook(".all", 20, [])
+    await session.flush()
+
+    article = await public_hooks(session, "article", target, None, "zh-CN")
+    assert [h.selector for h in article.hooks if h.term.id == term.id] == [".article", ".all"]
+    page = await public_hooks(session, "page", other, target, "zh-CN")
+    assert [h.selector for h in page.hooks if h.term.id == term.id] == [".page", ".all"]
+    code = await public_hooks(session, "code", target, target, "zh-CN")
+    assert [h.selector for h in code.hooks if h.term.id == term.id] == [".all"]
+    unspecified = await public_hooks(session, "article", None, None, "zh-CN")
+    assert [h.selector for h in unspecified.hooks if h.term.id == term.id] == [".all"]
+    crowded = await public_hooks(session, "article", other, None, "zh-CN")
+    assert [h.selector for h in crowded.hooks] == [".other"] * 50
 
 
 @pytest.mark.parametrize("component_article", [False, True], ids=["blocks", "components"])
@@ -473,6 +527,25 @@ def test_glossary_admin_and_article_scoped_public_matching(
     assert update.json()["data"]["revision"] == 2
     hook_id = uuid4()
     hook_operation = uuid4()
+    mismatched_target = ctx.root.post(
+        base + "/admin/hooks",
+        headers=headers(ctx.root),
+        json={
+            "operation_id": str(uuid4()),
+            "hook_id": str(uuid4()),
+            "term_id": term_id,
+            "fields": {
+                "selector": "#avatar",
+                "scope": "content",
+                "targets": [
+                    {"kind": "article", "id": matched},
+                    {"kind": "shuoshuo", "id": unmatched},
+                ],
+            },
+        },
+    )
+    assert mismatched_target.status_code == 422
+    assert mismatched_target.json()["code"] == 42239
     hook = ctx.root.post(
         base + "/admin/hooks",
         headers=headers(ctx.root),
