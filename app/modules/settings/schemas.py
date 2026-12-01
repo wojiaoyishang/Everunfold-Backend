@@ -58,6 +58,7 @@ from app.modules.settings.extensions_schemas import (
     ExtensionUsage,
     ExtensionUsageQuery,
 )
+from app.modules.settings.general_schemas import GeneralCatalog, GeneralSave, GeneralValues
 from app.modules.settings.languages import LanguageCatalog
 from app.modules.settings.mail_schemas import (
     MailSettingsState,
@@ -618,6 +619,9 @@ class SettingsContract(PublicModel):
     active_backend_plugins: PublicResponse[list[str]]
     workspace_ticket: PublicResponse[WorkspaceTicket]
     node_workspace: PublicResponse[NodeWorkspace]
+    general_settings_catalog: PublicResponse[GeneralCatalog]
+    general_settings_values: PublicResponse[GeneralValues]
+    general_settings_save: GeneralSave
     node_presence: PublicResponse[list[NodePresence]]
     watch_task: WatchTask
     task_progress: PublicResponse[TaskProgress]

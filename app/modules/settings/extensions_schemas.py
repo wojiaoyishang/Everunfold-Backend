@@ -7,6 +7,7 @@ from pydantic import Field, field_validator, model_validator
 
 from app.core.schemas import PublicModel
 from app.modules.pages.schemas import PageManifest
+from app.modules.settings.general_schemas import GeneralManifest
 from app.modules.settings.node_plugin_schemas import (
     NodePluginForm,
     NodePluginPolicy,
@@ -143,6 +144,9 @@ class BackendPluginInfo(InstalledPlugin):
 
 
 class ExtensionInventory(PublicModel):
+    general_settings: GeneralManifest | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     protocol: Literal["extensions-1"] = "extensions-1"
     themes: list[InstalledTheme] = Field(default_factory=list, max_length=100)
     plugins: list[FrontendPluginInfo] = Field(default_factory=list, max_length=100)

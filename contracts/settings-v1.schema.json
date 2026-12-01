@@ -1416,6 +1416,17 @@
     "ExtensionInventory": {
       "additionalProperties": false,
       "properties": {
+        "general_settings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeneralManifest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "protocol": {
           "const": "extensions-1",
           "default": "extensions-1",
@@ -1906,6 +1917,539 @@
         "build"
       ],
       "title": "FrontendPluginInfo",
+      "type": "object"
+    },
+    "GeneralCatalog": {
+      "additionalProperties": false,
+      "properties": {
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        },
+        "source_epoch": {
+          "format": "uuid",
+          "title": "Source Epoch",
+          "type": "string"
+        },
+        "pages": {
+          "items": {
+            "$ref": "#/$defs/GeneralPage"
+          },
+          "title": "Pages",
+          "type": "array"
+        },
+        "sources": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/GeneralSource"
+            },
+            "type": "array"
+          },
+          "title": "Sources",
+          "type": "object"
+        }
+      },
+      "required": [
+        "node_id",
+        "source_epoch",
+        "pages",
+        "sources"
+      ],
+      "title": "GeneralCatalog",
+      "type": "object"
+    },
+    "GeneralComponent": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 160,
+          "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "section": {
+          "maxLength": 160,
+          "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$",
+          "title": "Section",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "field",
+            "panel",
+            "status",
+            "action"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "help": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Help",
+          "type": "string"
+        },
+        "order": {
+          "default": 100,
+          "maximum": 100000,
+          "minimum": -100000,
+          "title": "Order",
+          "type": "integer"
+        },
+        "control": {
+          "maxLength": 160,
+          "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$",
+          "title": "Control",
+          "type": "string"
+        },
+        "value_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "string",
+                "boolean",
+                "integer"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value Type"
+        },
+        "choices": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Choices",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "section",
+        "kind",
+        "label",
+        "control"
+      ],
+      "title": "GeneralComponent",
+      "type": "object"
+    },
+    "GeneralEdit": {
+      "additionalProperties": false,
+      "properties": {
+        "page_id": {
+          "maxLength": 160,
+          "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$",
+          "title": "Page Id",
+          "type": "string"
+        },
+        "section": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeneralSection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "component": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeneralComponent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "target": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "patch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeneralPatch"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "page_id"
+      ],
+      "title": "GeneralEdit",
+      "type": "object"
+    },
+    "GeneralManifest": {
+      "additionalProperties": false,
+      "properties": {
+        "pages": {
+          "items": {
+            "$ref": "#/$defs/GeneralPage"
+          },
+          "maxItems": 100,
+          "title": "Pages",
+          "type": "array"
+        },
+        "edits": {
+          "items": {
+            "$ref": "#/$defs/GeneralEdit"
+          },
+          "maxItems": 512,
+          "title": "Edits",
+          "type": "array"
+        }
+      },
+      "title": "GeneralManifest",
+      "type": "object"
+    },
+    "GeneralMenu": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "general-settings",
+          "default": "general-settings",
+          "title": "Type",
+          "type": "string"
+        },
+        "meta": {
+          "$ref": "#/$defs/GeneralMeta"
+        },
+        "label": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "icon": {
+          "maxLength": 160,
+          "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$",
+          "title": "Icon",
+          "type": "string"
+        },
+        "permission": {
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z_-]*:[a-z][a-z_-]*$",
+          "title": "Permission",
+          "type": "string"
+        }
+      },
+      "required": [
+        "meta",
+        "label",
+        "icon",
+        "permission"
+      ],
+      "title": "GeneralMenu",
+      "type": "object"
+    },
+    "GeneralMeta": {
+      "additionalProperties": false,
+      "properties": {
+        "page_id": {
+          "maxLength": 160,
+          "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$",
+          "title": "Page Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "page_id"
+      ],
+      "title": "GeneralMeta",
+      "type": "object"
+    },
+    "GeneralPage": {
+      "additionalProperties": false,
+      "properties": {
+        "menu": {
+          "$ref": "#/$defs/GeneralMenu"
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/GeneralSection"
+          },
+          "maxItems": 128,
+          "title": "Sections",
+          "type": "array"
+        },
+        "components": {
+          "items": {
+            "$ref": "#/$defs/GeneralComponent"
+          },
+          "maxItems": 512,
+          "title": "Components",
+          "type": "array"
+        }
+      },
+      "required": [
+        "menu"
+      ],
+      "title": "GeneralPage",
+      "type": "object"
+    },
+    "GeneralPatch": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "help": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Help"
+        },
+        "order": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Order"
+        },
+        "control": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control"
+        }
+      },
+      "title": "GeneralPatch",
+      "type": "object"
+    },
+    "GeneralSave": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "source_epoch": {
+          "format": "uuid",
+          "title": "Source Epoch",
+          "type": "string"
+        },
+        "expected_build": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Expected Build",
+          "type": "string"
+        },
+        "changes": {
+          "maxProperties": 128,
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$": {
+              "anyOf": [
+                {
+                  "maxLength": 8192,
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              ]
+            }
+          },
+          "propertyNames": {
+            "maxLength": 160
+          },
+          "title": "Changes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "expected_revision",
+        "source_epoch",
+        "expected_build",
+        "changes"
+      ],
+      "title": "GeneralSave",
+      "type": "object"
+    },
+    "GeneralSection": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 160,
+          "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "order": {
+          "default": 100,
+          "maximum": 100000,
+          "minimum": -100000,
+          "title": "Order",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "GeneralSection",
+      "type": "object"
+    },
+    "GeneralSource": {
+      "additionalProperties": false,
+      "properties": {
+        "owner": {
+          "maxLength": 160,
+          "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$",
+          "title": "Owner",
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "backend",
+            "frontend"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "build": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Build",
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "maxLength": 160,
+            "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$",
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        }
+      },
+      "required": [
+        "owner",
+        "side",
+        "build",
+        "fields"
+      ],
+      "title": "GeneralSource",
+      "type": "object"
+    },
+    "GeneralValues": {
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "values": {
+          "patternProperties": {
+            "^[a-z][a-z0-9_-]*(\\.[a-z0-9_-]+)*$": {
+              "anyOf": [
+                {
+                  "maxLength": 8192,
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              ]
+            }
+          },
+          "propertyNames": {
+            "maxLength": 160
+          },
+          "title": "Values",
+          "type": "object"
+        }
+      },
+      "required": [
+        "revision",
+        "values"
+      ],
+      "title": "GeneralValues",
       "type": "object"
     },
     "GlossaryPreferences": {
@@ -5288,6 +5832,17 @@
     "PluginWorkspace": {
       "additionalProperties": false,
       "properties": {
+        "general_settings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeneralManifest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "pages": {
           "items": {
             "$ref": "#/$defs/WorkspacePage"
@@ -5615,6 +6170,62 @@
         "data"
       ],
       "title": "PublicResponse[FontCatalog]",
+      "type": "object"
+    },
+    "PublicResponse_GeneralCatalog_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/GeneralCatalog"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[GeneralCatalog]",
+      "type": "object"
+    },
+    "PublicResponse_GeneralValues_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/GeneralValues"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[GeneralValues]",
       "type": "object"
     },
     "PublicResponse_IconAsset_": {
@@ -10304,6 +10915,15 @@
     "node_workspace": {
       "$ref": "#/$defs/PublicResponse_NodeWorkspace_"
     },
+    "general_settings_catalog": {
+      "$ref": "#/$defs/PublicResponse_GeneralCatalog_"
+    },
+    "general_settings_values": {
+      "$ref": "#/$defs/PublicResponse_GeneralValues_"
+    },
+    "general_settings_save": {
+      "$ref": "#/$defs/GeneralSave"
+    },
     "node_presence": {
       "$ref": "#/$defs/PublicResponse_list_NodePresence__"
     },
@@ -10573,6 +11193,9 @@
     "active_backend_plugins",
     "workspace_ticket",
     "node_workspace",
+    "general_settings_catalog",
+    "general_settings_values",
+    "general_settings_save",
     "node_presence",
     "watch_task",
     "task_progress",
@@ -10664,7 +11287,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.69.0",
+  "x-everunfold-contract-version": "1.70.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
@@ -10700,6 +11323,25 @@
     "sw": "TZ"
   },
   "x-everunfold-operations": [
+    {
+      "name": "readGeneralSettings",
+      "path": "/v1/admin/frontend-nodes/{node_id}/general-settings",
+      "method": "GET",
+      "response": "general_settings_catalog"
+    },
+    {
+      "name": "readGeneralValues",
+      "path": "/v1/admin/frontend-nodes/{node_id}/general-settings/{page_id}/{side}/{owner}",
+      "method": "GET",
+      "response": "general_settings_values"
+    },
+    {
+      "name": "saveGeneralValues",
+      "path": "/v1/admin/frontend-nodes/{node_id}/general-settings/{page_id}/{side}/{owner}",
+      "method": "PATCH",
+      "input": "general_settings_save",
+      "response": "general_settings_values"
+    },
     {
       "name": "saveBackendPlugin",
       "path": "/v1/admin/extensions/backend/{plugin_id}",

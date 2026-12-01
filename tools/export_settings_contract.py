@@ -11,9 +11,28 @@ from app.modules.settings.schemas import SettingsContract
 def build_schema() -> dict[str, Any]:
     schema = SettingsContract.model_json_schema()
     schema["$schema"] = "http://json-schema.org/draft-07/schema#"
-    schema["x-everunfold-contract-version"] = "1.69.0"
+    schema["x-everunfold-contract-version"] = "1.70.0"
     schema["x-everunfold-language-regions"] = LANGUAGE_REGIONS
     schema["x-everunfold-operations"] = [
+        {
+            "name": "readGeneralSettings",
+            "path": "/v1/admin/frontend-nodes/{node_id}/general-settings",
+            "method": "GET",
+            "response": "general_settings_catalog",
+        },
+        {
+            "name": "readGeneralValues",
+            "path": "/v1/admin/frontend-nodes/{node_id}/general-settings/{page_id}/{side}/{owner}",
+            "method": "GET",
+            "response": "general_settings_values",
+        },
+        {
+            "name": "saveGeneralValues",
+            "path": "/v1/admin/frontend-nodes/{node_id}/general-settings/{page_id}/{side}/{owner}",
+            "method": "PATCH",
+            "input": "general_settings_save",
+            "response": "general_settings_values",
+        },
         {
             "name": "saveBackendPlugin",
             "path": "/v1/admin/extensions/backend/{plugin_id}",

@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import Field, StringConstraints, model_validator
 
 from app.core.schemas import PublicModel
+from app.modules.settings.general_schemas import GeneralManifest
 
 ID = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$", max_length=100)]
 Key = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,39}$")]
@@ -55,6 +56,9 @@ class WorkspaceGroup(PublicModel):
 
 
 class PluginWorkspace(PublicModel):
+    general_settings: GeneralManifest | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     pages: list[WorkspacePage] = Field(default_factory=list, max_length=64)
     groups: list[WorkspaceGroup] = Field(default_factory=list, max_length=32)
 
