@@ -24,6 +24,7 @@ from app.core.jobs.definitions import definitions
 from app.core.jobs.parameters import parameters_schema
 from app.core.plugins.loader import plugin_catalog
 from app.modules.captcha.providers import provider_catalog
+from app.modules.settings.node_management import manage_node
 catalog = plugin_catalog()
 assert len(catalog.plugins) >= 10 and not catalog.invalid_packages
 assert catalog.snapshot() and provider_catalog()

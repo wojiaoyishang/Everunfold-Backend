@@ -13,9 +13,10 @@ from sqlalchemy.orm import aliased
 
 from app.core.config import Settings
 from app.core.database import Database
+from app.core.plugins.loader import plugin_catalog
 from app.core.plugins.media_events import stage_media_event
-from app.core.plugins.media_uploads import MediaUploadStep, upload_steps
-from app.core.plugins.state import enabled_ids, installed_info
+from app.core.plugins.media_uploads import MediaUploadStep
+from app.core.plugins.state import plugin_availability
 from app.modules.auth.avatar_models import UserAvatar
 from app.modules.auth.service import AuthFailure
 from app.modules.content.models import SiteSettings
@@ -46,17 +47,16 @@ class Workflow(BaseModel):
 
 
 async def active_steps(session: AsyncSession) -> dict[str, MediaUploadStep]:
-    definitions = upload_steps()
-    if not definitions:
+    catalog = plugin_catalog()
+    if not any(plugin.media_upload_steps for plugin in catalog.plugins):
         return {}
-    value = await session.scalar(select(SiteSettings.data).where(SiteSettings.id == 1))
-    enabled = enabled_ids(value or {})
-    installed = {item.id: item.build for item in installed_info(value or {})}
-    return {
-        key: definition
-        for key, (owner, build, definition) in definitions.items()
-        if owner in enabled and installed.get(owner) == build
+    data = await session.scalar(select(SiteSettings.data).where(SiteSettings.id == 1))
+    steps = {
+        f"{key}.{step.id}": step
+        for key, plugin in plugin_availability(data or {}, catalog).ready.items()
+        for step in plugin.media_upload_steps
     }
+    return dict(sorted(steps.items(), key=lambda item: (item[1].order, item[0])))
 
 
 async def plan(session: AsyncSession, settings: Settings) -> Workflow:

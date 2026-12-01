@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.jobs.definitions import definitions
 from app.core.jobs.models import TaskPlan, TaskRun
 from app.core.jobs.progress_models import TaskProgressEventRecord
-from app.core.plugins.state import enabled_ids, installed_info
+from app.core.plugins.state import plugin_availability
 from app.modules.content.models import SiteSettings
 
 
@@ -23,13 +23,7 @@ async def available(session: AsyncSession) -> set[str]:
 
     site = await session.get(SiteSettings, 1)
     data = site.data if site else {}
-    deployed = {item.id: item.build for item in installed_info(data)}
-    enabled = enabled_ids(data)
-    return {"core"} | {
-        p.info.id
-        for p in plugin_catalog().plugins
-        if p.info.id in enabled and deployed.get(p.info.id) == p.info.build
-    }
+    return {"core", *plugin_availability(data, plugin_catalog()).ready}
 
 
 async def reconcile(session: AsyncSession) -> None:

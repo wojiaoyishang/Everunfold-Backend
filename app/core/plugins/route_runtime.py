@@ -16,7 +16,7 @@ from starlette.types import Receive, Scope, Send
 
 from app.core.plugins.route_auth import route_actor
 from app.core.plugins.routes import RoutePolicy, copy_route
-from app.core.plugins.state import enabled_ids, installed_info
+from app.core.plugins.state import plugin_availability
 from app.core.runtime import Runtime
 from app.core.schemas import ErrorResponse
 from app.modules.auth.permissions import Actor
@@ -54,20 +54,11 @@ PluginRequest = Annotated[PluginRequestContext, Depends(plugin_request)]
 
 
 def available(data: dict[str, Any], owner: str, catalog: "PluginCatalog") -> None:
-    installed = {item.id: item for item in installed_info(data)}
-    if owner not in enabled_ids(data):
+    state = plugin_availability(data, catalog)
+    if owner not in state.enabled:
         raise AuthFailure(404, 40489, "插件接口不可用")
-    local = {item.info.id: item.info for item in catalog.plugins}
-    pending, checked = [owner], set()
-    while pending:
-        identity = pending.pop()
-        if identity in checked:
-            continue
-        checked.add(identity)
-        current, applied = local.get(identity), installed.get(identity)
-        if not current or not applied or current.build != applied.build:
-            raise AuthFailure(503, 50389, "插件部署尚未同步")
-        pending.extend(current.requires)
+    if owner not in state.ready:
+        raise AuthFailure(503, 50389, "插件部署尚未同步")
 
 
 def guarded_route(

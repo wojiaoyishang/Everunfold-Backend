@@ -72,34 +72,23 @@ logger = logging.getLogger(__name__)
 
 def subscribers(data: dict[str, Any]) -> BusinessSubscribers:
     from app.core.plugins.loader import plugin_catalog
-    from app.core.plugins.state import enabled_ids, installed_info
+    from app.core.plugins.state import plugin_availability
 
     try:
-        enabled = enabled_ids(data)
-        deployed = {item.id: item.build for item in installed_info(data)}
+        ready = plugin_availability(data, plugin_catalog()).ready
     except (KeyError, TypeError, ValueError):
         return ()
-    catalog = plugin_catalog()
-    active: set[str] = set()
     result = []
-    for item in catalog.plugins:
-        key = item.info.id
-        if (
-            key in enabled
-            and deployed.get(key) == item.info.build
-            and set(item.info.requires) <= active
-        ):
-            active.add(key)
-            if item.business_handler is not None:
-                # Bind while this snapshot authorizes the plugin. A cached subscriber
-                # must not perform its first import later when an event is dispatched.
-                try:
-                    handler = item.resolve().business_handler
-                except Exception as error:
-                    logger.warning("Business hook %s unavailable (%s)", key, type(error).__name__)
-                    continue
-                if handler is not None:
-                    result.append((key, handler))
+    for key, item in ready.items():
+        if item.business_handler is not None:
+            # Bind while this snapshot authorizes the plugin, before caching the subscriber.
+            try:
+                handler = item.resolve().business_handler
+            except Exception as error:
+                logger.warning("Business hook %s unavailable (%s)", key, type(error).__name__)
+                continue
+            if handler is not None:
+                result.append((key, handler))
     return tuple(result)
 
 

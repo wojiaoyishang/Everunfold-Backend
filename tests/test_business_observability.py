@@ -4,18 +4,24 @@ import asyncio
 import hashlib
 import json
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import AsyncMock, Mock
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import Database
+from app.core.jobs.service import available as available_job_owners
 from app.core.plugins.business_events import BusinessEvent, dispatch, subscribers
-from app.core.plugins.loader import collect_plugins, plugin_catalog
+from app.core.plugins.definition import define_plugin
+from app.core.plugins.loader import PluginCatalog, collect_plugins, plugin_catalog
+from app.core.plugins.registry import PluginRegistry
 from app.core.plugins.state import CATALOG_KEY
 from app.core.process_logging import BUSINESS_LOGGER, RuntimeLogFormatter
 from app.entrypoints.api import create_app
@@ -97,6 +103,44 @@ def test_business_hook_checks_activation_and_isolates_handler_errors(
         collect_plugins(
             [(define_plugin(id="test.invalid", title="Invalid", setup=setup), "f" * 64)]
         )
+
+
+def test_stale_transitive_dependency_keeps_worker_and_hooks_dormant(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[BusinessEvent] = []
+
+    def setup(registry: PluginRegistry) -> None:
+        registry.business_events.register(seen.append)
+
+    base = define_plugin(id="test.base", title="Base", setup=lambda registry: None)
+    middle = define_plugin(
+        id="test.middle", title="Middle", setup=lambda registry: None, requires=(base.id,)
+    )
+    leaf = define_plugin(id="test.leaf", title="Leaf", setup=setup, requires=(middle.id,))
+    catalog = collect_plugins([(leaf, "1" * 64), (base, "2" * 64), (middle, "3" * 64)])
+    loaded = catalog.plugins[-1]
+    assert loaded.info.id == leaf.id
+    resolve = Mock(return_value=loaded)
+    catalog = PluginCatalog((*catalog.plugins[:-1], replace(loaded, resolver=resolve)))
+    monkeypatch.setattr("app.core.plugins.loader.plugin_catalog", lambda: catalog)
+    registered = catalog.snapshot()
+    data = {CATALOG_KEY: registered}
+    session = AsyncMock(spec=AsyncSession)
+    session.get.return_value = SiteSettings(id=1, data=data)
+
+    registered[0]["info"]["build"] = "f" * 64
+    assert asyncio.run(available_job_owners(session)) == {"core"}
+    assert not subscribers(data)
+    resolve.assert_not_called()
+
+    registered[0]["info"]["build"] = catalog.plugins[0].info.build
+    assert asyncio.run(available_job_owners(session)) == {"core", base.id, middle.id, leaf.id}
+    resolve.assert_not_called()
+    event = BusinessEvent("publish", "success")
+    dispatch(subscribers(data), event)
+    assert seen == [event]
+    resolve.assert_called_once_with()
 
 
 async def install(database: Database, ctx: AccountsTest) -> None:

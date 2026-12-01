@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "source": "0046ce69730ed7dcded71fa62286b800e734e719d68898b78b52380e3159fd16",
+  "source": "1fed825a07b0da07fe93a5313b69486bf8d36a38ae83a96a12a4d6befb9ffd01",
   "info": {
     "version": "1.0.0",
     "author": "Everunfold",
@@ -11,7 +11,7 @@
     "id": "core.captcha-turnstile",
     "title": "Cloudflare 验证码",
     "description": "Cloudflare Turnstile 服务端校验，配合前端验证码组件使用。",
-    "build": "d108dc46264e3d5e7220a211bc91c43ba624e3593e3675f2191275a853f38919",
+    "build": "85f51a2da4d529a41111cbcec2a451ef4147b41da5dccc774bda1e5dfef98c92",
     "page_ids": [],
     "components": [],
     "shortcodes": [],

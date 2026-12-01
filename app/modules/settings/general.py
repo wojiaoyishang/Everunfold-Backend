@@ -10,7 +10,7 @@ from fastapi import APIRouter
 
 from app.core.plugins.general_settings import PRIVATE_KEY, GeneralSettings, binding_key
 from app.core.plugins.loader import PluginCatalog, plugin_catalog
-from app.core.plugins.state import enabled_ids, installed_info
+from app.core.plugins.state import plugin_availability
 from app.core.responses import JSONResponseSuccess
 from app.core.schemas import PublicResponse
 from app.modules.auth.permissions import Actor
@@ -175,14 +175,14 @@ async def paired_catalog(
     workspace = await read_workspace(service, node, templates=True)
     row = await service.session.get(FrontendExtensionInventory, node)
     data = (await service.site()).data
-    active = enabled_ids(data)
-    registered = {p.id: p.build for p in installed_info(data) if p.id in active}
+    backend = plugin_catalog()
+    ready = plugin_availability(data, backend).ready
     return compose(
         ExtensionInventory.model_validate(row.data) if row else None,
         workspace,
         actor,
-        plugin_catalog(),
-        registered,
+        backend,
+        {key: p.info.build for key, p in ready.items()},
         frontend_edits=actor is not None,
     )
 

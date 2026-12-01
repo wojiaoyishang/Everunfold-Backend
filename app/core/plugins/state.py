@@ -1,10 +1,16 @@
 """Persisted plugin declarations drive publication; Python objects never enter a snapshot."""
 
-from typing import Any
+from collections.abc import Collection
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 from app.modules.settings.extensions_schemas import BackendPluginInfo, ExtensionPreferences
 from app.modules.shortcodes.registry import region_catalog
 from app.modules.shortcodes.schemas import PublicShortcode, ShortcodeItem
+
+if TYPE_CHECKING:
+    from app.core.plugins.loader import LoadedPlugin, PluginCatalog
+
 
 CATALOG_KEY = "_backend_plugins"
 
@@ -14,9 +20,15 @@ def installed_info(data: dict[str, Any]) -> list[BackendPluginInfo]:
 
 
 def enabled_ids(data: dict[str, Any], preferences: ExtensionPreferences | None = None) -> set[str]:
-    if preferences is None:
-        preferences = ExtensionPreferences.model_validate(data.get("extensions", {}))
-    entries = installed_info(data)
+    return _configured_ids(
+        installed_info(data),
+        preferences or ExtensionPreferences.model_validate(data.get("extensions", {})),
+    )
+
+
+def _configured_ids(
+    entries: Collection[BackendPluginInfo], preferences: ExtensionPreferences
+) -> set[str]:
     enabled = {item.id for item in entries if preferences.enables(item.id)}
     while True:
         allowed = {
@@ -25,6 +37,32 @@ def enabled_ids(data: dict[str, Any], preferences: ExtensionPreferences | None =
         if allowed == enabled:
             return allowed
         enabled = allowed
+
+
+@dataclass(frozen=True)
+class PluginAvailability:
+    registered: dict[str, BackendPluginInfo]
+    enabled: set[str]
+    ready: dict[str, "LoadedPlugin"]
+
+
+def plugin_availability(data: dict[str, Any], catalog: "PluginCatalog") -> PluginAvailability:
+    """Distinguish the site's desired state from packages executable by this replica."""
+    registered = {item.id: item for item in installed_info(data)}
+    enabled = _configured_ids(
+        registered.values(), ExtensionPreferences.model_validate(data.get("extensions", {}))
+    )
+    ready: dict[str, LoadedPlugin] = {}
+    # Both package readers validate and order dependencies before their consumers.
+    for plugin in catalog.plugins:
+        info = plugin.info
+        if (
+            info.id in enabled
+            and registered[info.id].build == info.build
+            and all(dep in ready for dep in info.requires)
+        ):
+            ready[info.id] = plugin
+    return PluginAvailability(registered, enabled, ready)
 
 
 def shortcode_items(
@@ -64,9 +102,7 @@ def provider_state(data: dict[str, Any], provider: str) -> tuple[bool, str]:
 
     catalog = plugin_catalog()
     owner = catalog.provider_owner(provider)
-    local = next((item.info for item in catalog.plugins if item.info.id == owner), None)
-    applied = next((item for item in installed_info(data) if item.id == owner), None)
-    available = bool(
-        local and applied and local.build == applied.build and owner in enabled_ids(data)
-    )
+    state = plugin_availability(data, catalog)
+    applied = state.registered.get(owner) if owner else None
+    available = owner in state.ready if owner else False
     return available, f"{owner}:{applied.build if applied else 'unregistered'}:{available}"

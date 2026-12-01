@@ -48,14 +48,3 @@ class MediaUploadStep:
     failure_policy: UploadFailurePolicy | Callable[["Settings"], UploadFailurePolicy]
     timeout_seconds: int = 600
     order: int = 100
-
-
-def upload_steps() -> dict[str, tuple[str, str, MediaUploadStep]]:
-    from app.core.plugins.loader import plugin_catalog
-
-    entries = [
-        (f"{plugin.info.id}.{step.id}", (plugin.info.id, plugin.info.build, step))
-        for plugin in plugin_catalog().plugins
-        for step in plugin.media_upload_steps
-    ]
-    return dict(sorted(entries, key=lambda item: (item[1][2].order, item[0])))

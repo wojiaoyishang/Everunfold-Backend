@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.database import Database
 from app.core.plugins.loader import plugin_catalog
-from app.core.plugins.state import cache_event_subscribers, installed_info
+from app.core.plugins.state import cache_event_subscribers, plugin_availability
 from app.modules.content.models import SiteSettings
 from app.modules.settings.cache_event_schema import (
     CacheChange,
@@ -101,7 +101,9 @@ async def claim_delivery(session: AsyncSession, config: Settings) -> tuple[bool,
     assert record is not None
     event = CacheEvent.model_validate(record.data)
     site = await session.get(SiteSettings, 1)
-    plugin = next((p for p in plugin_catalog().plugins if p.info.id == row.plugin_id), None)
+    plugin = plugin_availability(site.data if site else {}, plugin_catalog()).ready.get(
+        row.plugin_id
+    )
     if (
         site is None
         or site.source_epoch != event.source_epoch
@@ -110,14 +112,7 @@ async def claim_delivery(session: AsyncSession, config: Settings) -> tuple[bool,
         row.status, row.error = "skipped", "inactive_source_or_plugin"
     elif row.attempts >= config.outbox.max_attempts:
         row.status, row.error = "failed", "attempts_exhausted"
-    elif (
-        plugin is None
-        or plugin.cache_event_handler is None
-        or not any(
-            p.id == plugin.info.id and p.build == plugin.info.build
-            for p in installed_info(site.data)
-        )
-    ):
+    elif plugin is None or plugin.cache_event_handler is None:
         # A Worker may still be on the previous plugin build during a rolling update.
         row.available_at = now + timedelta(seconds=60)
         row.error = "plugin_build_unavailable"

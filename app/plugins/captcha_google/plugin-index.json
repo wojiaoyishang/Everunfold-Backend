@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "source": "de5308368ec7fe2bb341347ed94eab92d3f26e2f70d5e2c166690b0306d09547",
+  "source": "c8b8faf15920657550e9461fa1a0c393495f1f53c85357c7210c0bd8174e0b23",
   "info": {
     "version": "1.0.0",
     "author": "Everunfold",
@@ -11,7 +11,7 @@
     "id": "core.captcha-google",
     "title": "Google 验证码",
     "description": "Google reCAPTCHA v2 服务端校验，配合前端验证码组件使用。",
-    "build": "0c0b8838e59adc64bad5b8227b073409e83185d21d87c541ebc48215f3c7bd2f",
+    "build": "8fbfbe2c08be9bf0c81679937f1597a7c76c707e53a124914e9dcd3c0332f86a",
     "page_ids": [],
     "components": [],
     "shortcodes": [],

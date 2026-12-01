@@ -8,9 +8,11 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.plugins.loader import collect_plugins
+from app.core.plugins.registry import PluginRegistry
 from app.modules.media import upload_workflow
 from app.modules.media.models import MediaAsset, MediaUploadReceipt
-from app.plugin_sdk import MediaUploadStep, UploadStepResult, UploadStepStart
+from app.plugin_sdk import MediaUploadStep, UploadStepResult, UploadStepStart, define_plugin
 
 
 def test_cleanup_retry_precedes_next_upload_step(
@@ -92,14 +94,16 @@ def test_disabled_upload_step_waits_for_reactivation_before_cleanup(
     check = AsyncMock()
     cleanup = AsyncMock()
     definition = MediaUploadStep("copy", "Copy", start, check, cleanup, "continue")
-    key = f"{owner}.copy"
-    monkeypatch.setattr(upload_workflow, "upload_steps", lambda: {key: (owner, build, definition)})
+
+    def setup(registry: PluginRegistry) -> None:
+        registry.media_uploads.register(definition)
+
+    catalog = collect_plugins([(define_plugin(id=owner, title="Copy", setup=setup), build)])
+    monkeypatch.setattr(upload_workflow, "plugin_catalog", lambda: catalog)
     monkeypatch.setattr(upload_workflow, "stage_media_event", AsyncMock())
     session = MagicMock(spec=AsyncSession)
     site = {
-        "_backend_plugins": [
-            {"info": {"id": owner, "title": "Copy", "version": "1.0.0", "build": build}}
-        ],
+        "_backend_plugins": catalog.snapshot(),
         "extensions": {"enabled_plugins": [owner]},
     }
     session.scalar.return_value = site

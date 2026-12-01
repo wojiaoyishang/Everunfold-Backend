@@ -1,5 +1,4 @@
-from app.modules.captcha.providers import CaptchaProvider, verify_site_token
-from app.modules.captcha.schemas import StoredProvider
+from app.plugin_sdk import CaptchaProvider, StoredProvider, verify_site_token
 
 
 async def verify(answer: str, settings: StoredProvider) -> bool:

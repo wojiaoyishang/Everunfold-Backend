@@ -10,8 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.plugins.definition import PluginRuntime
 from app.core.plugins.loader import LoadedPlugin, PluginCatalog
-from app.core.plugins.route_runtime import available
-from app.modules.auth.service import AuthFailure
+from app.core.plugins.state import plugin_availability
 from app.modules.content.models import SiteSettings
 
 logger = logging.getLogger(__name__)
@@ -75,13 +74,7 @@ class ApiPluginLifecycle:
             except (OSError, TimeoutError, SQLAlchemyError):
                 # Retry after a storage outage; never infer activation from installed files.
                 return
-            active = set()
-            for owner in self.hooks:
-                try:
-                    available(data or {}, owner.info.id, self.catalog)
-                except AuthFailure:
-                    continue
-                active.add(owner.info.id)
+            active = plugin_availability(data or {}, self.catalog).ready
             for key in reversed(tuple(self.running)):
                 if key not in active:
                     await self._stop(key)
