@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from app.core.schemas import PublicModel
-from app.modules.media.upload_schemas import UploadStatus
+from app.modules.media.upload_schemas import MAX_ENCODED_ICON, UploadStatus
 
 
 class IconAsset(PublicModel):
@@ -47,7 +47,7 @@ class IconQuery(PublicModel):
 
 class IconUpload(PublicModel):
     filename: str = Field(min_length=1, max_length=160)
-    data_base64: str = Field(min_length=1, max_length=1398104)
+    data_base64: str = Field(min_length=1, max_length=MAX_ENCODED_ICON)
     upload_id: str = Field(pattern=r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 
 

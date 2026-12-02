@@ -45,7 +45,8 @@ def test_font_metadata_and_signature(flavor: str | None, kind: str) -> None:
         "weight_max": 400,
         "format": kind,
     }
-    assert validate_upload(data, "renamed.bin", "font") == (mime, extension)
+    assert validate_upload(data, "renamed.bin", "font") == (mime, extension, info)
+    assert validate_upload(data, "family.otf.woff2", "library") == (mime, extension, info)
 
 
 def test_invalid_font_is_not_registered() -> None:

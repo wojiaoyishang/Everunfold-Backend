@@ -7,8 +7,14 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 from app.modules.auth.service import AuthFailure
-from app.modules.media.media_validation import MAX_IMAGE_BYTES, validate_media
+from app.modules.media.media_validation import validate_media
 from app.modules.media.schemas import ImageRecipe
+from app.modules.media.upload_schemas import (
+    DEFAULT_UPLOAD_LIMITS,
+    MAX_UPLOAD_MB,
+    MIB,
+    MediaUploadLimits,
+)
 
 BITMAP_MIMES = {"image/png", "image/jpeg", "image/webp"}
 
@@ -24,12 +30,17 @@ def inspect_bitmap(path: Path) -> tuple[int | None, int | None]:
         return None, None
 
 
-def transform_bitmap(path: Path, recipe: ImageRecipe) -> tuple[bytes, str, str]:
+def transform_bitmap(
+    path: Path, recipe: ImageRecipe, limits: MediaUploadLimits = DEFAULT_UPLOAD_LIMITS
+) -> tuple[bytes, str, str]:
     try:
-        if path.stat().st_size > MAX_IMAGE_BYTES:
+        # Existing originals remain editable after an administrator lowers the upload limit.
+        if path.stat().st_size > MAX_UPLOAD_MB * MIB:
             raise ValueError("source too large")
         data = path.read_bytes()
-        mime, extension = validate_media(data)
+        mime, extension = validate_media(
+            data, limits.model_copy(update={"image_mb": MAX_UPLOAD_MB})
+        )
         if mime not in BITMAP_MIMES:
             raise ValueError("not a bitmap")
         with warnings.catch_warnings():
@@ -68,7 +79,7 @@ def transform_bitmap(path: Path, recipe: ImageRecipe) -> tuple[bytes, str, str]:
             else:
                 image.save(output, "PNG")
             result = output.getvalue()
-            validate_media(result)
+            validate_media(result, limits)
             return result, mime, extension
     except (
         OSError,

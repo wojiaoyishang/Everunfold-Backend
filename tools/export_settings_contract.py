@@ -11,7 +11,7 @@ from app.modules.settings.schemas import SettingsContract
 def build_schema() -> dict[str, Any]:
     schema = SettingsContract.model_json_schema()
     schema["$schema"] = "http://json-schema.org/draft-07/schema#"
-    schema["x-everunfold-contract-version"] = "1.74.0"
+    schema["x-everunfold-contract-version"] = "1.75.0"
     schema["x-everunfold-language-regions"] = LANGUAGE_REGIONS
     schema["x-everunfold-operations"] = [
         {
@@ -383,6 +383,12 @@ def build_schema() -> dict[str, Any]:
             "method": "POST",
             "input": "media_query",
             "response": "media_catalog",
+        },
+        {
+            "name": "readMediaUploadLimits",
+            "path": "/v1/admin/media/upload-limits",
+            "method": "GET",
+            "response": "media_upload_limits",
         },
         {
             "name": "uploadMedia",

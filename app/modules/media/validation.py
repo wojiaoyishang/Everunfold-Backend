@@ -10,6 +10,8 @@ from xml.etree import ElementTree as ET
 from PIL import Image, UnidentifiedImageError
 
 from app.modules.auth.service import AuthFailure
+from app.modules.media.upload_limits import require_upload_size
+from app.modules.media.upload_schemas import DEFAULT_UPLOAD_LIMITS, MediaUploadLimits
 
 SVG_TAGS = set(
     [
@@ -107,11 +109,14 @@ def validate_svg(data: bytes) -> None:
                 raise ValueError("unsupported SVG attribute value")
 
 
-def validate_icon(encoded: str) -> tuple[bytes, str, str]:
+def validate_icon(
+    encoded: str, limits: MediaUploadLimits = DEFAULT_UPLOAD_LIMITS
+) -> tuple[bytes, str, str]:
     try:
         data = base64.b64decode(encoded, validate=True)
-        if not data or len(data) > 1048576:
-            raise ValueError("file size")
+        if not data:
+            raise ValueError("empty icon")
+        require_upload_size(len(data), limits.icon_mb)
         if data.lstrip().startswith((b"<", b"\xef\xbb\xbf")):
             validate_svg(data)
             return data, "image/svg+xml", "svg"
@@ -140,6 +145,5 @@ def validate_icon(encoded: str) -> tuple[bytes, str, str]:
         raise AuthFailure(
             422,
             42230,
-            "请选择 1 MB 内的静态 SVG、PNG 或 WebP；位图不超过 2048px，"
-            "SVG 不得含脚本、样式或外部引用",
+            "请选择有效的静态 SVG、PNG 或 WebP；位图不超过 2048px，SVG 不得含脚本、样式或外部引用",
         ) from exc

@@ -68,7 +68,7 @@ MEDIA_READ = {
     "/v1/admin/media/query",
     "/v1/admin/media/detail",
 }
-MEDIA_UPLOAD = {"/v1/admin/icons/upload", "/v1/admin/media/upload"}
+MEDIA_UPLOAD = {"/v1/admin/icons/upload", "/v1/admin/media/upload", "/v1/admin/media/upload-limits"}
 MEDIA_WRITE = {"/v1/admin/media/update", "/v1/admin/media/edit"}
 MEDIA_DELETE = {
     "/v1/admin/media/remove-preview",

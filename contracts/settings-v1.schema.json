@@ -2659,7 +2659,7 @@
           "type": "string"
         },
         "data_base64": {
-          "maxLength": 1398104,
+          "maxLength": 5592408,
           "minLength": 1,
           "title": "Data Base64",
           "type": "string"
@@ -4412,6 +4412,55 @@
         "upload_id"
       ],
       "title": "MediaUpload",
+      "type": "object"
+    },
+    "MediaUploadLimits": {
+      "additionalProperties": false,
+      "properties": {
+        "file_mb": {
+          "default": 128,
+          "maximum": 128,
+          "minimum": 1,
+          "title": "File Mb",
+          "type": "integer"
+        },
+        "video_mb": {
+          "default": 128,
+          "maximum": 128,
+          "minimum": 1,
+          "title": "Video Mb",
+          "type": "integer"
+        },
+        "image_mb": {
+          "default": 20,
+          "maximum": 128,
+          "minimum": 1,
+          "title": "Image Mb",
+          "type": "integer"
+        },
+        "font_mb": {
+          "default": 20,
+          "maximum": 128,
+          "minimum": 1,
+          "title": "Font Mb",
+          "type": "integer"
+        },
+        "svg_mb": {
+          "default": 1,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Svg Mb",
+          "type": "integer"
+        },
+        "icon_mb": {
+          "default": 1,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Icon Mb",
+          "type": "integer"
+        }
+      },
+      "title": "MediaUploadLimits",
       "type": "object"
     },
     "MediaUploadStart": {
@@ -6690,6 +6739,34 @@
         "data"
       ],
       "title": "PublicResponse[MediaRemoval]",
+      "type": "object"
+    },
+    "PublicResponse_MediaUploadLimits_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/MediaUploadLimits"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[MediaUploadLimits]",
       "type": "object"
     },
     "PublicResponse_MediaUploadStatus_": {
@@ -9692,6 +9769,9 @@
     "SitePreferences": {
       "additionalProperties": false,
       "properties": {
+        "upload_limits": {
+          "$ref": "#/$defs/MediaUploadLimits"
+        },
         "reading": {
           "$ref": "#/$defs/ReadingPreferences"
         },
@@ -11276,6 +11356,9 @@
     "media_query": {
       "$ref": "#/$defs/MediaQuery"
     },
+    "media_upload_limits": {
+      "$ref": "#/$defs/PublicResponse_MediaUploadLimits_"
+    },
     "media_upload": {
       "$ref": "#/$defs/MediaUpload"
     },
@@ -11485,6 +11568,7 @@
     "media_edit",
     "media_details",
     "media_query",
+    "media_upload_limits",
     "media_upload",
     "media_upload_start",
     "upload_status_query",
@@ -11544,7 +11628,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.74.0",
+  "x-everunfold-contract-version": "1.75.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
@@ -11949,6 +12033,12 @@
       "method": "POST",
       "input": "media_query",
       "response": "media_catalog"
+    },
+    {
+      "name": "readMediaUploadLimits",
+      "path": "/v1/admin/media/upload-limits",
+      "method": "GET",
+      "response": "media_upload_limits"
     },
     {
       "name": "uploadMedia",

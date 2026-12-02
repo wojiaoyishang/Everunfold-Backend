@@ -104,7 +104,9 @@ class MediaManagement(MediaService):
         filename = PurePosixPath(source.filename).stem[:140] + "-edited"
         # Release the read transaction during CPU/filesystem work.
         await self.session.commit()
-        data, mime, extension = await asyncio.to_thread(transform_bitmap, path, payload.recipe)
+        data, mime, extension = await asyncio.to_thread(
+            transform_bitmap, path, payload.recipe, await self.upload_limits()
+        )
         uploaded = await self.publish(
             data,
             mime,

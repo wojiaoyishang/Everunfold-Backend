@@ -10,6 +10,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.core.plugins.routes import plugin_route_policy, refresh_namespaced_route
 from app.core.responses import JSONResponseFail, JSONResponseSuccess
 from app.modules.maintenance.schemas import MAX_BUNDLE_BYTES
+from app.modules.media.upload_schemas import MAX_ENCODED_ICON
 from app.modules.settings.browser_origins import managed_origin
 
 
@@ -205,7 +206,7 @@ class AuthBoundaryMiddleware:
                         "/v1/admin/content/components/publish",
                         "/v1/admin/content/components/schedule",
                     }
-                    else 1500000
+                    else MAX_ENCODED_ICON + 2048
                     if path == "/v1/admin/icons/upload"
                     else 65536
                     if is_plugin or path.startswith("/v1/admin/")

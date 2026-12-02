@@ -36361,6 +36361,147 @@
         }
       }
     },
+    "/v1/admin/media/upload-limits": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Media Upload Limits",
+        "operationId": "media_upload_limits_v1_admin_media_upload_limits_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicResponse_MediaUploadLimits_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method Not Allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request Entity Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/media/upload": {
       "post": {
         "tags": [
@@ -52094,7 +52235,7 @@
           },
           "data_base64": {
             "type": "string",
-            "maxLength": 1398104,
+            "maxLength": 5592408,
             "minLength": 1,
             "title": "Data Base64"
           },
@@ -55415,6 +55556,55 @@
           "metadata"
         ],
         "title": "MediaUpdate"
+      },
+      "MediaUploadLimits": {
+        "properties": {
+          "file_mb": {
+            "type": "integer",
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "File Mb",
+            "default": 128
+          },
+          "video_mb": {
+            "type": "integer",
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Video Mb",
+            "default": 128
+          },
+          "image_mb": {
+            "type": "integer",
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Image Mb",
+            "default": 20
+          },
+          "font_mb": {
+            "type": "integer",
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Font Mb",
+            "default": 20
+          },
+          "svg_mb": {
+            "type": "integer",
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Svg Mb",
+            "default": 1
+          },
+          "icon_mb": {
+            "type": "integer",
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Icon Mb",
+            "default": 1
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "MediaUploadLimits"
       },
       "MediaUploadStatus": {
         "properties": {
@@ -62432,6 +62622,34 @@
         ],
         "title": "PublicResponse[MediaRemoval]"
       },
+      "PublicResponse_MediaUploadLimits_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "请求成功"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MediaUploadLimits"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "PublicResponse[MediaUploadLimits]"
+      },
       "PublicResponse_MediaUploadStatus_": {
         "properties": {
           "success": {
@@ -68036,6 +68254,9 @@
       },
       "SitePreferences-Input": {
         "properties": {
+          "upload_limits": {
+            "$ref": "#/components/schemas/MediaUploadLimits"
+          },
           "reading": {
             "$ref": "#/components/schemas/ReadingPreferences"
           },
@@ -68149,6 +68370,9 @@
       },
       "SitePreferences-Output": {
         "properties": {
+          "upload_limits": {
+            "$ref": "#/components/schemas/MediaUploadLimits"
+          },
           "reading": {
             "$ref": "#/components/schemas/ReadingPreferences"
           },
@@ -72843,5 +73067,5 @@
       }
     }
   },
-  "x-everunfold-contract-version": "0.1.9"
+  "x-everunfold-contract-version": "0.1.10"
 }

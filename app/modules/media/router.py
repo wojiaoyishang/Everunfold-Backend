@@ -14,7 +14,6 @@ from app.modules.auth.service import AuthFailure
 from app.modules.content.models import SiteSettings
 from app.modules.media.fonts import FontCatalog, font_stylesheet, query_fonts
 from app.modules.media.management import MediaManagement
-from app.modules.media.media_validation import MAX_MEDIA_BYTES
 from app.modules.media.models import MediaAsset
 from app.modules.media.removal import MediaRemovalService
 from app.modules.media.schemas import (
@@ -38,7 +37,8 @@ from app.modules.media.schemas import (
 )
 from app.modules.media.service import MediaService
 from app.modules.media.storage import LocalObjectStorage
-from app.modules.media.upload_schemas import UploadStatusQuery
+from app.modules.media.upload_limits import require_upload_size
+from app.modules.media.upload_schemas import MediaUploadLimits, UploadStatusQuery
 from app.modules.settings.cdn_schemas import MANAGED_KEY, STORE_KEY, effective_cdn
 from app.modules.settings.extensions_schemas import ExtensionPreferences
 from app.modules.settings.router import Authorized
@@ -95,6 +95,14 @@ async def media_catalog(query: MediaQuery, ctx: Authorized) -> JSONResponseSucce
     )
 
 
+@router.get("/v1/admin/media/upload-limits", response_model=PublicResponse[MediaUploadLimits])
+async def media_upload_limits(ctx: Authorized) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await MediaService(ctx.service.session, ctx.service.config).upload_limits(),
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
 @router.post("/v1/admin/media/upload", response_model=PublicResponse[MediaItem | MediaUploadStatus])
 async def media_upload(
     request: Request, metadata: Annotated[MediaUploadRequest, Query()], ctx: Authorized
@@ -105,15 +113,15 @@ async def media_upload(
     ):
         raise AuthFailure(415, 41530, "请上传文件原始字节")
     # Authentication and CSRF are resolved before reading this bounded binary body.
+    service = MediaService(ctx.service.session, ctx.service.config)
+    limit = (await service.upload_limits()).stream_max_mb(metadata.purpose)
     chunks = []
     size = 0
     async for chunk in request.stream():
         size += len(chunk)
-        if size > MAX_MEDIA_BYTES:
-            raise AuthFailure(413, 41330, "单个文件不超过 128 MB")
+        require_upload_size(size, limit)
         chunks.append(chunk)
     data = b"".join(chunks)
-    service = MediaService(ctx.service.session, ctx.service.config)
     if metadata.defer:
         return JSONResponseSuccess(
             data=await service.start_upload_media(metadata, data, ctx.actor.id),

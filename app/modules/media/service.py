@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.modules.auth.service import AuthFailure
+from app.modules.content.models import SiteSettings
 from app.modules.media.models import MediaAsset
 from app.modules.media.publishing import publish
 from app.modules.media.schemas import (
@@ -23,6 +24,7 @@ from app.modules.media.schemas import (
     MediaUploadStatus,
 )
 from app.modules.media.storage import LocalObjectStorage, ObjectStorage
+from app.modules.media.upload_schemas import MediaUploadLimits
 from app.modules.media.upload_validation import media_kind, validate_upload
 from app.modules.media.upload_workflow import await_upload, read_upload, upload_progress
 from app.modules.media.validation import validate_icon
@@ -35,6 +37,16 @@ class MediaService:
         self.session = session
         self.settings = settings
         self.storage = storage or LocalObjectStorage(settings.uploads_directory)
+
+        self._upload_limits: MediaUploadLimits | None = None
+
+    async def upload_limits(self) -> MediaUploadLimits:
+        if self._upload_limits is None:
+            raw = await self.session.scalar(
+                select(SiteSettings.data["upload_limits"]).where(SiteSettings.id == 1)
+            )
+            self._upload_limits = MediaUploadLimits.model_validate(raw or {})
+        return self._upload_limits
 
     def dto(self, asset: MediaAsset) -> IconAsset:
         return IconAsset(
@@ -70,7 +82,8 @@ class MediaService:
         )
 
     async def upload(self, payload: IconUpload, actor: uuid.UUID) -> IconAsset:
-        data, mime, extension = await asyncio.to_thread(validate_icon, payload.data_base64)
+        limits = await self.upload_limits()
+        data, mime, extension = await asyncio.to_thread(validate_icon, payload.data_base64, limits)
         return await self.publish(
             data, mime, extension, payload.filename, payload.upload_id, actor, "icon"
         )
@@ -87,11 +100,19 @@ class MediaService:
         return await self.upload_status(payload.upload_id, actor)
 
     async def _store_media(self, payload: MediaUpload, data: bytes, actor: uuid.UUID) -> None:
-        mime, extension = await asyncio.to_thread(
-            validate_upload, data, payload.filename, payload.purpose
+        mime, extension, font_info = await asyncio.to_thread(
+            validate_upload, data, payload.filename, payload.purpose, await self.upload_limits()
         )
         await publish(
-            self, data, mime, extension, payload.filename, payload.upload_id, actor, payload.purpose
+            self,
+            data,
+            mime,
+            extension,
+            payload.filename,
+            payload.upload_id,
+            actor,
+            payload.purpose,
+            font_info=font_info,
         )
 
     def uploaded_item(self, asset: MediaAsset, reused: bool) -> MediaItem:

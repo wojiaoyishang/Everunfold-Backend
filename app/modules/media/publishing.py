@@ -53,6 +53,7 @@ async def publish(
     actor: uuid.UUID,
     purpose: str,
     *,
+    font_info: dict[str, Any] | None = None,
     source_id: uuid.UUID | None = None,
     recipe: dict[str, Any] | None = None,
     metadata: dict[str, str] | None = None,
@@ -144,10 +145,8 @@ async def publish(
             return
         if asset.deleted_at is not None:
             raise AuthFailure(410, 41030, "这个上传对应的文件已经删除，请重新选择文件")
-        if mime.startswith("font/") and asset.font_info is None:
-            from app.modules.media.fonts import inspect_font
-
-            _, _, asset.font_info = await asyncio.to_thread(inspect_font, data)
+        if font_info is not None and asset.font_info is None:
+            asset.font_info = font_info
             asset.mime = mime
         promoted = purpose == "icon" and not asset.icon_enabled
         if promoted:

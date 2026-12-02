@@ -7,6 +7,31 @@ from pydantic import Field
 
 from app.core.schemas import PublicModel
 
+MIB = 1024 * 1024
+MAX_UPLOAD_MB = 128
+MAX_ICON_MB = 4
+MAX_ENCODED_ICON = ((MAX_ICON_MB * MIB + 2) // 3) * 4
+
+
+class MediaUploadLimits(PublicModel):
+    file_mb: int = Field(default=128, strict=True, ge=1, le=MAX_UPLOAD_MB)
+    video_mb: int = Field(default=128, strict=True, ge=1, le=MAX_UPLOAD_MB)
+    image_mb: int = Field(default=20, strict=True, ge=1, le=MAX_UPLOAD_MB)
+    font_mb: int = Field(default=20, strict=True, ge=1, le=MAX_UPLOAD_MB)
+    svg_mb: int = Field(default=1, strict=True, ge=1, le=MAX_ICON_MB)
+    icon_mb: int = Field(default=1, strict=True, ge=1, le=MAX_ICON_MB)
+
+    def stream_max_mb(self, purpose: str) -> int:
+        if purpose == "icon":
+            return self.icon_mb
+        if purpose == "font":
+            return self.font_mb
+        return max(self.file_mb, self.video_mb, self.image_mb, self.font_mb, self.svg_mb)
+
+
+DEFAULT_UPLOAD_LIMITS = MediaUploadLimits()
+
+
 type UploadState = Literal["processing", "ready", "failed"]
 type UploadStepState = Literal["pending", "running", "succeeded", "failed", "warning", "skipped"]
 

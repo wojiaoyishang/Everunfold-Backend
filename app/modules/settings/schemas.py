@@ -40,7 +40,11 @@ from app.modules.media.schemas import (
     MediaUploadStart,
     MediaUploadStatus,
 )
-from app.modules.media.upload_schemas import UploadStatusQuery
+from app.modules.media.upload_schemas import (
+    DEFAULT_UPLOAD_LIMITS,
+    MediaUploadLimits,
+    UploadStatusQuery,
+)
 from app.modules.settings.cache_event_schema import CacheEvent
 from app.modules.settings.cache_schemas import (
     CacheClearReceipt,
@@ -245,6 +249,9 @@ class FooterPreferences(SettingsModel):
 
 
 class SitePreferences(SettingsModel):
+    upload_limits: MediaUploadLimits = Field(
+        default_factory=MediaUploadLimits, exclude_if=lambda value: value == DEFAULT_UPLOAD_LIMITS
+    )
     reading: ReadingPreferences = Field(default_factory=ReadingPreferences)
     writing: WritingPreferences = Field(default_factory=WritingPreferences)
     icon_media_id: str = Field(default="", pattern=MediaReference)
@@ -681,6 +688,7 @@ class SettingsContract(PublicModel):
     media_edit: MediaEdit
     media_details: PublicResponse[MediaDetails]
     media_query: MediaQuery
+    media_upload_limits: PublicResponse[MediaUploadLimits]
     media_upload: MediaUpload
     media_upload_start: MediaUploadStart
     upload_status_query: UploadStatusQuery

@@ -7,10 +7,9 @@ from xml.etree import ElementTree as ET
 from PIL import Image
 
 from app.modules.auth.service import AuthFailure
+from app.modules.media.upload_limits import require_upload_size
+from app.modules.media.upload_schemas import DEFAULT_UPLOAD_LIMITS, MediaUploadLimits
 from app.modules.media.validation import validate_svg
-
-MAX_MEDIA_BYTES = 128 * 1024 * 1024
-MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
 
 def validate_mp4(data: bytes) -> None:
@@ -86,23 +85,26 @@ def validate_webm(data: bytes) -> None:
         raise ValueError("missing WebM video track")
 
 
-def validate_media(data: bytes) -> tuple[str, str]:
+def validate_media(
+    data: bytes, limits: MediaUploadLimits = DEFAULT_UPLOAD_LIMITS
+) -> tuple[str, str]:
     try:
-        if not data or len(data) > MAX_MEDIA_BYTES:
-            raise ValueError("file size")
+        if not data:
+            raise ValueError("empty file")
+        video = data[4:8] == b"ftyp" or data.startswith(b"\x1a\x45\xdf\xa3")
+        if video:
+            require_upload_size(len(data), limits.video_mb)
         if data[4:8] == b"ftyp":
             validate_mp4(data)
             return "video/mp4", "mp4"
         if data.startswith(b"\x1a\x45\xdf\xa3"):
             validate_webm(data)
             return "video/webm", "webm"
-        if len(data) > MAX_IMAGE_BYTES:
-            raise ValueError("image file size")
         if data.lstrip().startswith((b"<", b"\xef\xbb\xbf")):
-            if len(data) > 1048576:
-                raise ValueError("SVG file size")
+            require_upload_size(len(data), limits.svg_mb)
             validate_svg(data)
             return "image/svg+xml", "svg"
+        require_upload_size(len(data), limits.image_mb)
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(io.BytesIO(data)) as image:

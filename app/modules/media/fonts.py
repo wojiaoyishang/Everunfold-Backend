@@ -14,8 +14,8 @@ from app.core.schemas import PublicModel
 from app.modules.auth.service import AuthFailure
 from app.modules.media.models import MediaAsset
 from app.modules.media.schemas import FontInfo, IconAsset, IconQuery
-
-MAX_FONT_BYTES = 20 * 1024 * 1024
+from app.modules.media.upload_limits import require_upload_size
+from app.modules.media.upload_schemas import DEFAULT_UPLOAD_LIMITS
 
 
 class FontAsset(IconAsset):
@@ -30,7 +30,9 @@ class FontCatalog(PublicModel):
     page_size: int = 60
 
 
-def inspect_font(data: bytes) -> tuple[str, str, dict[str, Any]]:
+def inspect_font(
+    data: bytes, max_mb: int = DEFAULT_UPLOAD_LIMITS.font_mb
+) -> tuple[str, str, dict[str, Any]]:
     formats: dict[bytes, tuple[str, str, Literal["woff2", "woff", "truetype", "opentype"]]] = {
         b"wOF2": ("font/woff2", "woff2", "woff2"),
         b"wOFF": ("font/woff", "woff", "woff"),
@@ -38,8 +40,7 @@ def inspect_font(data: bytes) -> tuple[str, str, dict[str, Any]]:
         b"\x00\x01\x00\x00": ("font/ttf", "ttf", "truetype"),
     }
     signature = data[:4]
-    if not data or len(data) > MAX_FONT_BYTES:
-        raise AuthFailure(413, 41331, "字体文件不超过 20 MB")
+    require_upload_size(len(data), max_mb, code=41331)
     if signature not in formats:
         raise AuthFailure(415, 41531, "请选择有效的 WOFF2、WOFF、TTF 或 OTF 字体")
     if signature in {b"wOF2", b"wOFF"} and int.from_bytes(data[16:20], "big") > 64 * 1024 * 1024:

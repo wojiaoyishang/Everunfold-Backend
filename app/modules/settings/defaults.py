@@ -75,8 +75,9 @@ def stored_settings(original: dict[str, Any], value: PublicSettings) -> dict[str
     }
     profiles[active_theme] = value.theme.model_dump(mode="json")
     theme = profiles[active_theme].copy()
+    # When restoring the defaults, drop the previous override from the stored projection.
     return {
-        **original,
+        **{key: item for key, item in original.items() if key != "upload_limits"},
         **value.site.model_dump(mode="json"),
         "hero_title": theme.pop("hero_title"),
         "hero_subtitle": theme.pop("hero_subtitle"),
