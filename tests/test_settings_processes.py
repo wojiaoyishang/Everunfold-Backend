@@ -767,6 +767,32 @@ def test_settings_atomic_save_restart_delivery_and_crash_replay(tmp_path: Path) 
                 node_executable,
                 node_env,
             )
+            # Legacy node values survive profile edits and stale clients cannot overwrite them.
+            policy_url = f"/v1/admin/frontend-nodes/{node_id}/cache-policy"
+            overrides_url = f"/v1/admin/frontend-nodes/{node_id}/site-overrides"
+            policy = client.get(policy_url).json()["data"]
+            for target, fields in (
+                (None, {"notice": "Legacy node notice"}),
+                ("argon", {"notice": "Argon node notice"}),
+                ("paper", {}),
+            ):
+                change = {
+                    "source_epoch": epoch,
+                    "expected_revision": policy["revision"],
+                    "overrides": fields,
+                }
+                if target:
+                    change["theme_id"] = target
+                saved = client.patch(overrides_url, json=change, headers=csrf)
+                assert saved.status_code == 200, saved.text
+                policy = saved.json()["data"]
+                assert client.patch(overrides_url, json=change, headers=csrf).status_code == 409
+            receipt = applied_file.parent / f"cache-policy.{policy['revision']}.json"
+            wait_for(receipt.exists)
+            delivered = json.loads(receipt.read_text())["value"]
+            assert delivered["site_overrides"]["notice"] == "Legacy node notice"
+            assert delivered["theme_overrides"]["argon"]["notice"] == "Argon node notice"
+            assert delivered["theme_overrides"]["paper"]["notice"] is None
             check_translations(client, csrf, cookies, api_a, api_b)
             check_extensions(
                 client,
