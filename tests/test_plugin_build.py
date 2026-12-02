@@ -20,6 +20,7 @@ from app.core.config import Settings, load_settings
 from app.core.database import Database
 from app.core.plugins import loader
 from app.core.plugins.package_build import build_indexes
+from app.core.plugins.packages import read_package
 from app.core.plugins.state import CATALOG_KEY, enabled_ids
 from app.modules.content.models import SiteSettings
 from app.modules.settings.backend_plugins import install_backend_plugins
@@ -98,6 +99,36 @@ def test_trusted_builder_enumerates_imports_and_hashes_each_source_once(
 
 
 SHARED_ID = "adb9f21f-71b1-4cad-9f4a-a781a474e3c9"
+
+
+@pytest.mark.parametrize(
+    ("reference", "runtime"),
+    [
+        ("@assets/preview.png", "/plugin-assets/example.note/preview.png"),
+        ("@plugin-assets/example.other/preview.png", "/plugin-assets/example.other/preview.png"),
+        (
+            "@plugin-assets/frontend/example.other/preview.png",
+            "@plugin-assets/frontend/example.other/preview.png",
+        ),
+    ],
+)
+def test_index_preserves_preview_and_resolves_without_import(
+    custom_sources: Path, reference: str, runtime: str
+) -> None:
+    root = custom_sources
+    entry = f"""from app.plugin_sdk import define_plugin
+plugin = define_plugin(id="example.note", title="Note", preview={reference!r}, setup=lambda r: None)
+"""
+    folder = write_plugin(root, "notes", entry)
+    (folder / "assets").mkdir()
+    (folder / "assets/preview.png").touch()
+    build_indexes(root, root.name)
+    info = json.loads((folder / "plugin-index.json").read_bytes())["info"]
+    assert info["preview"] == reference
+    with patch.object(importlib, "import_module", side_effect=AssertionError("unexpected import")):
+        installed = read_package(folder, root.name)
+        assert installed.info.preview == runtime
+    assert installed.resolve().info == installed.info
 
 
 @pytest.mark.parametrize(

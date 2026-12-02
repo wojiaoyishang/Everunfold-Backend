@@ -1,5 +1,11 @@
 # 后端交接状态
 
+## 2026-12-02 阅读排版与插件发布清单
+
+全局站点阅读设置可分别指定移动和桌面正文的字号与行距。缺省排版沿用旧设置的序列化结果，读取旧数据无需迁移。[阅读设置](../source/usage/site.rst) · [契约回归](../../tests/test_settings_contract.py)
+
+插件的发布索引保留作者填写的 `@assets` 或 `@plugin-assets` 预览引用。管理端读取静态索引时按归属解析，无需执行插件代码。十个内置插件已重新生成索引。[公开作者文档](../source/backend/plugins.rst) · [索引回归](../../tests/test_plugin_build.py)
+
 ## 2026-12-02 插件公开资源
 
 后端在公开 API 域名提供固定的 `/plugin-assets/<插件ID>/<路径>`。读取安装目录中的 `assets/`，公开文件改动不会让索引失效。内置插件全部更新，索引已重建为格式 2。已移除旧预览路由。升级时须先重建各自定义插件的索引，再登记并同步。[资源协议](../decisions/0206-plugin-public-assets.md) · [回归](../../tests/test_plugin_assets.py)

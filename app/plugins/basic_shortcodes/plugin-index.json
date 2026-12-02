@@ -6,7 +6,7 @@
     "author": "Everunfold",
     "homepage": "",
     "license": "",
-    "preview": "/plugin-assets/core.basic-shortcodes/preview.webp",
+    "preview": "@assets/preview.webp",
     "readme": "",
     "id": "core.basic-shortcodes",
     "title": "基础短代码",

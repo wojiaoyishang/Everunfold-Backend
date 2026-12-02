@@ -6,7 +6,7 @@
     "author": "",
     "homepage": "",
     "license": "",
-    "preview": "/plugin-assets/example.routes/preview.webp",
+    "preview": "@assets/preview.webp",
     "readme": "在插件的 setup 中调用 routes.register；默认保护为登录会话。显式公开的示例仅返回静态问候或回显，不修改内容。路径统一为 /v1/plugins/example.routes/，停用插件立即停止新请求。",
     "id": "example.routes",
     "title": "HTTP 路由示例",

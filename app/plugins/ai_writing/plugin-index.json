@@ -6,7 +6,7 @@
     "author": "Everunfold",
     "homepage": "",
     "license": "",
-    "preview": "/plugin-assets/core.ai-writing/preview.webp",
+    "preview": "@assets/preview.webp",
     "readme": "",
     "id": "core.ai-writing",
     "title": "AI 写作助手",

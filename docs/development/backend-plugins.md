@@ -178,7 +178,7 @@ Worker有限任务可在TaskDefinition提供parameters=PydanticModel、default_p
 
 ## 插件公开资源
 
-后端宿主直接从插件的 `assets/` 读取公开文件。发布时随插件源码携带目录和新版 `plugin-index.json`。构建索引仍用于登记插件声明，公开文件的内容无需编译或计算摘要，可以在固定 URL 下更换。浏览器按后端的公开 `BACKEND_BASE_URL` 访问 `/plugin-assets/<插件ID>/<路径>`。
+后端宿主直接从插件的 `assets/` 读取公开文件。发布时随源码携带该目录和 `plugin-index.json`。索引的 `info.preview` 保留 `plugin.py` 中的 `@assets/preview.webp` 等别名，展示或输出时再按归属端生成 URL。公开文件的内容无需编译或计算摘要，可以在固定路径下更换。浏览器按后端的公开 `BACKEND_BASE_URL` 访问 `/plugin-assets/<插件ID>/<路径>`。
 
 `@assets/preview.webp` 默认引用本插件。使用 `@plugin-assets/插件ID/文件` 引用同端文件，也可以加 `frontend/` 或 `backend/` 显式指定端。Python 使用 `asset_url(ref, plugin_id, origins=...)` 生成地址。短代码模板的 `src`、`href` 和 URL 参数默认值可直接使用引用，发布设置会按资源归属生成 URL。公开文件允许在插件停用时查看，读取时不会导入插件代码。
 

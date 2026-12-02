@@ -189,7 +189,7 @@ npm run check覆盖类型、格式、注册不变量和包完整性/回退检查
 
 ## 字体注册
 
-同步setup可fonts.register(defineFont(...))；客户端用FontStyles/useFont按ID引用。主题也可用同一defineFont在ThemeDefinition.fonts中注册。字体业务统一src/core/fonts，插件asset:字体按原哈希资产协议独立打包，支持开发热更新；系统栈不下载，文件只随实际引用加载。完整范例、文件约定与宿主更新边界见[字体指南](font-registration.md)。
+同步 `setup` 可使用 `fonts.register(defineFont(...))`。插件字体放在 `assets/` 下，用 `@assets/fonts/title.woff2` 声明。客户端通过 `FontStyles` 与 `useFont` 按字体 ID 引用。[字体指南](font-registration.md)
 
 ## 验证码组件
 
@@ -202,7 +202,7 @@ npm run check覆盖类型、格式、注册不变量和包完整性/回退检查
 
 ## 插件详情元数据
 
-definePlugin允许author、homepage、license、preview、readme；版本继续使用version。preview可填HTTP(S)地址、同源资源路径或 `asset:assets/preview.webp` 等包内图片。构建器将包内图片加入哈希资源清单，支持 WebP、PNG、JPEG 和 GIF，单张上限 4 MiB。readme直接提供Markdown字符串。独立构建、运行清单和后端登记保留这些字段。管理列表显示特色图缩略图，详情使用满宽等比居中预览；旧包缺失字段时正常显示占位，不执行原始HTML/脚本。修改宿主构建/清单工具需要重启dev协调进程，普通插件声明仍自动重编译。常驻/有限任务由[后端SDK](runtime-tasks.md)贡献，不在浏览器运行。详见[ADR0110](../decisions/0110-theme-and-plugin-preview-artwork.md)与[ADR0139](../decisions/0139-theme-plugin-recommendations.md)。
+前端插件在 `definePlugin` 中声明 `author`、`homepage`、`license`、`preview` 和 Markdown 格式的 `readme`。预览可填 `@assets/preview.webp`、跨插件文件引用或 HTTP(S) 地址。构建器复制 `assets/` 并在 `manifest.json` 的 `preview` 中保留别名。展示时由资源所属端提供文件。[前端插件开放手册](https://wojiaoyishang.github.io/Everunfold-Frontend/frontend/extensions/plugin-lifecycle.html)
 
 主题在 `theme.ts` 的 `recommended_plugins` 中列出推荐插件 ID。省略字段或设为 `null` 时继承父主题，空数组关闭推荐。管理员在插件管理为当前选中的前端批量启用推荐插件，确认框会列出涉及的后端依赖。参见[跨节点管理和设置面板规范](node-plugin-management.md)。
 

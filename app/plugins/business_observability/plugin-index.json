@@ -6,7 +6,7 @@
     "author": "Everunfold",
     "homepage": "",
     "license": "",
-    "preview": "/plugin-assets/core.business-observability/preview.webp",
+    "preview": "@assets/preview.webp",
     "readme": "",
     "id": "core.business-observability",
     "title": "业务事件日志",

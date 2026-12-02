@@ -16,7 +16,7 @@ from typing import Any, cast
 from fastapi import APIRouter
 
 from app.core.jobs.definitions import TaskDefinition
-from app.core.plugins.assets import asset_url, parse_asset_reference, public_asset
+from app.core.plugins.assets import backend_preview, parse_asset_reference, public_asset
 from app.core.plugins.business_events import BusinessHandler
 from app.core.plugins.definition import Plugin, PluginRuntime
 from app.core.plugins.general_settings import GeneralSettings
@@ -174,13 +174,6 @@ def collect_plugins(
         with build_context(_location(plugin.id, source_folders) if source_folders else None):
             if plugin.api_version != 1:
                 raise ValueError("Unsupported backend plugin interface")
-            preview = plugin.preview
-            if preview.startswith("@"):
-                side, owner, relative = parse_asset_reference(preview, plugin.id)
-                if side == "backend":
-                    preview = asset_url(preview, plugin.id)
-                else:
-                    preview = "@plugin-assets/frontend/" + owner + "/" + relative
             info = BackendPluginInfo(
                 id=plugin.id,
                 title=plugin.title,
@@ -189,7 +182,7 @@ def collect_plugins(
                 author=plugin.author,
                 homepage=plugin.homepage,
                 license=plugin.license,
-                preview=preview,
+                preview=backend_preview(plugin.preview, plugin.id),
                 readme=plugin.readme,
                 requires=list(plugin.requires),
                 build=digest,

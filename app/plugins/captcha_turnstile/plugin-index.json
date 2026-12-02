@@ -6,7 +6,7 @@
     "author": "Everunfold",
     "homepage": "",
     "license": "",
-    "preview": "/plugin-assets/core.captcha-turnstile/preview.webp",
+    "preview": "@assets/preview.webp",
     "readme": "",
     "id": "core.captcha-turnstile",
     "title": "Cloudflare 验证码",

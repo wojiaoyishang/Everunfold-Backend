@@ -45,6 +45,13 @@ def qualified_asset_reference(ref: str, plugin_id: str) -> str:
     return f"@plugin-assets/{side}/{owner}/{path}"
 
 
+def backend_preview(ref: str, plugin_id: str) -> str:
+    """Resolve backend previews locally. The selected frontend resolves its own origin."""
+    if ref.startswith("@") and not ref.startswith("@plugin-assets/frontend/"):
+        return asset_url(ref, plugin_id)
+    return ref
+
+
 def delivery_asset_url(ref: str, backend_origin: str | None) -> str:
     """The receiving frontend owns its same-site URL; backend assets need their own origin."""
     side, plugin_id, _ = parse_asset_reference(ref, "plugin.template")

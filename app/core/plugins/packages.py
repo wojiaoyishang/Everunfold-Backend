@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from app.core.jobs.definitions import TaskDefinition
+from app.core.plugins.assets import backend_preview
 from app.core.plugins.definition import Plugin
 from app.core.plugins.loader import (
     LoadedPlugin,
@@ -38,6 +39,7 @@ def read_package(folder: Path, package: str) -> LoadedPlugin:
     if data["format"] != 2:
         raise ValueError(f"Stale release index for {folder.name}")
     info = BackendPluginInfo.model_validate(data["info"])
+    info.preview = backend_preview(info.preview, info.id)
     if data["source"] != directory_digest(folder):
         raise ValueError(f"Stale release index for {info.id} ({folder})")
 

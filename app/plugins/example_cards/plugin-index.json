@@ -6,7 +6,7 @@
     "author": "Everunfold",
     "homepage": "",
     "license": "",
-    "preview": "/plugin-assets/example.cards/preview.webp",
+    "preview": "@assets/preview.webp",
     "readme": "",
     "id": "example.cards",
     "title": "示例卡片",

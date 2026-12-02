@@ -64,14 +64,14 @@ export default definePlugin({
       id: "example.cards.title",
       label: "Card Title",
       fallbacks: ["Georgia", "serif"],
-      faces: [{ src: "asset:fonts/title.woff2", format: "woff2" }],
+      faces: [{ src: "@assets/fonts/title.woff2", format: "woff2" }],
     }));
     components.register("example.cards.view");
   },
 });
 ```
 
-文件放在该插件fonts/title.woff2。asset:是构建声明，禁止上级路径和逃逸的软链接。独立编译器将字体写入完整内容哈希文件，加入manifest.assets并把字体目录中的源地址解析为/__plugins/assets/<目录>/<哈希文件>；运行目录不需要原字体源码。校验、原子发布、旧资源保留及dev自动编译沿既有插件机制。支持WOFF2/WOFF/TTF/OTF，包内单文件上限16MiB；上传字体的20MiB规则不变。
+将字体放在插件的 `assets/fonts/title.woff2`。构建器保留文件路径和清单中的 `@assets/` 声明。页面生成字体样式时使用 `/plugin-assets/<插件 ID>/fonts/title.woff2`。支持 WOFF2、WOFF、TTF 和 OTF，插件自带字体单文件上限为 16 MiB。
 
 客户端在实际使用的位置声明资源：
 

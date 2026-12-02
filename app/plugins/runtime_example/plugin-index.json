@@ -6,7 +6,7 @@
     "author": "",
     "homepage": "",
     "license": "",
-    "preview": "/plugin-assets/example.runtime/preview.webp",
+    "preview": "@assets/preview.webp",
     "readme": "",
     "id": "example.runtime",
     "title": "常驻任务示例",

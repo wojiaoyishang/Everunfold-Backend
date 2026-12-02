@@ -1,7 +1,7 @@
 开发后端插件
 ============
 
-后端插件是与应用一起部署的可信 Python 代码。插件只需在 ``app/plugins/<目录>/plugin.py`` 导出 ``plugin`` 对象。目录名使用字母开头的小写 Python 标识符，插件 ID 使用独立而稳定的命名空间。插件的其他模块和资源按用途组织。
+后端插件是与应用一起部署的可信 Python 代码。入口 ``app/plugins/<目录>/plugin.py`` 导出 ``plugin`` 对象，发布时生成同目录的 ``plugin-index.json`` 供宿主登记。目录名使用字母开头的小写 Python 标识符，插件 ID 使用独立而稳定的命名空间。
 
 注册最小插件
 ------------
@@ -41,6 +41,70 @@
    {{< /exampledev:note >}}
 
 在宿主代码中可对照 ``app/plugins/basic_shortcodes/plugin.py`` 和 ``app/plugins/example_cards/plugin.py``。需要依赖其他插件时，用 ``requires`` 声明稳定 ID。渲染模板使用宿主的 HTML 与 CSS 处理规则。
+
+.. _backend-plugin-public-assets:
+
+公开资源与 JSON 声明
+--------------------
+
+图片、字体、音视频和公开下载文件放在插件的 ``assets/`` 下。例如 AI 写作助手的
+``plugin.py`` 声明 ``preview="@assets/preview.webp"``，对应文件为
+``app/plugins/ai_writing/assets/preview.webp``。生成的 ``plugin-index.json``
+保留别名，预览声明可在索引的 ``info`` 中找到。
+
+.. code-block:: json
+
+   {
+     "info": {
+       "id": "core.ai-writing",
+       "preview": "@assets/preview.webp"
+     }
+   }
+
+``@assets/`` 以声明所属的插件为准。``@plugin-assets/<插件 ID>/<路径>``
+引用同端另一个插件；写成 ``@plugin-assets/frontend/<插件 ID>/<路径>``
+或 ``@plugin-assets/backend/<插件 ID>/<路径>`` 时由指定端提供文件。
+例如，当前端公开站点为 ``https://lovepikachu.top``，
+后端公开地址为 ``https://api.lovepikachu.top`` 时，上例会在后台展示为
+``https://api.lovepikachu.top/plugin-assets/core.ai-writing/preview.webp``。
+若要同名的前端插件封面，使用 ``@plugin-assets/frontend/core.ai-writing/preview.webp``，
+对应 ``https://lovepikachu.top/plugin-assets/core.ai-writing/preview.webp``。
+
+短代码模板的 ``src``、``href`` 以及 URL 参数的默认值可直接填写别名。
+在 Python 中动态生成链接时，把配置中的公开源站传给 SDK。例如，
+站点提供 PDF 下载时可以将 ``assets/downloads/guide.pdf`` 的链接写入响应。
+
+.. code-block:: python
+
+   from app.plugin_sdk import asset_url
+
+
+   def guide_link(backend_origin: str) -> str:
+       return asset_url(
+           "@assets/downloads/guide.pdf",
+           "example.dev-note",
+           origins={"backend": backend_origin},
+       )
+
+这里的 ``backend_origin`` 取部署配置的 ``BACKEND_BASE_URL``。
+若函数引用前端文件，在 ``origins["frontend"]`` 提供目标节点的公开地址。
+后端直接提供已经安装的普通文件，前端独立编译并发布自己的资源。两端各自按
+``/plugin-assets/<插件 ID>/<相对路径>`` 回源，支持 GET、HEAD 和范围请求。
+同名文件更新后 URL 固定，浏览器和 CDN 的公开缓存期为 300 秒。PDF、ZIP 等以附件下载。
+
+停用的插件仍可提供公开文件，读取文件不会导入 Python 入口。内部数据库、密钥和需鉴权的下载应放在
+``assets/`` 外。读取随代码发布的内部文件时，用 SDK 取得实际安装目录。
+
+.. code-block:: python
+
+   from app.plugin_sdk import plugin_root
+
+   SELF_DIR = plugin_root(__file__)
+   schema_file = SELF_DIR / "schema.sql"
+
+需要读取另一个已启用后端插件的本机文件时，在请求或任务内调用
+``await active_plugin_directories(session)``，按返回映射中的插件 ID 查找目录。
+运行中会变化的数据库和索引使用部署指定的数据目录。
 
 扩展点
 ------
@@ -99,10 +163,12 @@ HTTP 接口按 ``/v1/plugins/<插件 ID>/`` 挂载。注册默认使用 ``access
 本地检查与部署
 --------------
 
-1. 在后端根目录运行清单检查，确认插件被发现且声明有效。
+1. 在开发环境的后端根目录生成发布索引，再运行清单检查。将索引与对应的 Python 源码和
+   ``assets/`` 一起交付。修改声明后重复生成，CI 可用 ``--check`` 检查生成结果。
 
    .. code-block:: bash
 
+      uv run --locked python -m tools.build_plugin_indexes
       uv run --locked python -m tools.register_backend_plugins
 
 2. 在目标实例部署插件，并重启读取该插件的进程。在相同部署配置下登记清单。

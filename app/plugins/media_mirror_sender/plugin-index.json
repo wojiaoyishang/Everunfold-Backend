@@ -6,7 +6,7 @@
     "author": "Everunfold",
     "homepage": "",
     "license": "",
-    "preview": "/plugin-assets/core.media-mirror-sender/preview.webp",
+    "preview": "@assets/preview.webp",
     "readme": "在「设置 → 内容分发 → 媒体同步」查看状态、立即同步或全量重发。新上传在返回链接前等待已启用节点确认，失败策略在后端配置中管理。",
     "id": "core.media-mirror-sender",
     "title": "媒体镜像发送",

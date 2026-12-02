@@ -6,7 +6,7 @@
     "author": "Everunfold",
     "homepage": "",
     "license": "",
-    "preview": "/plugin-assets/everunfold.glossary/preview.webp",
+    "preview": "@assets/preview.webp",
     "readme": "",
     "id": "everunfold.glossary",
     "title": "术语表与悬浮提示",
