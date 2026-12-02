@@ -28,7 +28,9 @@ async def trigger_sync(config_path: str | None, requested_node: str | None) -> s
                 raise SystemExit("请在配置助手选定前端节点，或用 --node-id 指定已启用的节点。")
             if node_id not in receivers:
                 raise SystemExit("请先在后端 /_nodes 启用所选节点并绑定内部接收器。")
-            await install_backend_plugins(session, settings, commit=False)
+            await install_backend_plugins(
+                session, settings, commit=False, keep_catalog_on_plugin_error=True
+            )
             await stage_node_sync(session, settings, node_id, actor="deployment_cli")
             await session.commit()
             return node_id

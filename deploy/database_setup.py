@@ -88,7 +88,7 @@ async def initialize_empty(
         print("[初始化 2/3] 登记后端插件……", flush=True)
         from tools.register_backend_plugins import apply
 
-        await apply(str(config))
+        await apply(str(config), deployment=True)
         print("[初始化 3/3] 初始化完成，重新检查数据库、Redis 和迁移状态……", flush=True)
         return True
     finally:

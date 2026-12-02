@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-29T14:44:14Z",
-  "updated_at": "2026-12-01T18:07:31Z",
+  "updated_at": "2026-12-02T02:44:53Z",
   "files": {
     ".editorconfig": {
       "role": "index",
@@ -53,9 +53,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "442eca538704b5e9b77c114802633b75c55f782354cb809d6dd76c0bdbc2b5f5",
-      "size": 380224,
-      "normalized_sha256": "442eca538704b5e9b77c114802633b75c55f782354cb809d6dd76c0bdbc2b5f5"
+      "sha256": "3b90b5d02c31cd24e6d2fe885c1ffd1fb00c3265f12b48b146758eef2df5328b",
+      "size": 380123,
+      "normalized_sha256": "3b90b5d02c31cd24e6d2fe885c1ffd1fb00c3265f12b48b146758eef2df5328b"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1757,9 +1757,9 @@
     },
     "app/modules/settings/backend_plugins.py": {
       "role": "index",
-      "sha256": "e71009ee4f6482297bfaa020b9b69749c1266917fa9a6c0d697031a93fe39a60",
-      "size": 4396,
-      "normalized_sha256": "e71009ee4f6482297bfaa020b9b69749c1266917fa9a6c0d697031a93fe39a60"
+      "sha256": "01240f027c1f5410258d3813444bf92d79b00f51cc7199a26a60f0dfad5b2875",
+      "size": 4963,
+      "normalized_sha256": "01240f027c1f5410258d3813444bf92d79b00f51cc7199a26a60f0dfad5b2875"
     },
     "app/modules/settings/browser_origins.py": {
       "role": "index",
@@ -2840,9 +2840,9 @@
     },
     "deploy/database_setup.py": {
       "role": "index",
-      "sha256": "d5b1465c52bbd628a010283e198bb07b8bbedeb34654fdc1c9373cc5ce7ee9e4",
-      "size": 3745,
-      "normalized_sha256": "d5b1465c52bbd628a010283e198bb07b8bbedeb34654fdc1c9373cc5ce7ee9e4"
+      "sha256": "8695facb8a56d064d7535b1bc034fb2e96ab35448e5920724612b75785cc5891",
+      "size": 3762,
+      "normalized_sha256": "8695facb8a56d064d7535b1bc034fb2e96ab35448e5920724612b75785cc5891"
     },
     "deploy/healthcheck.py": {
       "role": "index",
@@ -2852,9 +2852,9 @@
     },
     "deploy/launcher.sh": {
       "role": "index",
-      "sha256": "8a877d36e2d82a20cbeee90b23c0728fdf5aee240d38fbad530a7a94fe095fce",
-      "size": 19861,
-      "normalized_sha256": "8a877d36e2d82a20cbeee90b23c0728fdf5aee240d38fbad530a7a94fe095fce"
+      "sha256": "cd3e9da5d40fed4db2e365a22436683908468377d990a31848235835d02895e0",
+      "size": 19887,
+      "normalized_sha256": "cd3e9da5d40fed4db2e365a22436683908468377d990a31848235835d02895e0"
     },
     "deploy/listener_address.py": {
       "role": "index",
@@ -2876,9 +2876,9 @@
     },
     "deploy/native.py": {
       "role": "index",
-      "sha256": "7d6d2db1360d033cb848989f60822e15fca6156f2c63834a37a69bed3a0b1106",
-      "size": 9554,
-      "normalized_sha256": "7d6d2db1360d033cb848989f60822e15fca6156f2c63834a37a69bed3a0b1106"
+      "sha256": "c656daab0b405f6a5bef0511700616904f2a05ddc64dc9069c3411cf6c588485",
+      "size": 9602,
+      "normalized_sha256": "c656daab0b405f6a5bef0511700616904f2a05ddc64dc9069c3411cf6c588485"
     },
     "deploy/network_inputs.py": {
       "role": "index",
@@ -5243,9 +5243,9 @@
     },
     "docs/development/backend-plugins.md": {
       "role": "index",
-      "sha256": "66b5203a1fa6f2325530a213fbb69c9ddd6eb999f98967eb93c1cdcc9a5289a9",
-      "size": 16324,
-      "normalized_sha256": "66b5203a1fa6f2325530a213fbb69c9ddd6eb999f98967eb93c1cdcc9a5289a9"
+      "sha256": "8feef36f629c4a58b25eb48e10d6639218af2c4c52c67e089b5d846371531b78",
+      "size": 16587,
+      "normalized_sha256": "8feef36f629c4a58b25eb48e10d6639218af2c4c52c67e089b5d846371531b78"
     },
     "docs/development/cache-management.md": {
       "role": "index",
@@ -7614,9 +7614,9 @@
     },
     "tests/test_plugin_build.py": {
       "role": "observe",
-      "sha256": "0cc6b0c30160b1be13f3f9a6679d7090e08724e1d3cb7f3808d718ded780a646",
-      "size": 15943,
-      "normalized_sha256": "0cc6b0c30160b1be13f3f9a6679d7090e08724e1d3cb7f3808d718ded780a646"
+      "sha256": "82f1d8519e3dce1d11e8bccf5b7608a459821d631b722de850a95bb20fcdffb1",
+      "size": 16926,
+      "normalized_sha256": "82f1d8519e3dce1d11e8bccf5b7608a459821d631b722de850a95bb20fcdffb1"
     },
     "tests/test_plugin_package_loading.py": {
       "role": "observe",
@@ -7938,9 +7938,9 @@
     },
     "tools/register_backend_plugins.py": {
       "role": "index",
-      "sha256": "2cf37f199638fd482a1f713e0300b32ded908d3d47dacfccfe3ad7c2af03351c",
-      "size": 1853,
-      "normalized_sha256": "2cf37f199638fd482a1f713e0300b32ded908d3d47dacfccfe3ad7c2af03351c"
+      "sha256": "900bb9b4476ce1f9f7bc3233a5090afbc5630d78c2a636f8e4ccc099f79cc7e1",
+      "size": 2295,
+      "normalized_sha256": "900bb9b4476ce1f9f7bc3233a5090afbc5630d78c2a636f8e4ccc099f79cc7e1"
     },
     "tools/register_frontend_extensions.py": {
       "role": "index",
@@ -7968,9 +7968,9 @@
     },
     "tools/trigger_frontend_sync.py": {
       "role": "index",
-      "sha256": "30e49667f978b18e04f699c43de636745d9ba1af662aba98bf5020c7ce57eb99",
-      "size": 2764,
-      "normalized_sha256": "30e49667f978b18e04f699c43de636745d9ba1af662aba98bf5020c7ce57eb99"
+      "sha256": "3d8f2601ef45c1ecdb46d71c632c46bed2b2186208736f3f5cb72111c2984103",
+      "size": 2829,
+      "normalized_sha256": "3d8f2601ef45c1ecdb46d71c632c46bed2b2186208736f3f5cb72111c2984103"
     },
     "tools/withdraw_wordpress_preview.py": {
       "role": "index",

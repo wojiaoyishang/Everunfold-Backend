@@ -159,6 +159,7 @@ def main() -> None:
                 python,
                 "-m",
                 "tools.register_backend_plugins",
+                "--deployment",
                 "--config",
                 environment["CONFIG_FILE"],
                 "--apply",
@@ -181,7 +182,7 @@ def main() -> None:
                     "--initialize" if initialize_then_start else "--prepare",
                 ]
             )
-            execute([python, "-m", "tools.register_backend_plugins", "--apply"])
+            execute([python, "-m", "tools.register_backend_plugins", "--apply", "--deployment"])
         else:
             check()
     if BACKEND:

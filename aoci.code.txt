@@ -343,7 +343,7 @@ zh-CN.json[FL4T]: F:为页面与模板管理提供默认简体中文程序文案
 
 ===/<repository>/app/modules/settings/===
 __init__.py[AC6T]: F:将站点、节点、通用设置、插件、邮件、任务与翻译路由装入设置模块 | R:code:app/core/modules.py,code:app/modules/settings/router.py,code:app/modules/settings/general.py | A:router_init | S:-
-backend_plugins.py[AE8S]: F:在同一事务内登记后端静态目录、保留启停偏好、审计版本并投递设置 | R:code:app/core/plugins/loader.py,code:app/core/plugins/state.py,code:app/modules/settings/service.py,code:app/modules/settings/cache_events.py | A:validate_names,install_backend_plugins | S:索引失效或不同发行包贡献冲突时在写入前退出，已有登记保留。旧禁用列表中的新包首次登记默认停用，重装沿用旧选择。相同清单不增加修订。
+backend_plugins.py[AE8S]: F:在同一事务内登记后端静态目录、保留启停偏好、审计版本并投递设置 | R:code:app/core/plugins/loader.py,code:app/core/plugins/state.py,code:app/modules/settings/service.py,code:app/modules/settings/cache_events.py | A:validate_names,install_backend_plugins | S:部署遇到索引失效或声明冲突时保留上次登记清单并记录警告；手动登记仍严格失败。新包默认停用，相同清单不增加修订。
 browser_origins.py[MS7T]: F:从已启用节点的受管登记解析补充浏览器来源，传给 HTTP 和 WS 来源守卫 | R:code:app/modules/settings/node_registry.py,code:app/modules/auth/middleware.py,code:app/core/runtime.py | A:ManagedBrowserOrigins,is_managed_origin,canonical_origin,managed_origin | S:仅在显式开启时查询节点；解析或数据库失败不扩大来源；默认端口规范化后按完整 Origin 比较
 cache_event_schema.py[LM6T]: F:定义缓存变更和可信插件投递的版本化事件元数据 | R:code:app/modules/settings/cache_events.py,code:app/core/plugins/registry.py | A:CacheChange,CacheEvent,CacheEventHandler | S:事件只描述来源、资源修订和影响路径，不携带源记录
 cache_events.py[AM8S]: F:将版本化缓存事件及已登记插件的送达任务写入事务，由 Worker 限时分发 | R:code:app/modules/settings/cache_event_schema.py,code:app/modules/settings/models.py,code:app/core/plugins/state.py | A:stage_cache_events,claim_delivery,deliver_cache_events | S:事件身份由来源世代和公开修订等推导，重复不另建；滚动部署的旧构建先延后，完成回写要匹配租约
@@ -543,13 +543,13 @@ container-dev.sh[OV5T]: F:为容器内开发环境启动、停止、查看及重
 container-service.sh[OR6T]: F:为开发 Supervisor 按名称启动 API、Worker、Scheduler、前端、查询缓存或代理 | R:code:deploy/supervisord.conf,code:deploy/container-dev.sh,code:app/entrypoints/serve_api.py | A:- | S:查询缓存为独立环回 Redis；前端进程不继承后端的 CONFIG_FILE
 container_entry.py[ER7T]: F:在后端容器入口解析部署文档和监听地址，验证配置后替换为运行入口 | R:code:app/core/config.py,code:app/core/deployment_config.py,code:deploy/listener_address.py,code:docker/entrypoint.sh | A:main | S:进程环境覆盖 YAML；只有完成配置验证才标记已载入，不在此执行迁移
 container_fields.py[OC6S]: F:构建 Docker 专用的代码与数据挂载、网络、别名及宿主映射字段 | R:code:deploy/configure.py,code:deploy/bootstrap.py,code:deploy/config_model.py | A:add_container_fields,network_name,network_list,network_alias | S:拒绝同一代码数据目录和保留网络名称；网络编辑后须保存并重开助手才能基于新网络探测
-database_setup.py[OD8T]: F:持数据库会话锁初始化已确认空库并登记后端插件 | R:code:deploy/config_probes.py,code:deploy/runtime_check.py,code:init.database.py,code:tools/register_backend_plugins.py | A:initialize_empty,initialization_idle | S:获取锁后重查库状态，已同步不重设用户；迁移标记已出现但另一初始化未完成时不得启动服务
+database_setup.py[OD8T]: F:持数据库会话锁初始化已确认空库并登记后端插件 | R:code:deploy/config_probes.py,code:deploy/runtime_check.py,code:init.database.py,code:tools/register_backend_plugins.py | A:initialize_empty,initialization_idle | S:获取锁后重查是否为空库，迁移失败仍停止初始化；插件目录校验失败仅告警，保留现有登记。
 healthcheck.py[OO6T]: F:使用应用的实际监听地址调用容器 API 就绪探针 | R:code:deploy/listener_address.py,code:app/core/deployment_config.py,code:docker/compose.yaml | A:main | S:通配监听转换为环回目的地址，IPv6 带方括号；探测就绪而非仅存活
-launcher.sh[OV8L]: F:分派单仓 Docker 与原生部署，编排助手、构建、检查、迁移、配对和服务容器 | R:code:setup.sh,code:deploy/bootstrap.py,code:deploy/action_bridge.sh,code:deploy/runtime_check.py | A:read_paths,build_image,remove_previous,run_runtime | S:临时容器在运行前接齐配置网络；启动在检查或空库准备后才替换容器，拒绝处置非本部署同名容器；升级是区别于启动的显式操作
+launcher.sh[OV8L]: F:分派单仓 Docker 与原生部署，编排助手、构建、检查、迁移、配对和服务容器 | R:code:setup.sh,code:deploy/bootstrap.py,code:deploy/action_bridge.sh,code:deploy/runtime_check.py | A:read_paths,build_image,remove_previous,run_runtime | S:启动前检查依赖并准备空库；自动登记只对插件声明错误保留原目录。显式升级与启动分开，拒绝处置非本部署容器。
 listener_address.py[RN7T]: F:按选定 Docker 子网从容器网卡选择后端 API 监听地址 | R:code:deploy/container_entry.py,code:deploy/healthcheck.py,code:deploy/network_inputs.py | A:listener_host | S:仅有网段配置时枚举网卡，排除环回和链路本地地址，优先 IPv4；不能得出唯一地址时报错
 monitoring_access.py[DN6T]: F:规范化监控来源网段与可信代理网关，并将配置中的 Docker 名称解析为实际地址 | R:code:deploy/network_inputs.py,code:deploy/monitoring_setup.py | A:networks,valid_peers,resolve_sources,resolve_gateways | S:来源解析和网关解析结果不同；拒绝无限制来源网段及作用域地址，单网关有歧义时须显式选址
 monitoring_setup.py[FO6T]: F:定义监控启停、受限来源及采集和内部转发凭据字段，并派生启动环境 | R:code:deploy/monitoring_access.py,code:deploy/configure.py,code:app/core/monitor_config.py | A:add_monitoring_fields,monitor_errors,monitor_environment | S:采集与前端内部接口使用独立令牌；远端前端和 Celery 数据源可省，关闭时不传采集令牌
-native.py[OV7M]: F:在宿主部署环境构建依赖、检查或准备数据库、登记插件，并启动各原生进程 | R:code:deploy/launcher.sh,code:deploy/runtime_check.py,code:deploy/worker_capacity.py,code:app/entrypoints/scheduler.py | A:main | S:外部环境优先且移除传入连接编码；多进程模式任一子进程退出即结束其余进程，独立入口可交给外部服务管理器
+native.py[OV7M]: F:在宿主部署环境构建依赖、检查或准备数据库、登记插件，并启动各原生进程 | R:code:deploy/launcher.sh,code:deploy/runtime_check.py,code:deploy/worker_capacity.py,code:app/entrypoints/scheduler.py | A:main | S:原生初始化和启动遇到插件声明错误时保留现有目录；多进程模式任一子进程退出即结束其余进程。
 network_inputs.py[DN7S]: F:在部署元数据保留网络名称并在启动时解析已接入网络的来源、网关和监听网段 | R:code:deploy/monitoring_access.py,code:deploy/bootstrap.py,code:deploy/listener_address.py | A:split_input,edit_fields,inspectors,migrate_standalone,standalone_addresses | S:同一网名在来源、代理和监听字段有不同解释；仅解析已接入网络，旧自动授权单次迁移，不持久化临时解析结果
 nginx.container.conf.template[FN7T]: F:为开发容器配置保留原路径的 HTTP 与 WebSocket 反代，区分后台与前端入口 | R:code:deploy/container-service.sh,code:deploy/supervisord.conf | A:- | S:公用入口拒绝内部路由，两端节点控制台仅允许环回访问；协同及热重载保留协议升级
 node_bundle.py[ON8S]: F:从部署与持久登记取得节点绑定和来源世代，生成私有配对移交文档 | R:code:deploy/connection_bundle.py,code:tools/import_frontend_nodes.py,code:app/modules/settings/node_registry.py | A:export | S:能沿用已登记绑定则不重写；保留绑定模式遇凭据引用冲突即拒绝，数据库连接始终关闭
@@ -811,7 +811,7 @@ accounts.md[SI8S]: F:指导账号中心、独立头像、成员预设及管理�
 admin-workspace.md[SU5T]: F:说明后台工作区壳、导航、主题样式隔离及浏览器验证 | R:code:docs/architecture/admin-ui.md,code:docs/architecture/admin-navigation.md | A:- | S:后台 Portal 留在主题上下文，公开根样式须排除后台；历史壳测试不覆盖业务授权、上传或事务竞争
 api-key-applications.md[SI9T]: F:指导接入应用的 Key 内省、分向回调签名与授权缓存失效 | R:code:app/modules/auth/application_signatures.py,code:app/modules/auth/credentials_router.py,code:app/modules/auth/callback_delivery.py | A:- | S:内省仅限目标应用及受众，写授权不靠缓存；回调验签及请求绑定后才承认已应用，缓存期限不可被命中或迟到应答延长
 backend-plugin-routes.md[SE8S]: F:说明普通插件路由与宿主托管路由的登记、授权、事务和契约导出 | R:code:app/core/plugins/routes.py,code:app/core/plugins/route_runtime.py,code:app/plugin_sdk.py | A:- | S:当前宿主不代添插件 ID 前缀，核心优先；普通登记作者自管鉴权。托管上下文不逃逸响应，不自行提交或持有数据库事务发网络请求
-backend-plugins.md[SE9S]: F:用单文件示例指导作者构建和核对静态索引、登记 SDK 能力及管理生命周期 | R:code:app/plugin_sdk.py,code:tools/build_plugin_indexes.py,code:tools/register_backend_plugins.py,code:app/modules/settings/backend_plugins.py | A:- | S:从空的自定义目录放入示例后可用实际命令构建、检查并静态预览登记。贡献冲突报告实际值及双方目录。常规登记不执行包，首次登记默认停用；完整离线 OpenAPI 导出会加载真实路由。
+backend-plugins.md[SE9S]: F:用单文件示例指导作者构建和核对静态索引、登记 SDK 能力及管理生命周期 | R:code:app/plugin_sdk.py,code:tools/build_plugin_indexes.py,code:tools/register_backend_plugins.py,code:app/modules/settings/backend_plugins.py | A:- | S:描述从构建索引、静态核对到部署登记的流程；自动部署保留上次目录并警告，手动登记仍报告失败。
 cache-management.md[SP8T]: F:说明后端查询缓存统计及独立节点的重同步、清理和回执 | R:code:app/core/query_cache.py,code:app/modules/content/cache_service.py,code:app/modules/settings/sync_status.py | A:- | S:查询缓存故障回源不等同于运行 Redis 故障；只清理旧版本不触碰当前意图及其他节点，损坏版本的处理不同于正常不可变重发
 captcha.md[SS8T]: F:说明验证码提供器、评论按需验证、读者回执和机器调用 | R:code:app/modules/captcha/service.py,code:app/modules/captcha/providers.py,code:app/modules/captcha/read_grants.py | A:- | S:外部插件或校验故障不回落免验，Secret 只写；草稿规则不影响公开准入，机器豁免不代替密码、权限或评论审核
 child-themes.md[SE7S]: F:指导子主题声明与启用，包括父组件、具名模板、钩子和主题资产 | R:code:docs/architecture/frontend-themes.md,code:docs/development/font-registration.md,code:docs/decisions/0114-theme-owned-assets-and-legacy-cleanup.md | A:- | S:声明变更需随主构建，选择不需重编译；启用要求节点清单一致，只修改主题选择并保留其他未保存工作
@@ -1152,12 +1152,12 @@ export_settings_contract.py[XC6L]: F:离线发布设置模型、版本、语言�
 export_snapshot_media_contract.py[XB5T]: F:从权威 DTO 刷新公开快照中的媒体和相关投影字段 | R:code:app/modules/content/schemas.py,code:contracts/public-v0.1.schema.json | A:- | S:只维护派生公开格式，不从快照回写业务数据。
 import_frontend_nodes.py[ON6S]: F:显式初始化节点登记或更新部署专属的绑定 | R:code:app/modules/settings/node_registry.py | A:- | S:登记与更换绑定是不同操作，双向令牌通过部署引用传入。
 nodes_monitor_password.py[OS4T]: F:交互生成独立节点监控密码摘要 | R:code:app/modules/auth/security.py | A:- | S:终端隐藏并复核原始密码，只输出摘要，不共享业务账号密码。
-register_backend_plugins.py[OE5T]: F:静态核对已安装包的贡献归属后预览清单，按显式请求登记并排队投递 | R:code:app/core/plugins/loader.py,code:app/modules/settings/backend_plugins.py | A:main,apply | S:预览不连接数据库或运行插件，失效索引和独立发行的重名贡献均返回非零。使用 --apply 才写入，不执行迁移。
+register_backend_plugins.py[OE5T]: F:静态核对已安装包的贡献归属后预览清单，按显式请求登记并排队投递 | R:code:app/core/plugins/loader.py,code:app/modules/settings/backend_plugins.py | A:main,apply | S:预览无需数据库，失效或冲突返回非零。自动部署用 --apply --deployment 保留既有目录并告警；命令不运行迁移。
 register_frontend_extensions.py[OE5T]: F:验证并显式登记本机编译的前端插件和主题描述 | R:code:app/modules/settings/extensions_service.py | A:- | S:限制描述大小，只接纳结构化清单，不加载前端可执行代码。
 register_frontend_pages.py[OE5T]: F:向选定节点登记本地审核过的前端页面清单 | R:code:app/modules/pages/registration.py | A:- | S:只解析有界 DTO；不远程加载代码或以登记替代页面发布。
 run_settings_dev.py[XW5T]: F:启动本地设置投递联调所需的前端和后台辅助进程 | R:code:app/core/config.py | A:- | S:要求单一启用接收器，API 仍单独启动，Next 与同步共端口。
 seed_content_drafts.py[XB4T]: F:显式播种可重复的演示草稿 | R:code:app/modules/content/draft_service.py | A:- | S:不开机播种、不覆盖已编辑示例。
-trigger_frontend_sync.py[ON5T]: F:对选定已启用的前端节点安排全量重同步 | R:code:app/modules/settings/manual_sync.py | A:- | S:先检查节点和绑定；命令提交投递计划不等于节点已应用。
+trigger_frontend_sync.py[ON5T]: F:对选定已启用的前端节点安排全量重同步 | R:code:app/modules/settings/manual_sync.py | A:- | S:校验节点接收绑定；插件声明校验失败时沿用现有目录，仍提交该节点的同步计划。提交投递计划不等于节点已应用。
 withdraw_wordpress_preview.py[OR5T]: F:撤回开发库中的历史 WordPress 预览发布 | R:code:app/modules/content/imported_preview.py | A:- | S:默认预检；应用要求迁移就绪和有效审核身份，只处理本地预览，不操作原备份。
 
 ===/<repository>/tools/wordpress_import/===

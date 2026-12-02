@@ -1,5 +1,6 @@
 """Explicit, idempotent deployment of backend contributions into the reliable settings stream."""
 
+import logging
 from typing import Any
 from uuid import UUID
 
@@ -18,6 +19,8 @@ from app.modules.settings.extensions_schemas import ExtensionInventory, Extensio
 from app.modules.settings.models import FrontendExtensionInventory, SettingsAudit
 from app.modules.settings.node_registry import read_targets
 from app.modules.settings.service import SettingsService
+
+logger = logging.getLogger(__name__)
 
 _REMOVED_LEGACY_PLUGINS = "_removed_legacy_backend_plugins"
 
@@ -57,27 +60,43 @@ def _prepare_activation(
 
 
 async def install_backend_plugins(
-    session: AsyncSession, config: Settings, *, commit: bool = True
+    session: AsyncSession,
+    config: Settings,
+    *,
+    commit: bool = True,
+    keep_catalog_on_plugin_error: bool = False,
 ) -> bool:
-    catalog = plugin_catalog()
-    catalog.validate_registration()
+    try:
+        catalog = plugin_catalog()
+        catalog.validate_registration()
+    except ValueError as error:
+        if not keep_catalog_on_plugin_error:
+            raise
+        logger.warning("Keeping existing backend plugin catalog: %s", error)
+        return False
     await lock_references(session)
     service = SettingsService(session, config)
     site = await service.site(locked=True)
     snapshot = catalog.snapshot()
     if site.data.get(CATALOG_KEY) == snapshot:
         return False
-    for row in await session.scalars(select(FrontendExtensionInventory)):
-        validate_names(catalog, ExtensionInventory.model_validate(row.data))
     before = {item.id: item.build for item in installed_info(site.data)}
     after = {plugin.info.id: plugin.info.build for plugin in catalog.plugins}
     data = {**site.data, CATALOG_KEY: snapshot}
-    preferences = _prepare_activation(data, set(before), set(after))
-    for plugin in catalog.plugins:
-        if preferences.enables(plugin.info.id) and any(
-            not preferences.enables(dependency) for dependency in plugin.info.requires
-        ):
-            raise AuthFailure(422, 42298, "请同时启用依赖插件，或先停用依赖它的插件")
+    try:
+        for row in await session.scalars(select(FrontendExtensionInventory)):
+            validate_names(catalog, ExtensionInventory.model_validate(row.data))
+        preferences = _prepare_activation(data, set(before), set(after))
+        for plugin in catalog.plugins:
+            if preferences.enables(plugin.info.id) and any(
+                not preferences.enables(dependency) for dependency in plugin.info.requires
+            ):
+                raise AuthFailure(422, 42298, "请同时启用依赖插件，或先停用依赖它的插件")
+    except AuthFailure as error:
+        if not keep_catalog_on_plugin_error:
+            raise
+        logger.warning("Keeping existing backend plugin catalog: %s", error.message)
+        return False
     value = await service.resolve(public_settings(data))
     site.data = data
     site.generation += 1

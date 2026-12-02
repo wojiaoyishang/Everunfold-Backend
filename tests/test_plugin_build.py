@@ -9,19 +9,20 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
 
-from app.core.config import load_settings
+from app.core.config import Settings, load_settings
 from app.core.database import Database
 from app.core.plugins import loader
 from app.core.plugins.package_build import build_indexes
 from app.core.plugins.state import CATALOG_KEY, enabled_ids
 from app.modules.content.models import SiteSettings
+from app.modules.settings.backend_plugins import install_backend_plugins
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/development/backend-plugins.md"
@@ -344,6 +345,18 @@ def install_independent_note(checkout: Path, sources: Path) -> Path:
     return installed
 
 
+def test_deployment_keeps_catalog_when_release_index_is_missing(test_settings: Settings) -> None:
+    session = AsyncMock()
+    catalog = loader.PluginCatalog((), ("local_plugin",))
+    with patch("app.modules.settings.backend_plugins.plugin_catalog", return_value=catalog):
+        with pytest.raises(ValueError, match="local_plugin"):
+            asyncio.run(install_backend_plugins(session, test_settings))
+        assert not asyncio.run(
+            install_backend_plugins(session, test_settings, keep_catalog_on_plugin_error=True)
+        )
+    assert not session.mock_calls
+
+
 def test_registration_rechecks_separately_compiled_release_ownership(
     guide_checkout: Path, custom_sources: Path
 ) -> None:
@@ -390,6 +403,16 @@ def test_guide_single_file_registers_disabled_and_idempotently(
         guide_checkout, "register_backend_plugins", "--apply", database=disposable_postgres
     )
     assert rejected.returncode != 0 and "custom_note" in rejected.stderr
+
+    deployment = run_tool(
+        guide_checkout,
+        "register_backend_plugins",
+        "--apply",
+        "--deployment",
+        database=disposable_postgres,
+    )
+    assert deployment.returncode == 0, deployment.stderr
+    assert "Keeping existing backend plugin catalog" in deployment.stderr
 
     async def inspect_site() -> None:
         db = Database(disposable_postgres)

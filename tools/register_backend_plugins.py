@@ -9,12 +9,14 @@ from app.core.plugins.loader import plugin_catalog
 from app.modules.settings.backend_plugins import install_backend_plugins
 
 
-async def apply(config: str) -> None:
+async def apply(config: str | None, *, deployment: bool = False) -> None:
     settings = load_settings(config)
     database = Database(settings.database.url.get_secret_value())
     try:
         async with database.session_factory() as session:
-            changed = await install_backend_plugins(session, settings)
+            changed = await install_backend_plugins(
+                session, settings, keep_catalog_on_plugin_error=deployment
+            )
     finally:
         await database.close()
     print(
@@ -32,7 +34,17 @@ def main() -> None:
     parser.add_argument(
         "--apply", action="store_true", help="Persist declarations and enqueue public settings"
     )
+    parser.add_argument(
+        "--deployment",
+        action="store_true",
+        help="Keep the existing catalog on plugin validation errors",
+    )
     args = parser.parse_args()
+    if args.deployment:
+        if not args.apply:
+            parser.error("--deployment requires --apply")
+        asyncio.run(apply(args.config, deployment=True))
+        return
     try:
         catalog = plugin_catalog()
         catalog.validate_registration()

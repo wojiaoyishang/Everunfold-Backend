@@ -346,7 +346,7 @@ case "$action" in
   migrate)
     remove_previous
     run_runtime alembic -c migrations/alembic.ini upgrade head
-    run_runtime python -m tools.register_backend_plugins --config "/config/$(basename -- "$runtime_config")" --apply
+    run_runtime python -m tools.register_backend_plugins --config "/config/$(basename -- "$runtime_config")" --apply --deployment
     check_runtime
     echo "迁移完成。运行 ./setup.sh --docker start 启动。" ;;
   export-node)
@@ -384,7 +384,7 @@ case "$action" in
     printf '创建容器 %s：%s → /workspace，%s → /data，%s:%s → %s\n' "$container_name" "$workspace_dir" "$data_dir" "$bind_host" "$publish_port" "$listen_port"
     remove_previous
     if [[ "$role" == backend ]]; then
-      run_runtime python -m tools.register_backend_plugins --apply
+      run_runtime python -m tools.register_backend_plugins --apply --deployment
     fi
     ports=(-p "$bind_host:$publish_port:$listen_port")
     aliases=()
