@@ -19,7 +19,7 @@ from app.core.runtime import Runtime
 from app.modules.auth.service import AuthFailure
 from app.modules.captcha.credentials import ReaderCredential, authenticate, fence
 from app.modules.captcha.image import generate_image
-from app.modules.captcha.providers import provider_catalog
+from app.modules.captcha.providers import CaptchaProvider, provider_catalog
 from app.modules.captcha.schemas import (
     ACCOUNT_ACTIONS,
     CaptchaAnswer,
@@ -71,7 +71,7 @@ class CaptchaContext:
     action: str
     content_id: UUID | None
     credential: ReaderCredential | None = None
-    provider_available: bool = True
+    provider_definition: CaptchaProvider | None = None
 
 
 async def context(session: AsyncSession, action: str, content_id: UUID | None) -> CaptchaContext:
@@ -110,16 +110,16 @@ async def context(session: AsyncSession, action: str, content_id: UUID | None) -
         if action == "comment" and not policy.get("comments_open", True):
             raise AuthFailure(403, 40388, "此内容已关闭评论")
     needed = required(config, action, kind, policy)
-    from app.core.plugins.state import provider_state
+    from app.core.plugins.state import resolve_provider
 
     site = await session.get(SiteSettings, 1)
-    available, provider_stamp = provider_state(site.data if site else {}, config.provider)
+    definition, provider_stamp = resolve_provider(site.data if site else {}, config.provider)
     if config.provider != "local" and site:
         provider_stamp += f":{site.generation}"
     stamp = hashlib.sha256(
         f"{config.revision}:{action}:{content_id}:{generation}:{needed}:{provider_stamp}".encode()
     ).hexdigest()
-    return CaptchaContext(config, needed, stamp, action, content_id, provider_available=available)
+    return CaptchaContext(config, needed, stamp, action, content_id, provider_definition=definition)
 
 
 class CaptchaService:
@@ -202,7 +202,7 @@ class CaptchaService:
                 salt = secrets.token_hex(24)
                 digest = hashlib.sha256((salt + answer).encode()).hexdigest()
             else:
-                definition = provider_catalog().get(provider) if policy.provider_available else None
+                definition = policy.provider_definition
                 if (
                     definition is None
                     or not settings.secret
@@ -259,11 +259,7 @@ class CaptchaService:
             ).hexdigest()
             valid = hmac.compare_digest(actual, stored["digest"])
         else:
-            provider = (
-                provider_catalog().get(policy.config.provider)
-                if policy.provider_available
-                else None
-            )
+            provider = policy.provider_definition
             if provider is None:
                 raise AuthFailure(503, 50386, "验证码提供方不可用")
             valid = await provider.verify(answer.answer, policy.config.providers[provider.id])
@@ -287,7 +283,9 @@ async def guard(session: AsyncSession, permit: CaptchaContext, *, publishing: bo
         raise AuthFailure(409, 40986, "验证期间内容或规则已更新，请刷新验证码")
 
 
-def settings_state(config: CaptchaConfig) -> CaptchaSettingsState:
+def settings_state(
+    config: CaptchaConfig, providers: dict[str, CaptchaProvider] | None = None
+) -> CaptchaSettingsState:
     return CaptchaSettingsState(
         revision=config.revision,
         provider=config.provider,
@@ -302,7 +300,7 @@ def settings_state(config: CaptchaConfig) -> CaptchaSettingsState:
         },
         catalog=[
             ProviderDescription(id="local", title="本地图片验证码", widget=""),
-            *[item.description() for item in provider_catalog().values()],
+            *[item.description() for item in (providers or {}).values()],
         ],
         api_key_bypass=config.api_key_bypass,
         api_key_rate_limit=config.api_key_rate_limit,
@@ -332,11 +330,8 @@ async def save_settings(
         value != getattr(before.rules, action) for action, value in account_rules.items()
     ):
         raise AuthFailure(403, 40374, "没有管理访问与安全的权限")
-    if payload.provider != "local" and payload.provider not in provider_catalog():
-        raise AuthFailure(422, 42286, "验证码提供方未注册")
-    from app.core.plugins.state import provider_state
-
-    if payload.provider != "local" and not provider_state(site.data, payload.provider)[0]:
+    active_providers = provider_catalog(site.data)
+    if payload.provider != "local" and payload.provider not in active_providers:
         raise AuthFailure(422, 42286, "验证码插件未启用或尚未完成部署登记")
     providers = dict(before.providers)
     if payload.provider in payload.remove_providers:
@@ -344,7 +339,7 @@ async def save_settings(
     for key in payload.remove_providers:
         providers.pop(key, None)
     for key, value in payload.providers.items():
-        if key not in provider_catalog():
+        if key not in active_providers:
             raise AuthFailure(422, 42286, "验证码提供方未注册")
         secret = (
             ""
@@ -390,4 +385,4 @@ async def save_settings(
     await session.flush()
     await ContentPublication(session, runtime.settings).stage()
     await session.commit()
-    return settings_state(updated)
+    return settings_state(updated, active_providers)

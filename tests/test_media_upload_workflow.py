@@ -8,11 +8,11 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.plugins.loader import collect_plugins
 from app.core.plugins.registry import PluginRegistry
 from app.modules.media import upload_workflow
 from app.modules.media.models import MediaAsset, MediaUploadReceipt
-from app.plugin_sdk import MediaUploadStep, UploadStepResult, UploadStepStart, define_plugin
+from app.plugin_sdk import MediaUploadStep, UploadStepResult, UploadStepStart
+from tests.plugin_fixtures import collect_plugins, define_plugin
 
 
 def test_cleanup_retry_precedes_next_upload_step(

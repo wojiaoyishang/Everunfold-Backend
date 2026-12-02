@@ -1,9 +1,12 @@
 """Pure declarations: handlers are imported only by their execution process."""
 
 import re
-from collections.abc import Callable
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:
+    from app.core.plugins.loader import LoadedPlugin
 
 from pydantic import BaseModel
 
@@ -23,10 +26,6 @@ class TaskDefinition:
     manual_only: bool = False
     recover_interrupted: bool = False
     compact_noop: bool = False
-
-    # Packaged tasks expose their schema without importing the author's model.
-    packaged_schema: dict[str, Any] | None = None
-    load_parameters: Callable[[], type[BaseModel] | None] | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -51,8 +50,6 @@ class TaskDefinition:
 
         if self.parameters is not None:
             reject_secret_models(self.parameters)
-        if self.packaged_schema is not None:
-            return
         object.__setattr__(
             self, "default_parameters", normalized_parameters(self, self.default_parameters)
         )
@@ -135,11 +132,9 @@ BUILTINS = (
 )
 
 
-def definitions() -> dict[str, tuple[str, TaskDefinition]]:
-    from app.core.plugins.loader import plugin_catalog
-
+def definitions(plugins: Iterable["LoadedPlugin"] = ()) -> dict[str, tuple[str, TaskDefinition]]:
     result = {item.id: ("core", item) for item in BUILTINS}
-    for plugin in plugin_catalog().plugins:
+    for plugin in plugins:
         for item in plugin.tasks:
             result[item.id] = (plugin.info.id, item)
     return result

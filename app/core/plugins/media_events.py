@@ -25,8 +25,6 @@ async def stage_media_event(
     from app.modules.content.models import SiteSettings
 
     catalog = plugin_catalog()
-    if not any(plugin.media_event_handler for plugin in catalog.plugins):
-        return
     data = await session.scalar(select(SiteSettings.data).where(SiteSettings.id == 1))
     if not data:
         return

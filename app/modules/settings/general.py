@@ -179,13 +179,12 @@ async def paired_catalog(
     workspace = await read_workspace(service, node, templates=True)
     row = await service.session.get(FrontendExtensionInventory, node)
     data = (await service.site()).data
-    backend = plugin_catalog()
-    ready = plugin_availability(data, backend).ready
+    ready = plugin_availability(data, plugin_catalog()).ready
     return compose(
         ExtensionInventory.model_validate(row.data) if row else None,
         workspace,
         actor,
-        backend,
+        PluginCatalog(tuple(ready.values())),
         {key: p.info.build for key, p in ready.items()},
         frontend_edits=actor is not None,
     )

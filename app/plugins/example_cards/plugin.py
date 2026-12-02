@@ -4,13 +4,6 @@ from app.plugin_sdk import Plugin, PluginRegistry, ShortcodeParameter, Shortcode
 
 
 class CardsPlugin(Plugin):
-    id = "example.cards"
-    preview = "@assets/preview.webp"
-    title = "示例卡片"
-    version = "1.0.0"
-    author = "Everunfold"
-    description = "单文件插件示例：正文卡片与行内标签，使用主题文字和边框颜色。"
-
     def setup(self, registry: PluginRegistry) -> None:
         registry.shortcodes.register(
             ShortcodeSource(

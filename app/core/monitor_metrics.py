@@ -10,7 +10,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import httpx2 as httpx
 from fastapi import FastAPI, Request, Response
@@ -20,15 +20,16 @@ from prometheus_client.parser import text_string_to_metric_families
 from prometheus_fastapi_instrumentator import Instrumentator
 from redis.asyncio import Redis
 
-from app.core.jobs.service import available
 from app.core.monitor_config import MonitoringConfig
 from app.core.plugins.definition import Plugin, PluginRuntime
-from app.core.plugins.loader import PluginCatalog
 from app.core.responses import JSONResponseFail
 from app.core.runtime import Runtime
 from app.modules.settings.node_registry import read_directory
 from app.modules.settings.nodes_schemas import NodeStatus, ReceiverProbe
 from app.modules.settings.sync_status import read_history
+
+if TYPE_CHECKING:
+    from app.core.plugins.api_lifecycle import ApiPluginLifecycle
 
 logger = logging.getLogger(__name__)
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
@@ -223,13 +224,13 @@ async def scrape_source(url: str, prefix: str, token: str = "") -> list[Metric]:
 
 
 class Monitoring:
-    def __init__(self, config: MonitoringConfig, plugins: PluginCatalog) -> None:
-        self.config, self.plugins = config, plugins
+    def __init__(self, config: MonitoringConfig) -> None:
+        self.config = config
         self.registry = CollectorRegistry()
         self.key = ""
         self.names: tuple[str, ...] = ()
 
-    async def refresh(self, runtime: Runtime) -> None:
+    async def refresh(self, runtime: Runtime, lifecycle: "ApiPluginLifecycle") -> None:
         self.key = runtime.settings.redis_prefix + "monitoring:snapshot:v1"
         config = self.config
         sources: dict[str, Callable[[], Awaitable[list[Metric]]]] = {
@@ -248,15 +249,6 @@ class Monitoring:
                 config.celery_exporter + "/metrics", "celery_"
             )
         self.names = tuple(sources)
-        providers = [
-            p
-            for p in self.plugins.plugins
-            if (
-                p.runtime_manifest.get("metrics")
-                if p.runtime_manifest is not None
-                else type(p.definition).metrics is not Plugin.metrics
-            )
-        ]
 
         async def collect(name: str, read: Callable[[], Awaitable[list[Metric]]]) -> list[Metric]:
             try:
@@ -269,10 +261,8 @@ class Monitoring:
                 return [source_status(name, False)]
 
         async def plugins() -> list[Metric]:
-            if not providers:
-                return []
-            async with runtime.database.session_factory() as session:
-                enabled = await available(session)
+            await lifecycle.refresh()
+            enabled = tuple(lifecycle.running.values())
             values = []
             names: set[str] = set()
             status = GaugeMetricFamily(
@@ -280,12 +270,12 @@ class Monitoring:
                 "Latest plugin collection succeeded.",
                 labels=["plugin"],
             )
-            for item in providers:
-                if item.info.id not in enabled:
+            for item in enabled:
+                if type(item.definition).metrics is Plugin.metrics:
                     continue
                 try:
                     async with asyncio.timeout(1):
-                        entries = await item.resolve().definition.metrics(
+                        entries = await item.definition.metrics(
                             PluginRuntime(role="api", runtime=runtime)
                         )
                         if len(entries) > 50:

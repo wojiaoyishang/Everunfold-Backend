@@ -7,7 +7,16 @@ from pathlib import Path
 
 from app.core.config import load_settings
 from app.core.database import Database
+from app.core.jobs.definitions import TaskDefinition
 from app.modules.content.models import SiteSettings
+
+
+def example_tasks() -> dict[str, tuple[str, TaskDefinition]]:
+    from app.core.jobs.definitions import definitions
+    from app.core.plugins.loader import plugin_catalog
+
+    example = next(item for item in plugin_catalog().plugins if item.info.id == "example.runtime")
+    return definitions((example.resolve(),))
 
 
 def install_runtime_example(config_file: Path, environment: dict[str, str]) -> None:

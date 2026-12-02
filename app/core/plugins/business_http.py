@@ -84,12 +84,7 @@ def mark_error_code(code: int) -> None:
 
 class BusinessHTTP:
     def __init__(self, catalog: "PluginCatalog") -> None:
-        self.has_handlers = any(
-            item.runtime_manifest.get("business_events")
-            if item.runtime_manifest is not None
-            else item.business_handler is not None
-            for item in catalog.plugins
-        )
+        self.has_plugins = bool(catalog.plugins)
         self.handlers: BusinessSubscribers = ()
 
     async def _refresh(self, runtime: "Runtime") -> None:
@@ -109,7 +104,7 @@ class BusinessHTTP:
 
     @asynccontextmanager
     async def lifespan(self, runtime: "Runtime | None") -> AsyncIterator[None]:
-        if runtime is None or not self.has_handlers:
+        if runtime is None or not self.has_plugins:
             yield
             return
         await self._refresh(runtime)

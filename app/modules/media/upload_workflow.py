@@ -48,8 +48,6 @@ class Workflow(BaseModel):
 
 async def active_steps(session: AsyncSession) -> dict[str, MediaUploadStep]:
     catalog = plugin_catalog()
-    if not any(plugin.media_upload_steps for plugin in catalog.plugins):
-        return {}
     data = await session.scalar(select(SiteSettings.data).where(SiteSettings.id == 1))
     steps = {
         f"{key}.{step.id}": step

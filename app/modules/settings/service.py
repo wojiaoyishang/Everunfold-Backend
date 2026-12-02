@@ -322,11 +322,6 @@ class SettingsService:
             item for item in before.shortcodes if item.name.startswith("custom:")
         ]:
             raise AuthFailure(422, 42280, "请在短代码库中应用模板修改")
-        payload.value.shortcodes = [
-            *public_shortcodes(record.data, payload.value.extensions),
-            *custom,
-        ]
-        payload.value = await self.resolve(payload.value)
         if not allow_plugin_activation and before.extensions.changed_plugins(
             payload.value.extensions
         ):
@@ -337,6 +332,16 @@ class SettingsService:
             await validate_activation(
                 self.session, self.config, payload.value.extensions, before.extensions
             )
+        from app.modules.settings.backend_plugins import project_activation
+
+        projected = await project_activation(
+            self.session, record.data, before.extensions, payload.value.extensions
+        )
+        payload.value.shortcodes = [
+            *public_shortcodes(projected, payload.value.extensions),
+            *custom,
+        ]
+        payload.value = await self.resolve(payload.value)
         for field in ("home_page_id", "posts_page_id"):
             page_id = getattr(payload.value.site.reading, field)
             if page_id and page_id != getattr(before.site.reading, field):
@@ -399,7 +404,7 @@ class SettingsService:
         ):
             raise AuthFailure(422, 42292, "该语言仍有内容，请保留语言或改为禁用")
         if before != payload.value:
-            record.data = stored_settings(record.data, payload.value)
+            record.data = stored_settings(projected, payload.value)
             record.generation += 1
             await stage_cache_events(
                 self.session,

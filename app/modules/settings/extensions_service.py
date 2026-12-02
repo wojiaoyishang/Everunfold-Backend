@@ -8,11 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import FrontendConfig, Settings
 from app.core.plugins.loader import plugin_catalog
-from app.core.plugins.state import CATALOG_KEY, enabled_ids, installed_info
+from app.core.plugins.state import enabled_ids, installed_info
 from app.modules.auth.models import AuthAuditEvent
 from app.modules.auth.service import AuthFailure
 from app.modules.content.models import SiteSettings
 from app.modules.media.locking import lock_references
+from app.modules.pages.availability import disabled_page_ids, remember_contributions
 from app.modules.pages.registration import install_manifest
 from app.modules.settings.extensions_schemas import (
     ExtensionCatalog,
@@ -51,7 +52,8 @@ async def catalog(session: AsyncSession, config: Settings) -> ExtensionCatalog:
     data = site.data if site else {}
     plugins = plugin_catalog()
     infos = {item.id: item for item in installed_info(data)}
-    infos.update({item.info.id: item.info for item in plugins.plugins})
+    for item in plugins.plugins:
+        infos.setdefault(item.info.id, item.info)
     policies = {r.node_id: r for r in await session.scalars(select(NodePolicy))}
     failures = dict(
         (
@@ -80,7 +82,8 @@ async def catalog(session: AsyncSession, config: Settings) -> ExtensionCatalog:
         backend_enabled=sorted(enabled_ids(data)),
         site_revision=site.generation if site else 0,
         backend_in_sync=not plugins.invalid_packages
-        and data.get(CATALOG_KEY) == plugins.snapshot(),
+        and {item.id: item.build for item in installed_info(data)}
+        == {item.info.id: item.info.build for item in plugins.plugins},
         nodes=[
             NodeExtensionInventory(
                 node_id=node,
@@ -108,7 +111,7 @@ async def install_inventory(
     public_url: str | None = None,
 ) -> None:
     await lock_references(session)
-    await SettingsService(session, config).site(locked=True)
+    site = await SettingsService(session, config).site(locked=True)
     target = (await read_targets(session, config)).get(node)
     if authorized_target is not None and (target != authorized_target or not target.enabled):
         raise AuthFailure(403, 40320, "内部请求未通过验证")
@@ -116,10 +119,19 @@ async def install_inventory(
         raise AuthFailure(404, 40420, "节点不存在")
     from app.modules.settings.backend_plugins import validate_names
 
-    validate_names(plugin_catalog(), value)
+    validate_names(site.data, value)
     record = await session.get(FrontendExtensionInventory, node)
     # Worker receipts and presence heartbeats do not change registered page types.
-    if record is None or record.data.get("pages") != value.pages.model_dump(mode="json"):
+    pages_changed = record is None or record.data.get("pages") != value.pages.model_dump(
+        mode="json"
+    )
+    disabled_before = await disabled_page_ids(session) if pages_changed else set()
+    if record is None or record.data.get("plugins") != [
+        p.model_dump(mode="json") for p in value.plugins
+    ]:
+        inventories = [ExtensionInventory.model_validate(record.data), value] if record else [value]
+        site.data = remember_contributions(site.data, node, inventories)
+    if pages_changed:
         await install_manifest(session, config, node, value.pages, commit=False)
     await adopt_node(SettingsService(session, config), node, value)
     encoded = value.model_dump(mode="json")
@@ -131,6 +143,12 @@ async def install_inventory(
         if record.data != encoded:
             record.data = encoded
         record.reported_at = datetime.now(UTC)
+    if pages_changed:
+        await session.flush()
+        if disabled_before != await disabled_page_ids(session):
+            from app.modules.content.publication import ContentPublication
+
+            await ContentPublication(session, config).stage()
     if public_url is not None and authorized_target is not None:
         registry = await registry_record(session, lock=True)
         if registry is not None and target.base_url != public_url:

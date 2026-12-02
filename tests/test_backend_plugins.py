@@ -1,6 +1,7 @@
 """Real extension boundaries: discovery, atomic registration, publication and cleanup."""
 
 import asyncio
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -12,8 +13,9 @@ from sqlalchemy import select
 from app.core.config import Settings
 from app.core.database import Base, Database
 from app.core.i18n import i18n
-from app.core.plugins.definition import Plugin, PluginRuntime, define_plugin
-from app.core.plugins.loader import collect_plugins, discover_plugins, plugin_catalog
+from app.core.plugins.definition import PluginRuntime
+from app.core.plugins.loader import plugin_catalog
+from app.core.plugins.packages import read_packages
 from app.core.plugins.registry import PluginRegistry
 from app.core.plugins.state import CATALOG_KEY, enabled_ids, provider_state
 from app.modules.auth.service import AuthFailure
@@ -21,6 +23,7 @@ from app.modules.content.models import SiteSettings
 from app.modules.settings.backend_plugins import (
     _prepare_activation,
     install_backend_plugins,
+    project_registrations,
     validate_names,
 )
 from app.modules.settings.defaults import public_settings, stored_settings
@@ -34,6 +37,7 @@ from app.modules.settings.models import (
     TranslationOverride,
 )
 from app.modules.shortcodes.schemas import ShortcodeSource
+from tests.plugin_fixtures import FixtureEntry, collect_plugins, define_plugin
 
 
 def test_single_entry_discovers_arbitrary_internal_files(
@@ -49,16 +53,23 @@ from .my_helpers import TEXT
 def setup(registry):
     registry.shortcodes.register(ShortcodeSource(
         name="fixture:card", title="Card", html="<div>{{content}}</div>", example_body=TEXT))
-plugin = define_plugin(id="fixture.card", title="Card", setup=setup)
+plugin = define_plugin(setup=setup)
 """)
+    (directory / "plugin-index.json").write_text(
+        json.dumps(
+            {"format": 3, "info": {"id": "fixture.card", "version": "1.0.0", "title": "Card"}}
+        )
+    )
     # Helper directories without an entry are not executable plugins.
     (root / "ignored").mkdir()
     (root / "ignored" / "captcha.py").write_text('raise RuntimeError("must not import")')
     monkeypatch.syspath_prepend(str(tmp_path))
     try:
-        result = discover_plugins(root, "fixture_plugins")
+        result = read_packages(root, "fixture_plugins")
         assert len(result.plugins) == 1
-        assert result.plugins[0].shortcodes[0].source.example_body.startswith("Source from")
+        assert (
+            result.plugins[0].resolve().shortcodes[0].source.example_body.startswith("Source from")
+        )
         assert not list(root.rglob("manifest.*"))
     finally:
         for key in list(sys.modules):
@@ -68,7 +79,8 @@ plugin = define_plugin(id="fixture.card", title="Card", setup=setup)
 
 def test_class_and_function_registration_keeps_legacy_identifiers_and_seals_setup() -> None:
     loaded = plugin_catalog()
-    codes = {c.source.name: c for p in loaded.plugins for c in p.shortcodes}
+    resolved = [p.resolve() for p in loaded.plugins]
+    codes = {c.source.name: c for p in resolved for c in p.shortcodes}
     for name in ("notice", "accordion"):
         assert codes[name].id == str(uuid5(NAMESPACE_URL, "everunfold:shortcode:" + name))
     assert codes["example:badge"].source.kind == "leaf"
@@ -83,7 +95,11 @@ def test_class_and_function_registration_keeps_legacy_identifiers_and_seals_setu
     snapshot = loaded.snapshot()
     snapshot[0]["info"]["title"] = "mutated"
     assert loaded.snapshot()[0]["info"]["title"] != "mutated"
-    assert i18n.t("example.cards.card", locale="en") == "Example card"
+    i18n.replace_plugin_locales(resolved)
+    try:
+        assert i18n.t("example.cards.card", locale="en") == "Example card"
+    finally:
+        i18n.replace_plugin_locales([])
 
 
 def test_duplicate_dependencies_and_invalid_setup_fail_atomically() -> None:
@@ -117,7 +133,7 @@ def test_duplicate_dependencies_and_invalid_setup_fail_atomically() -> None:
 def test_lifecycle_cleans_up_partial_startup_in_reverse_dependency_order() -> None:
     calls: list[str] = []
 
-    class Resource(Plugin):
+    class Resource(FixtureEntry):
         title = "Resource"
 
         async def startup(self, context: PluginRuntime) -> None:
@@ -142,7 +158,8 @@ def test_lifecycle_cleans_up_partial_startup_in_reverse_dependency_order() -> No
 
 
 def test_persisted_catalog_controls_projection_and_provider_activation() -> None:
-    data: dict[str, Any] = {CATALOG_KEY: plugin_catalog().snapshot()}
+    data: dict[str, Any] = {}
+    project_registrations(data, plugin_catalog(), install=True)
     value = public_settings(data)
     assert {item.name for item in value.shortcodes} == {
         "notice",
@@ -231,7 +248,7 @@ def test_registration_publishes_defaults_atomically_and_is_idempotent(
         }
     )
 
-    def fixture_plugin(identity: str, *requires: str) -> tuple[Plugin, str]:
+    def fixture_plugin(identity: str, *requires: str) -> tuple[FixtureEntry, str]:
         def setup(registry: PluginRegistry) -> None:
             registry.shortcodes.register(
                 ShortcodeSource(name=identity.replace(".", ":"), title=identity, html="{{content}}")
@@ -304,7 +321,11 @@ def test_registration_publishes_defaults_atomically_and_is_idempotent(
                 await session.rollback()
                 site = await session.get(SiteSettings, 1)
                 assert site is not None and site.generation == 2
-                assert site.data[CATALOG_KEY] == candidate.snapshot()
+                assert [row["info"]["id"] for row in site.data[CATALOG_KEY]] == [
+                    plugin.info.id for plugin in candidate.plugins
+                ]
+                for row in site.data[CATALOG_KEY]:
+                    assert bool(row["shortcodes"]) == (row["info"]["id"] == "test.active")
         finally:
             await database.close()
 
@@ -312,6 +333,8 @@ def test_registration_publishes_defaults_atomically_and_is_idempotent(
 
 
 def test_frontend_inventory_cannot_override_backend_or_custom_shortcodes() -> None:
+    data: dict[str, Any] = {}
+    project_registrations(data, plugin_catalog(), install=True)
     for name in ("notice", "example:card", "custom:spoof"):
         manifest = ExtensionInventory.model_validate(
             {
@@ -322,4 +345,4 @@ def test_frontend_inventory_cannot_override_backend_or_custom_shortcodes() -> No
             }
         )
         with pytest.raises(AuthFailure):
-            validate_names(plugin_catalog(), manifest)
+            validate_names(data, manifest)

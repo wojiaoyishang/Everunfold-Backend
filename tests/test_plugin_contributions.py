@@ -9,12 +9,12 @@ import pytest
 
 from app.core.database import Database
 from app.core.plugins.loader import PluginCatalog, plugin_catalog
-from app.core.plugins.state import CATALOG_KEY
+from app.core.plugins.state import CATALOG_KEY, plugin_availability
 from app.modules.settings.backend_plugins import install_backend_plugins
 from app.modules.settings.extensions_schemas import ExtensionInventory
 from app.modules.settings.extensions_service import catalog_inventory
 from app.modules.settings.node_plugin_schemas import NodePluginPolicy
-from app.modules.settings.plugin_contributions import backend_contributions, confirmed_route_counts
+from app.modules.settings.plugin_contributions import confirmed_route_counts, contribution_counts
 from tests.test_accounts import AccountsTest, headers
 from tests.test_api_keys import create_key
 from tests.test_auth_http_processes import free_port, uvicorn_process
@@ -23,26 +23,33 @@ from tests.test_page_comments import comments as contribution_fixture
 contribution_database = contribution_fixture
 
 
-def test_backend_counts_only_executable_builds_without_resolving_code() -> None:
+def test_backend_counts_active_code_without_resolving_disabled_plugins() -> None:
     from dataclasses import replace
 
     def unexpected_import() -> Never:
-        pytest.fail("counting a release must not resolve plugin code")
+        pytest.fail("counting must not resolve a disabled plugin")
 
     catalog = PluginCatalog(
-        tuple(replace(p, resolver=unexpected_import) for p in plugin_catalog().plugins)
+        tuple(
+            p
+            if p.info.id in {"example.routes", "core.basic-shortcodes"}
+            else replace(p, resolver=unexpected_import)
+            for p in plugin_catalog().plugins
+        )
     )
     data: dict[str, Any] = {
         CATALOG_KEY: catalog.snapshot(),
         "extensions": {"enabled_plugins": ["example.routes", "core.basic-shortcodes"]},
     }
-    counts = backend_contributions(data, catalog)
+    counts = contribution_counts(plugin_availability(data, catalog).ready.values())
     assert set(counts) == {"example.routes", "core.basic-shortcodes"}
     assert counts["example.routes"].routes == 7
     assert counts["core.basic-shortcodes"].shortcodes == 2
     outdated = next(p for p in data[CATALOG_KEY] if p["info"]["id"] == "example.routes")
     outdated["info"]["build"] = "0" * 64
-    assert set(backend_contributions(data, catalog)) == {"core.basic-shortcodes"}
+    assert set(contribution_counts(plugin_availability(data, catalog).ready.values())) == {
+        "core.basic-shortcodes"
+    }
 
 
 def test_node_counts_require_matching_services_build_epoch_revision_and_all_workers() -> None:

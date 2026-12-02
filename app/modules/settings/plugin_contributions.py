@@ -1,13 +1,12 @@
 """Report executable backend contributions and routes confirmed by the selected nodes' workers."""
 
-from typing import Any
+from collections.abc import Iterable
 from uuid import UUID
 
 from fastapi.routing import iter_route_contexts
 from sqlalchemy import select
 
-from app.core.plugins.loader import PluginCatalog, plugin_catalog
-from app.core.plugins.state import plugin_availability
+from app.core.plugins.loader import LoadedPlugin
 from app.modules.settings.extensions_schemas import (
     ActivePluginContributions,
     BackendContributionCounts,
@@ -19,19 +18,13 @@ from app.modules.settings.node_registry import read_targets
 from app.modules.settings.service import SettingsService
 
 
-def backend_contributions(
-    data: dict[str, Any], catalog: PluginCatalog
-) -> dict[str, BackendContributionCounts]:
+def contribution_counts(plugins: Iterable[LoadedPlugin]) -> dict[str, BackendContributionCounts]:
     result = {}
-    for identity, plugin in plugin_availability(data, catalog).ready.items():
-        manifest = plugin.runtime_manifest
-        if manifest is not None:
-            routes = len(manifest["routes"]) + len(manifest["native_routes"])
-        else:
-            routes = sum(len(group.routes) for group in plugin.routes) + sum(
-                1 for _ in iter_route_contexts(plugin.router.routes)
-            )
-        result[identity] = BackendContributionCounts(
+    for plugin in plugins:
+        routes = sum(len(group.routes) for group in plugin.routes) + sum(
+            1 for _ in iter_route_contexts(plugin.router.routes)
+        )
+        result[plugin.info.id] = BackendContributionCounts(
             routes=routes, shortcodes=len(plugin.shortcodes)
         )
     return result
@@ -67,7 +60,9 @@ def confirmed_route_counts(
     return counts
 
 
-async def active_contributions(service: SettingsService) -> ActivePluginContributions:
+async def active_contributions(
+    service: SettingsService, running: Iterable[LoadedPlugin]
+) -> ActivePluginContributions:
     site = await service.site()
     targets = await read_targets(service.session, service.config)
     enabled = [node for node, target in targets.items() if target.enabled]
@@ -86,5 +81,5 @@ async def active_contributions(service: SettingsService) -> ActivePluginContribu
                 site.source_epoch,
             )
     return ActivePluginContributions(
-        backend=backend_contributions(site.data, plugin_catalog()), frontend_routes=frontend_routes
+        backend=contribution_counts(running), frontend_routes=frontend_routes
     )

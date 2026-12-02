@@ -8,8 +8,10 @@ from contextlib import asynccontextmanager
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.i18n import i18n
 from app.core.plugins.definition import PluginRuntime
 from app.core.plugins.loader import LoadedPlugin, PluginCatalog
+from app.core.plugins.route_runtime import LivePluginRoutes
 from app.core.plugins.state import plugin_availability
 from app.modules.content.models import SiteSettings
 
@@ -17,42 +19,28 @@ logger = logging.getLogger(__name__)
 
 
 class ApiPluginLifecycle:
-    def __init__(self, catalog: PluginCatalog, context: PluginRuntime) -> None:
+    def __init__(
+        self, catalog: PluginCatalog, context: PluginRuntime, routes: LivePluginRoutes
+    ) -> None:
         self.catalog, self.context = catalog, context
         self.running: dict[str, LoadedPlugin] = {}
         self.lock = asyncio.Lock()
-        self.hooks = tuple(
-            item
-            for item in catalog.plugins
-            if item.runtime_manifest is None or item.runtime_manifest.get("lifecycle")
-        )
-        self.by_id = {item.info.id: item for item in catalog.plugins}
+        self.routes = routes
+        self.installed = {plugin.info.id for plugin in catalog.plugins}
+        self.unavailable: set[str] = set()
 
-    async def _start(self, owner: LoadedPlugin) -> None:
-        if owner not in self.hooks or owner.info.id in self.running:
-            return
-        plugin = owner.resolve()
+    def _publish(self) -> None:
+        self.routes.publish(self.running.values())
+        i18n.replace_plugin_locales(self.running.values())
+
+    async def _start(self, plugin: LoadedPlugin) -> None:
+        self.routes.prepare(plugin)
         try:
             await plugin.definition.startup(self.context)
         except BaseException:
             await plugin.definition.shutdown(self.context)
             raise
-        self.running[owner.info.id] = plugin
-
-    async def ensure(self, owner: LoadedPlugin) -> None:
-        # A just-enabled plugin can receive a request before the next periodic refresh.
-        if not self.hooks:
-            return
-        async with self.lock:
-            pending, required = [owner.info.id], set()
-            while pending:
-                key = pending.pop()
-                if key not in required:
-                    required.add(key)
-                    pending.extend(self.by_id[key].info.requires)
-            for item in self.hooks:
-                if item.info.id in required:
-                    await self._start(item)
+        self.running[plugin.info.id] = plugin
 
     async def _stop(self, key: str) -> None:
         plugin = self.running.pop(key)
@@ -74,13 +62,26 @@ class ApiPluginLifecycle:
             except (OSError, TimeoutError, SQLAlchemyError):
                 # Retry after a storage outage; never infer activation from installed files.
                 return
-            active = plugin_availability(data or {}, self.catalog).ready
-            for key in reversed(tuple(self.running)):
+            state = plugin_availability(data or {}, self.catalog)
+            active = state.ready
+            previous = tuple(self.running)
+            for key in reversed(previous):
                 if key not in active:
                     await self._stop(key)
-            for owner in self.hooks:
-                if owner.info.id in active:
-                    await self._start(owner)
+            for identity, plugin in active.items():
+                if identity in self.running or not all(
+                    dep in self.running for dep in plugin.info.requires
+                ):
+                    continue
+                try:
+                    await self._start(plugin)
+                except Exception:
+                    logger.exception("Could not start plugin %s", identity)
+            self.unavailable = state.enabled - self.running.keys()
+            if tuple(self.running) != previous:
+                # Stable dependency order even after an earlier sibling is re-enabled.
+                self.running = {k: active[k] for k in active if k in self.running}
+                self._publish()
 
     async def watch(self) -> None:
         while True:
@@ -92,7 +93,7 @@ class ApiPluginLifecycle:
 
     @asynccontextmanager
     async def lifespan(self) -> AsyncIterator[None]:
-        if not self.hooks or self.context.runtime is None:
+        if not self.catalog.plugins or self.context.runtime is None:
             yield
             return
         task = None
@@ -106,3 +107,4 @@ class ApiPluginLifecycle:
                 await asyncio.gather(task, return_exceptions=True)
             for key in reversed(tuple(self.running)):
                 await self._stop(key)
+            self._publish()

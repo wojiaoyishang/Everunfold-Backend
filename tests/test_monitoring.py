@@ -6,7 +6,6 @@ from fastapi.testclient import TestClient
 
 from app.core.monitor_config import MonitoringConfig
 from app.core.monitor_metrics import Monitoring
-from app.core.plugins.loader import PluginCatalog
 
 
 def test_metrics_requires_token_and_actual_source_ip(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -20,7 +19,7 @@ def test_metrics_requires_token_and_actual_source_ip(monkeypatch: pytest.MonkeyP
     async def article(slug: str) -> str:
         return slug
 
-    Monitoring(config, PluginCatalog(())).install(app)
+    Monitoring(config).install(app)
     headers = {"Authorization": f"Bearer {secret}", "X-Forwarded-For": "192.0.2.4"}
     with TestClient(app, client=("198.51.100.7", 1000)) as remote:
         assert remote.get("/metrics", headers=headers).status_code == 403

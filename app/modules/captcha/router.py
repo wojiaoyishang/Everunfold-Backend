@@ -14,7 +14,7 @@ from app.modules.captcha.schemas import (
 )
 from app.modules.captcha.service import (
     CaptchaService,
-    current_config,
+    config_from_data,
     save_settings,
     settings_state,
 )
@@ -42,7 +42,12 @@ async def read_settings(request: Request) -> JSONResponseSuccess:
     runtime = auth_runtime(request)
     async with runtime.database.session_factory() as session:
         actor, readonly = await authorize_business(request, session, runtime)
-        result = settings_state(await current_config(session))
+        from app.modules.captcha.providers import provider_catalog
+        from app.modules.content.models import SiteSettings
+
+        site = await session.get(SiteSettings, 1)
+        data = site.data if site else {}
+        result = settings_state(config_from_data(data), provider_catalog(data))
         if actor.auth_method == "api_key" and readonly:
             await session.commit()
         return JSONResponseSuccess(data=result)

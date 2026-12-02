@@ -3,13 +3,14 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.jobs.definitions import definitions
+from app.core.jobs.definitions import TaskDefinition, definitions
 from app.core.jobs.models import TaskPlan, TaskRun
 from app.core.jobs.progress_models import TaskProgressEventRecord
+from app.core.plugins.loader import LoadedPlugin
 from app.core.plugins.state import plugin_availability
 from app.modules.content.models import SiteSettings
 
@@ -18,17 +19,35 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
-async def available(session: AsyncSession) -> set[str]:
+async def active_plugins(session: AsyncSession) -> dict[str, LoadedPlugin]:
     from app.core.plugins.loader import plugin_catalog
 
     site = await session.get(SiteSettings, 1)
     data = site.data if site else {}
-    return {"core", *plugin_availability(data, plugin_catalog()).ready}
+    return plugin_availability(data, plugin_catalog()).ready
+
+
+async def available(session: AsyncSession) -> set[str]:
+    return {"core", *(await active_plugins(session))}
+
+
+async def active_definitions(session: AsyncSession) -> dict[str, tuple[str, TaskDefinition]]:
+    return definitions((await active_plugins(session)).values())
 
 
 async def reconcile(session: AsyncSession) -> None:
-    catalog = definitions()
-    allowed = await available(session)
+    catalog = await active_definitions(session)
+    retired = TaskRun.task_id.not_in(catalog.keys())
+    await session.execute(
+        update(TaskRun)
+        .where(retired, TaskRun.status == "queued")
+        .values(status="cancelled", finished_at=now())
+    )
+    await session.execute(
+        update(TaskRun)
+        .where(retired, TaskRun.status == "running", TaskRun.lease_until < now())
+        .values(status="unknown", error="execution_lease_expired", finished_at=now())
+    )
     for identity, (plugin, spec) in catalog.items():
         await session.execute(
             insert(TaskPlan)
@@ -70,10 +89,10 @@ async def reconcile(session: AsyncSession) -> None:
                     plan.enabled = False
                 else:
                     plan.next_at = max(plan.next_at, now() + timedelta(seconds=10))
-            elif plugin not in allowed or not plan.enabled:
+            elif not plan.enabled:
                 if run.status == "queued":
                     run.status, run.finished_at = "cancelled", now()
-        if spec.manual_only or plugin not in allowed or not plan.enabled or plan.next_at > now():
+        if spec.manual_only or not plan.enabled or plan.next_at > now():
             continue
         # Registered executions recover; missed, unregistered ticks coalesce to one current scan.
         if not any(run.status in {"queued", "running"} for run in active):
@@ -120,13 +139,15 @@ async def reconcile(session: AsyncSession) -> None:
     await session.commit()
 
 
-async def claim(session: AsyncSession, identity: UUID, owner: str) -> TaskRun | None:
+async def claim(
+    session: AsyncSession, identity: UUID, owner: str
+) -> tuple[TaskRun, TaskDefinition] | None:
     run = await session.scalar(select(TaskRun).where(TaskRun.id == identity).with_for_update())
     if run is None or run.status != "queued":
         return None
-    entry = definitions().get(run.task_id)
+    entry = (await active_definitions(session)).get(run.task_id)
     plan = await session.get(TaskPlan, run.task_id)
-    if not entry or entry[0] not in await available(session) or not plan or not plan.enabled:
+    if not entry or not plan or not plan.enabled:
         run.status, run.finished_at = "cancelled", now()
         await session.commit()
         return None
@@ -135,4 +156,4 @@ async def claim(session: AsyncSession, identity: UUID, owner: str) -> TaskRun | 
         seconds=20 if entry[1].kind == "resident" else entry[1].timeout + 15
     )
     await session.commit()
-    return run
+    return run, entry[1]

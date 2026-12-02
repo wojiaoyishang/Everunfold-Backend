@@ -1,146 +1,84 @@
-"""Read release metadata without importing plugin packages. Resolve code on invocation."""
+"""Discover authored release metadata; import the Python entry only on activation."""
 
+import hashlib
 import importlib
 import json
 import logging
-from collections.abc import Callable
+import re
 from pathlib import Path
 from threading import Lock
-from typing import Any
 
-from fastapi import APIRouter
-
-from app.core.jobs.definitions import TaskDefinition
-from app.core.plugins.assets import backend_preview
+from app.core.plugins.assets import backend_preview, parse_asset_reference, public_asset
 from app.core.plugins.definition import Plugin
 from app.core.plugins.loader import (
     LoadedPlugin,
     PluginCatalog,
-    collect_plugins,
+    build_context,
     directory_digest,
     plugin_folders,
+    register_plugin,
     unresolved_requirements,
 )
-from app.core.plugins.media_uploads import MediaUploadStep
-from app.modules.captcha.providers import CaptchaProvider
-from app.modules.notifications.definitions import NotificationEventDefinition
-from app.modules.notifications.platforms import NotificationPlatform
 from app.modules.settings.extensions_schemas import BackendPluginInfo
-from app.modules.shortcodes.schemas import ShortcodeItem
 
 logger = logging.getLogger(__name__)
 
+_METADATA_FIELDS = {
+    "id",
+    "title",
+    "version",
+    "description",
+    "author",
+    "homepage",
+    "license",
+    "preview",
+    "readme",
+    "requires",
+}
+
 
 def read_package(folder: Path, package: str) -> LoadedPlugin:
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", folder.name) or folder.is_symlink():
+        raise ValueError(f"Invalid backend plugin directory: {folder}")
     index = folder / "plugin-index.json"
     if index.is_symlink() or not index.is_file():
-        raise ValueError(f"Missing release index for {folder.name}")
+        raise ValueError(f"Missing plugin-index.json for {folder.name}")
+    entry = folder / "plugin.py"
+    if entry.is_symlink() or not entry.is_file():
+        raise ValueError(f"Missing plugin.py for {folder.name}")
     data = json.loads(index.read_text(encoding="utf-8"))
-    if data["format"] != 2:
-        raise ValueError(f"Stale release index for {folder.name}")
-    info = BackendPluginInfo.model_validate(data["info"])
+    if not isinstance(data, dict) or data.get("format") != 3 or set(data) != {"format", "info"}:
+        raise ValueError(f"Expected format 3 plugin metadata in {index}")
+    metadata = data["info"]
+    if not isinstance(metadata, dict) or set(metadata) - _METADATA_FIELDS:
+        raise ValueError(f"Unexpected plugin metadata fields in {index}")
+    source = directory_digest(folder)
+    canonical = json.dumps(metadata, sort_keys=True, separators=(",", ":")).encode()
+    build = hashlib.sha256(source.encode() + b"\0" + canonical).hexdigest()
+    info = BackendPluginInfo.model_validate({**metadata, "build": build})
+    if info.preview.startswith("@assets/"):
+        _, _, relative = parse_asset_reference(info.preview, info.id)
+        if public_asset(folder, relative) is None:
+            raise ValueError(f"Plugin preview asset is missing: {relative}")
     info.preview = backend_preview(info.preview, info.id)
-    if data["source"] != directory_digest(folder):
-        raise ValueError(f"Stale release index for {info.id} ({folder})")
-
-    def load_code() -> LoadedPlugin:
-        if directory_digest(folder) != data["source"]:
-            raise ValueError(f"Plugin files changed after discovery: {info.id}")
-        module = importlib.import_module(f"{package}.{folder.name}.plugin")
-        plugin = module.plugin
-        if not isinstance(plugin, Plugin) or plugin.id != info.id:
-            raise ValueError(f"Plugin entry disagrees with its release index: {info.id}")
-        result = collect_plugins(
-            [(plugin, data["source"])],
-            resolved_dependencies=info.requires,
-        ).plugins[0]
-        if result.info != info:
-            raise ValueError(f"Plugin declarations disagree with its release index: {info.id}")
-        return result
 
     lock = Lock()
     loaded: LoadedPlugin | None = None
 
     def resolve() -> LoadedPlugin:
         nonlocal loaded
-        with lock:
+        with lock, build_context(f"{info.id} ({folder})"):
             if loaded is None:
-                loaded = load_code()
+                if directory_digest(folder) != source:
+                    raise ValueError("Plugin files changed after discovery; restart this process")
+                module = importlib.import_module(f"{package}.{folder.name}.plugin")
+                plugin = getattr(module, "plugin", None)
+                if not isinstance(plugin, Plugin):
+                    raise ValueError("Entry must export a Plugin object")
+                loaded = register_plugin(plugin, info)
             return loaded
 
-    # Descriptions, schemas and inventory scans only touch plain data. Each callback is
-    # reached through its normal activation/build guard in the owning subsystem.
-    def callback(
-        field: str, index: int | None = None, method: str | None = None
-    ) -> Callable[..., Any]:
-        def invoke(*args: Any, **kwargs: Any) -> Any:
-            target = getattr(resolve(), field)
-            if index is not None:
-                target = target[index]
-            if method is not None:
-                target = getattr(target, method)
-            return target(*args, **kwargs)
-
-        return invoke
-
-    def task(index: int, row: dict[str, Any]) -> TaskDefinition:
-        values = dict(row)
-        schema = values.pop("schema")
-        return TaskDefinition(
-            **values,
-            packaged_schema=schema,
-            load_parameters=(lambda: resolve().tasks[index].parameters) if schema else None,
-        )
-
-    def upload(index: int, row: dict[str, Any]) -> MediaUploadStep:
-        fields = dict(row)
-        if fields["failure_policy"] == "configured":
-            fields["failure_policy"] = callback("media_upload_steps", index, "failure_policy")
-        return MediaUploadStep(
-            **fields,
-            start=callback("media_upload_steps", index, "start"),
-            check=callback("media_upload_steps", index, "check"),
-            cleanup=callback("media_upload_steps", index, "cleanup"),
-        )
-
-    return LoadedPlugin(
-        routes=(),
-        router=APIRouter(),
-        definition=Plugin(),
-        info=info,
-        shortcodes=tuple(ShortcodeItem.model_validate(code) for code in data["shortcodes"]),
-        tasks=tuple(task(i, row) for i, row in enumerate(data["tasks"])),
-        locales=data["locales"],
-        captcha=tuple(
-            CaptchaProvider(**p, verify=callback("captcha", i, "verify"))
-            for i, p in enumerate(data["captcha"])
-        ),
-        notifications=tuple(
-            NotificationPlatform(**p, deliver=callback("notifications", i, "deliver"))
-            for i, p in enumerate(data["notifications"])
-        ),
-        notification_events=tuple(
-            NotificationEventDefinition(
-                **{
-                    **e,
-                    "variables": tuple(e["variables"]),
-                    "platform_ids": tuple(e["platform_ids"]),
-                }
-            )
-            for e in data["notification_events"]
-        ),
-        media_event_handler=callback("media_event_handler") if data["media_events"] else None,
-        cache_event_handler=callback("cache_event_handler") if data["cache_events"] else None,
-        business_handler=callback("business_handler") if data["business_events"] else None,
-        general_settings=tuple(
-            callback("general_settings", i) for i in range(data["general_settings"])
-        ),
-        media_upload_steps=tuple(
-            upload(i, row) for i, row in enumerate(data["media_upload_steps"])
-        ),
-        runtime_manifest=data,
-        resolver=resolve,
-    )
+    return LoadedPlugin(info=info, resolver=resolve)
 
 
 def read_packages(root: Path, package: str = "app.plugins") -> PluginCatalog:
@@ -154,12 +92,16 @@ def read_packages(root: Path, package: str = "app.plugins") -> PluginCatalog:
             invalid.append(folder.name)
             logger.warning("Skipping backend plugin %s: %s", folder.name, error)
             continue
-        if item.info.id in pending:
-            raise ValueError(
-                f"Duplicate backend plugin: {item.info.id} ({folders[item.info.id]} and {folder})"
-            )
-        pending[item.info.id] = item
-        folders[item.info.id] = folder
+        identity = item.info.id
+        if identity in folders:
+            # No directory may win an ambiguous ID, even when a third package claims it.
+            pending.pop(identity, None)
+            conflict = f"Duplicate backend plugin: {identity} ({folders[identity]} and {folder})"
+            invalid.append(conflict)
+            logger.warning("%s", conflict)
+            continue
+        pending[identity] = item
+        folders[identity] = folder
     ordered: dict[str, LoadedPlugin] = {}
     while pending:
         ready = sorted(k for k, v in pending.items() if set(v.info.requires) <= ordered.keys())
@@ -173,4 +115,6 @@ def read_packages(root: Path, package: str = "app.plugins") -> PluginCatalog:
             break
         for key in ready:
             ordered[key] = pending.pop(key)
-    return PluginCatalog(tuple(ordered.values()), tuple(invalid), folders)
+    return PluginCatalog(
+        tuple(ordered.values()), tuple(invalid), {key: folders[key] for key in ordered}
+    )

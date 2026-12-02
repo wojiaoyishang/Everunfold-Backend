@@ -133,7 +133,7 @@ class NotificationService:
                 delivery_semantics="unknown-no-retry",
             ),
         ]
-        for plugin in catalog.plugins:
+        for plugin in ready.values():
             for platform in plugin.notifications:
                 available.append(
                     NotificationPlatformView(
@@ -142,7 +142,7 @@ class NotificationService:
                         description=platform.description,
                         kind=platform.kind,
                         builtin=False,
-                        available=plugin.info.id in ready,
+                        available=True,
                         delivery_semantics=platform.delivery_semantics,
                     )
                 )

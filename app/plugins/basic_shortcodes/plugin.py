@@ -58,11 +58,4 @@ def setup(registry: PluginRegistry) -> None:
         )
 
 
-plugin = define_plugin(
-    id="core.basic-shortcodes",
-    preview="@assets/preview.webp",
-    title="基础短代码",
-    author="Everunfold",
-    description="提示框与折叠内容，保留已有文章的调用和样式。",
-    setup=setup,
-)
+plugin = define_plugin(setup=setup)

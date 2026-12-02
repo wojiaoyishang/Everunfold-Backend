@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import Database
 from app.modules.auth.models import User
@@ -53,6 +54,47 @@ def test_native_shortcode_use_ignores_source_examples_and_quoted_attributes() ->
 def test_usage_query_validates_bounded_plugin_identifiers(ids: list[str]) -> None:
     with pytest.raises(ValidationError):
         ExtensionUsageQuery(plugin_ids=ids)
+
+
+@pytest.mark.anyio
+async def test_disabled_node_report_retains_page_and_shortcode_ownership(
+    database_session: AsyncSession,
+) -> None:
+    from app.modules.content.models import SiteSettings
+    from app.modules.pages.availability import disabled_page_ids, remember_contributions
+    from app.modules.settings.extension_usage import installed_plugins
+    from app.modules.settings.extensions_schemas import ExtensionInventory
+    from app.modules.settings.models import FrontendExtensionInventory
+
+    plugin = {"id": "fixture.pages", "version": "1.0.0", "title": "Pages", "build": "a" * 64}
+    page = {"id": "fixture.index", "title": "Index", "version": "1.0.0"}
+    active = ExtensionInventory.model_validate(
+        {
+            "plugins": [{**plugin, "page_ids": [page["id"]], "shortcodes": ["fixture:badge"]}],
+            "pages": {"pages": [page]},
+        }
+    )
+    dormant = ExtensionInventory.model_validate({"plugins": [plugin], "pages": {"pages": []}})
+    site = await database_session.get(SiteSettings, 1)
+    if site is None:
+        site = SiteSettings(id=1, data={})
+        database_session.add(site)
+    site.data = remember_contributions(site.data, "fixture-node", [active, dormant])
+    row = FrontendExtensionInventory(
+        node_id="fixture-node", data=dormant.model_dump(mode="json"), reported_at=datetime.now(UTC)
+    )
+    database_session.add(row)
+    await database_session.flush()
+
+    assert page["id"] in await disabled_page_ids(database_session, {"fixture-node"})
+    history = next(p for p in await installed_plugins(database_session) if p.id == plugin["id"])
+    assert history.page_ids == [page["id"]] and history.shortcodes == ["fixture:badge"]
+    assert dormant.plugins[0].page_ids == [] and dormant.plugins[0].shortcodes == []
+
+    site.data = {**site.data, "extensions": {"enabled_plugins": [plugin["id"]]}}
+    row.data = active.model_dump(mode="json")
+    await database_session.flush()
+    assert page["id"] not in await disabled_page_ids(database_session, {"fixture-node"})
 
 
 def test_usage_scans_applied_pages_and_frozen_schedules_once_per_content(

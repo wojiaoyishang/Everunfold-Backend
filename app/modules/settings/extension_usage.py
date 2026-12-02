@@ -98,20 +98,32 @@ def shortcode_references(blocks: object) -> set[str]:
 
 
 async def installed_plugins(session: AsyncSession) -> list[InstalledPlugin]:
-    from app.core.plugins.state import installed_info
+    from app.core.plugins.state import CATALOG_KEY
     from app.modules.content.models import SiteSettings
+    from app.modules.pages.availability import FRONTEND_HISTORY
+    from app.modules.settings.extensions_schemas import BackendPluginInfo
 
     site = await session.get(SiteSettings, 1)
     records = await session.scalars(
         select(FrontendExtensionInventory).order_by(FrontendExtensionInventory.node_id)
     )
+    frontend_history = (site.data if site else {}).get(FRONTEND_HISTORY, {})
+    backend = []
+    for row in (site.data if site else {}).get(CATALOG_KEY, []):
+        info = BackendPluginInfo.model_validate(row["info"])
+        historical = {
+            key: value
+            for key, value in row.get("history", {}).items()
+            if key in BackendPluginInfo.model_fields
+        }
+        backend.append(info.model_copy(update=historical))
     return [
-        *installed_info(site.data if site else {}),
-        *[
-            plugin
+        *backend,
+        *(
+            plugin.model_copy(update=frontend_history.get(record.node_id, {}).get(plugin.id, {}))
             for record in records
             for plugin in ExtensionInventory.model_validate(record.data).plugins
-        ],
+        ),
     ]
 
 
@@ -122,11 +134,23 @@ async def scan_usage(
         identity: PluginUsage(plugin_id=identity, title=identity, registered=False)
         for identity in sorted(set(plugin_ids))
     }
-    from app.modules.captcha.providers import provider_catalog
-    from app.modules.captcha.service import current_config
+    from app.core.plugins.state import CATALOG_KEY
+    from app.modules.captcha.service import config_from_data
+    from app.modules.content.models import SiteSettings
 
-    captcha = await current_config(session)
-    captcha_provider = provider_catalog().get(captcha.provider)
+    site = await session.get(SiteSettings, 1)
+    data = site.data if site else {}
+    captcha = config_from_data(data)
+    definitions = list(definitions)
+    widgets = set()
+    for row in data.get(CATALOG_KEY, []):
+        info = row["info"]
+        mapping = dict(
+            zip(info.get("captcha_providers", []), info.get("widgets", []), strict=False)
+        )
+        mapping.update(row.get("history", {}).get("captcha_widgets", {}))
+        if widget := mapping.get(captcha.provider):
+            widgets.add(widget)
     pages: dict[str, set[str]] = {}
     shortcodes: dict[str, set[str]] = {}
     for plugin in definitions:
@@ -134,9 +158,9 @@ async def scan_usage(
             continue
         counts[plugin.id].registered = True
         counts[plugin.id].title = plugin.title
-        if (
-            captcha_provider and captcha_provider.widget in plugin.components
-        ) or captcha.provider in getattr(plugin, "captcha_providers", []):
+        if widgets.intersection(plugin.components) or captcha.provider in getattr(
+            plugin, "captcha_providers", []
+        ):
             counts[plugin.id].captcha_references = 1
         for identity in plugin.page_ids:
             pages.setdefault(identity, set()).add(plugin.id)
@@ -184,10 +208,9 @@ async def scan_usage(
             counts[owner].published_contents = count
         for owner, count in scheduled.items():
             counts[owner].scheduled_contents = count
-    from app.core.jobs.definitions import definitions as task_definitions
     from app.core.jobs.models import TaskRun
 
-    owners = {key: owner for key, (owner, _) in task_definitions().items()}
+    owners = {key: plugin.id for plugin in definitions for key in getattr(plugin, "tasks", ())}
     for task in await session.scalars(
         select(TaskRun.task_id).where(TaskRun.status.in_(["queued", "running"]))
     ):

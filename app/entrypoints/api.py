@@ -54,7 +54,7 @@ def create_app(
     plugins = plugins or plugin_catalog()
     business = BusinessHTTP(plugins)
     options = monitoring_config()
-    monitoring = Monitoring(options, plugins) if options else None
+    monitoring = Monitoring(options) if options else None
     i18n.load()
     resolved = settings
     if resolved is None:
@@ -68,7 +68,7 @@ def create_app(
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         runtime = Runtime.create(resolved) if resolved is not None else None
         application.state.runtime = runtime
-        lifecycle = ApiPluginLifecycle(plugins, PluginRuntime(role="api", runtime=runtime))
+        lifecycle = ApiPluginLifecycle(plugins, PluginRuntime(role="api", runtime=runtime), routes)
         application.state.plugin_lifecycle = lifecycle
         refresh_task: asyncio.Task[None] | None = None
         ip_task: asyncio.Task[None] | None = None
@@ -97,7 +97,7 @@ def create_app(
                 business.lifespan(runtime),
             ):
                 collection = (
-                    asyncio.create_task(monitoring.refresh(runtime))
+                    asyncio.create_task(monitoring.refresh(runtime, lifecycle))
                     if monitoring and runtime is not None
                     else None
                 )
@@ -273,7 +273,7 @@ def create_app(
         )
 
     # Give the host's routes their normal matching priority over plugin registrations.
-    mount_plugin_routes(application, plugins)
+    routes = mount_plugin_routes(application, plugins)
     return application
 
 

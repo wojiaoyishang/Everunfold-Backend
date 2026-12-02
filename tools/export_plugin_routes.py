@@ -18,7 +18,8 @@ def build_schema(identity: str) -> dict[str, Any]:
     if plugin is None or not (plugin.routes or plugin.router.routes):
         raise ValueError("Plugin is missing or contributes no HTTP routes")
     application = FastAPI(title=plugin.info.title, version=plugin.info.version)
-    mount_plugin_routes(application, PluginCatalog((plugin,)))
+    live = mount_plugin_routes(application, PluginCatalog((plugin,)))
+    live.publish((plugin,))
     schema = application.openapi()
     schema["x-everunfold-plugin"] = identity
     schema["x-everunfold-plugin-build"] = plugin.info.build

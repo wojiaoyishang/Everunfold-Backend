@@ -1,12 +1,18 @@
 开发后端插件
 ============
 
-后端插件是与应用一起部署的可信 Python 代码。入口 ``app/plugins/<目录>/plugin.py`` 导出 ``plugin`` 对象，发布时生成同目录的 ``plugin-index.json`` 供宿主登记。目录名使用字母开头的小写 Python 标识符，插件 ID 使用独立而稳定的命名空间。
+后端插件是与应用一起部署的可信 Python 代码。入口 ``app/plugins/<目录>/plugin.py`` 导出 ``plugin`` 对象，作者在同目录维护 ``plugin-index.json`` 供宿主登记。目录名使用字母开头的小写 Python 标识符，插件 ID 使用独立而稳定的命名空间。
 
 注册最小插件
 ------------
 
-以下示例可放在 ``app/plugins/example_dev_note/plugin.py``。``setup()`` 只登记能力，数据库操作留在请求和任务中。
+在 ``app/plugins/example_dev_note/plugin-index.json`` 中声明身份。
+
+.. code-block:: json
+
+   {"format": 3, "info": {"id": "example.dev-note", "title": "开发笔记", "version": "1.0.0"}}
+
+在同目录编写 ``plugin.py``。只有启用、部署版本和依赖均满足时，宿主才会导入入口。``setup()`` 登记能力，数据库操作留在请求和任务中。
 
 .. code-block:: python
 
@@ -25,12 +31,7 @@
        )
 
 
-   plugin = define_plugin(
-       id="example.dev-note",
-       title="开发笔记",
-       version="1.0.0",
-       setup=setup,
-   )
+   plugin = define_plugin(setup=setup)
 
 插件启用后，在支持短代码的内容中调用。
 
@@ -40,7 +41,7 @@
    这里是笔记正文。
    {{< /exampledev:note >}}
 
-在宿主代码中可对照 ``app/plugins/basic_shortcodes/plugin.py`` 和 ``app/plugins/example_cards/plugin.py``。需要依赖其他插件时，用 ``requires`` 声明稳定 ID。渲染模板使用宿主的 HTML 与 CSS 处理规则。
+在宿主代码中可对照 ``app/plugins/basic_shortcodes/plugin.py`` 和 ``app/plugins/example_cards/plugin.py``。需要依赖其他插件时，用 ``info.requires`` 声明稳定 ID。渲染模板使用宿主的 HTML 与 CSS 处理规则。
 
 .. _backend-plugin-public-assets:
 
@@ -48,9 +49,8 @@
 --------------------
 
 图片、字体、音视频和公开下载文件放在插件的 ``assets/`` 下。例如 AI 写作助手的
-``plugin.py`` 声明 ``preview="@assets/preview.webp"``，对应文件为
-``app/plugins/ai_writing/assets/preview.webp``。生成的 ``plugin-index.json``
-保留别名，预览声明可在索引的 ``info`` 中找到。
+作者在 ``plugin-index.json`` 的 ``info.preview`` 中填写 ``@assets/preview.webp``，对应
+``app/plugins/ai_writing/assets/preview.webp``。
 
 .. code-block:: json
 
@@ -163,21 +163,22 @@ HTTP 接口按 ``/v1/plugins/<插件 ID>/`` 挂载。注册默认使用 ``access
 本地检查与部署
 --------------
 
-1. 在开发环境的后端根目录生成发布索引，再运行清单检查。将索引与对应的 Python 源码和
-   ``assets/`` 一起交付。修改声明后重复生成，CI 可用 ``--check`` 检查生成结果。
+1. 在开发环境检查手写元数据，将清单、Python 源码和 ``assets/`` 一起交付。
 
    .. code-block:: bash
 
-      uv run --locked python -m tools.build_plugin_indexes
+      uv run --locked python -m tools.build_plugin_indexes --check
       uv run --locked python -m tools.register_backend_plugins
 
-2. 在目标实例部署插件，并重启读取该插件的进程。在相同部署配置下登记清单。
+2. Docker 后端更新会用 ``tools.register_backend_plugins --deployment`` 只读预检候选包。插件元数据错误会记录警告，后续自动登记会保留已有目录。手动检查仍以失败状态报告错误。
+
+3. 在目标实例部署插件，并重启读取该插件的进程。在相同部署配置下登记清单。
 
    .. code-block:: bash
 
       uv run --locked python -m tools.register_backend_plugins --config config.toml --apply
 
-3. 在后台「插件管理」查找登记后的插件并启用。使用测试内容调用示例短代码，确认发布后的公开渲染。
+4. 在后台「插件管理」查找登记后的插件并启用。使用测试内容调用示例短代码，确认发布后的公开渲染。
    如果插件含路由，用具有所需权限的会话检查响应；如果含任务，到「运行与任务」核对执行结果。
 
 停用时会保留插件数据。项目按目录追踪内置插件，日常开发可以在仓库内新增已忽略的目录。

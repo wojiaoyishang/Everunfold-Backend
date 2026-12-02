@@ -176,7 +176,7 @@ def test_private_values_and_concurrent_writes(
     disposable_postgres: str, test_settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     item = next(p for p in plugin_catalog().plugins if p.info.id == OWNER)
-    catalog = PluginCatalog((replace(item, general_settings=(register,)),))
+    catalog = PluginCatalog((replace(item.resolve(), general_settings=(register,)),))
     monkeypatch.setattr(general, "plugin_catalog", lambda: catalog)
     epoch = uuid4()
     config = test_settings.model_copy(

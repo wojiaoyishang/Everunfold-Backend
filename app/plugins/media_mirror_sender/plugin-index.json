@@ -1,113 +1,12 @@
 {
-  "format": 2,
-  "source": "cd7c2a95bb4d2690fb90c1bd2a591c568743d959795f5a3c9954f608b85c7587",
+  "format": 3,
   "info": {
-    "version": "1.4.0",
-    "author": "Everunfold",
-    "homepage": "",
-    "license": "",
-    "preview": "@assets/preview.webp",
-    "readme": "在「设置 → 内容分发 → 媒体同步」查看状态、立即同步或全量重发。新上传在返回链接前等待已启用节点确认，失败策略在后端配置中管理。",
     "id": "core.media-mirror-sender",
     "title": "媒体镜像发送",
+    "version": "1.4.0",
     "description": "向指定节点投递媒体及其回收、恢复和清理状态，并在上传时等待接收确认。",
-    "build": "a8cf7c90c0318f6ac337328a3c2785773bf98cbb00c4fce67e9c472b79e37a5f",
-    "page_ids": [],
-    "components": [],
-    "shortcodes": [],
-    "tasks": [
-      "core.media-mirror-sender.deliver",
-      "core.media-mirror-sender.retry"
-    ],
-    "requires": [],
-    "captcha_providers": [],
-    "notification_platforms": [],
-    "widgets": []
-  },
-  "shortcodes": [],
-  "locales": {},
-  "tasks": [
-    {
-      "id": "core.media-mirror-sender.deliver",
-      "title": "媒体镜像投递",
-      "handler": "app.plugins.media_mirror_sender.worker:deliver",
-      "kind": "periodic",
-      "interval": 3,
-      "timeout": 300,
-      "manual": false,
-      "enabled": true,
-      "default_parameters": {},
-      "manual_only": false,
-      "recover_interrupted": true,
-      "compact_noop": true,
-      "schema": {}
-    },
-    {
-      "id": "core.media-mirror-sender.retry",
-      "title": "重试媒体镜像投递",
-      "handler": "app.plugins.media_mirror_sender.worker:retry",
-      "kind": "periodic",
-      "interval": 60,
-      "timeout": 120,
-      "manual": true,
-      "enabled": true,
-      "default_parameters": {
-        "node_id": "",
-        "resend_delivered": false
-      },
-      "manual_only": true,
-      "recover_interrupted": true,
-      "compact_noop": false,
-      "schema": {
-        "additionalProperties": false,
-        "properties": {
-          "node_id": {
-            "default": "",
-            "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,63})?$",
-            "title": "节点 ID（留空为全部）",
-            "type": "string"
-          },
-          "resend_delivered": {
-            "default": false,
-            "title": "重发已同步文件",
-            "type": "boolean"
-          }
-        },
-        "title": "RetryParameters",
-        "type": "object"
-      }
-    }
-  ],
-  "captcha": [],
-  "notifications": [],
-  "notification_events": [],
-  "routes": [
-    {
-      "path": "/v1/plugins/core.media-mirror-sender/status",
-      "methods": [
-        "GET"
-      ],
-      "access": "permission",
-      "permission": "settings:read",
-      "scope": "all",
-      "operation_id": "core.media-mirror-sender.status_get_d42cbd7f9e19",
-      "name": "core.media-mirror-sender:status"
-    }
-  ],
-  "native_routes": [],
-  "lifecycle": false,
-  "metrics": false,
-  "cache_events": false,
-  "business_events": false,
-  "media_events": true,
-  "general_settings": 1,
-  "media_upload_steps": [
-    {
-      "id": "mirror",
-      "order": 100,
-      "timeout_seconds": 600,
-      "label": "同步媒体资源",
-      "failure_policy": "configured"
-    }
-  ]
+    "author": "Everunfold",
+    "preview": "@assets/preview.webp",
+    "readme": "在「设置 → 内容分发 → 媒体同步」查看状态、立即同步或全量重发。新上传在返回链接前等待已启用节点确认，失败策略在后端配置中管理。"
+  }
 }

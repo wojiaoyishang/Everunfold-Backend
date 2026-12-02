@@ -66,7 +66,15 @@ def test_default_rules_explicit_overrides_and_unlimited_provider_ids() -> None:
     assert not required(config, "read", "article", {"captcha_read": "off"})
     assert not required(config, "read", "shuoshuo", {})
     assert not required(config, "comment", "article", {})
-    assert set(provider_catalog()) >= {"google.recaptcha-v2", "cloudflare.turnstile"}
+    from app.core.plugins.loader import plugin_catalog
+    from app.core.plugins.state import CATALOG_KEY
+
+    data = {
+        CATALOG_KEY: plugin_catalog().snapshot(),
+        "extensions": {"enabled_plugins": ["core.captcha-google"]},
+    }
+    assert set(provider_catalog(data)) == {"google.recaptcha-v2"}
+    assert provider_catalog({}) == {}
 
 
 def test_raster_image_contains_no_answer_in_metadata_and_uses_random_answers() -> None:

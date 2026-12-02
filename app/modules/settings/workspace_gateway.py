@@ -13,7 +13,11 @@ from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.plugins.frontend_identity import verify_frontend_node
-from app.core.plugins.routes import plugin_route_policy
+from app.core.plugins.routes import (
+    host_route_matches,
+    plugin_route_policy,
+    refresh_namespaced_route,
+)
 from app.core.responses import JSONResponseFail
 from app.core.runtime import Runtime
 from app.modules.auth.permissions import Actor
@@ -218,8 +222,12 @@ class WorkspaceGateway:
         if path == "/_next/image" and not ws and method in {"GET", "HEAD"}:
             check_image(scope)
             return await forward_document(scope, receive, send, target, runtime, grant)
+        if not ws:
+            await refresh_namespaced_route(scope, method)
+        plugin = None if ws else plugin_route_policy(scope, method)
         if (
-            not ws
+            plugin is None
+            and not ws
             and method in {"GET", "HEAD", "POST", "PATCH", "PUT", "DELETE"}
             and render_path(path)
         ):
@@ -230,7 +238,6 @@ class WorkspaceGateway:
                 "/v1/reader/",
                 "/v1/reader-preview/",
                 "/v1/public/",
-                "/v1/plugins/",
                 "/media/",
             )
         )
@@ -249,16 +256,14 @@ class WorkspaceGateway:
             }
         ):
             api = True
-        if not ws:
-            plugin = plugin_route_policy(scope, method)
-            if plugin is not None:
-                api = plugin.access in {"session", "permission", "public"}
         if method == "GET" and (
             path == "/v1/account/languages" or path.startswith("/v1/account/notifications")
         ):
             api = True
         if path == "/v1/auth/session" and method == "GET":
             api = True
+        if plugin is not None:
+            api = plugin.workspace_relay
         if path.startswith(
             (
                 "/v1/admin/users",
@@ -276,6 +281,11 @@ class WorkspaceGateway:
             )
         if ws:
             api = bool(re.fullmatch(r"/ws/v1/collab/[0-9a-fA-F-]{36}", path))
+        # Namespace alone grants no plugin access, including native plugin mounts under /v1.
+        if api and plugin is None:
+            api = host_route_matches(scope, method)
+        if plugin is not None and not plugin.workspace_relay:
+            api = False
         if not api:
             raise AuthFailure(403, 40364, "此操作需要使用站点后台")
         delegated = dict(scope)

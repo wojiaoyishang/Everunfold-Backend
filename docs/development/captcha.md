@@ -70,7 +70,7 @@ def setup(registry: PluginRegistry) -> None:
     )
 
 
-plugin = define_plugin(id="example.verification", title="Example CAPTCHA", setup=setup)
+plugin = define_plugin(setup=setup)
 ```
 
 `verify_token(token: str, settings: StoredProvider) -> bool` 必须是异步函数，执行实际服务端校验。`StoredProvider`可从app.plugin_sdk导入；`settings`只提供给后端，包含site_key、secret、hostnames。兼容 `success/hostname` 响应的服务可复用 `verify_site_token`；其他协议自行检查签名、时效、用途/主机名，设置超时并拒绝失败。固定可信服务端点写在插件代码中，浏览器不提交校验 URL。外部 HTTP 在业务事务之外执行；不能用总是返回 True 的占位实现。

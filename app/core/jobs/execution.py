@@ -12,11 +12,10 @@ from sqlalchemy import select
 
 from app.core.config import Settings, load_settings
 from app.core.database import Database
-from app.core.jobs.definitions import definitions
 from app.core.jobs.models import TaskPlan, TaskRun
 from app.core.jobs.parameters import validate_parameters
 from app.core.jobs.progress import progress_scope, report_progress, task_progress
-from app.core.jobs.service import available, claim, now
+from app.core.jobs.service import active_definitions, claim, now
 
 
 def handler(path: str) -> Any:
@@ -78,10 +77,10 @@ async def execute(
     status, error = "succeeded", None
     try:
         async with db.session_factory() as session:
-            run = await claim(session, UUID(identity), owner)
-        if not run:
-            return
-        spec = definitions()[run.task_id][1]
+            claimed = await claim(session, UUID(identity), owner)
+            if claimed is None:
+                return
+            run, spec = claimed
         if (spec.kind == "resident") != resident:
             raise RuntimeError("Wrong execution role")
         with progress_scope(config, run.id, owner):
@@ -115,7 +114,7 @@ async def execute(
                             enabled = bool(
                                 plan
                                 and plan.enabled
-                                and definitions()[run.task_id][0] in await available(session)
+                                and run.task_id in await active_definitions(session)
                             )
                             if (
                                 (stop and stop.is_set())

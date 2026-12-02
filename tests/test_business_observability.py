@@ -19,8 +19,7 @@ from app.core.database import Database
 from app.core.jobs.service import available as available_job_owners
 from app.core.plugins.asset_routes import router as asset_router
 from app.core.plugins.business_events import BusinessEvent, dispatch, subscribers
-from app.core.plugins.definition import define_plugin
-from app.core.plugins.loader import PluginCatalog, collect_plugins, plugin_catalog
+from app.core.plugins.loader import PluginCatalog, plugin_catalog
 from app.core.plugins.registry import PluginRegistry
 from app.core.plugins.state import CATALOG_KEY
 from app.core.process_logging import BUSINESS_LOGGER, RuntimeLogFormatter
@@ -37,6 +36,7 @@ from app.modules.notifications.events import publish_event
 from app.modules.notifications.models import NotificationDelivery, NotificationRoute
 from app.modules.notifications.routing import EMAIL, IN_APP
 from app.modules.settings.backend_plugins import install_backend_plugins
+from tests.plugin_fixtures import collect_plugins, define_plugin
 from tests.test_accounts import AccountsTest, headers, signed_in
 from tests.test_mail_delivery import preferences, smtp_server
 from tests.test_page_comments import approve, comment, comments, custom
@@ -90,7 +90,7 @@ def test_business_hook_checks_activation_and_isolates_handler_errors(
     assert "never write the exception detail" not in caplog.text
 
     with pytest.raises(ValueError, match="synchronous"):
-        from app.plugin_sdk import PluginRegistry, define_plugin
+        from app.plugin_sdk import PluginRegistry
 
         async def invalid(event: BusinessEvent) -> None:
             return None
@@ -134,7 +134,8 @@ def test_stale_transitive_dependency_keeps_worker_and_hooks_dormant(
 
     registered[0]["info"]["build"] = catalog.plugins[0].info.build
     assert asyncio.run(available_job_owners(session)) == {"core", base.id, middle.id, leaf.id}
-    resolve.assert_not_called()
+    resolve.assert_called_once_with()
+    resolve.reset_mock()
     event = BusinessEvent("publish", "success")
     dispatch(subscribers(data), event)
     assert seen == [event]

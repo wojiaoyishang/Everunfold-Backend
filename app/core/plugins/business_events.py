@@ -78,18 +78,11 @@ def subscribers(data: dict[str, Any]) -> BusinessSubscribers:
         ready = plugin_availability(data, plugin_catalog()).ready
     except (KeyError, TypeError, ValueError):
         return ()
-    result = []
-    for key, item in ready.items():
-        if item.business_handler is not None:
-            # Bind while this snapshot authorizes the plugin, before caching the subscriber.
-            try:
-                handler = item.resolve().business_handler
-            except Exception as error:
-                logger.warning("Business hook %s unavailable (%s)", key, type(error).__name__)
-                continue
-            if handler is not None:
-                result.append((key, handler))
-    return tuple(result)
+    return tuple(
+        (key, plugin.business_handler)
+        for key, plugin in ready.items()
+        if plugin.business_handler is not None
+    )
 
 
 def dispatch(handlers: BusinessSubscribers, event: BusinessEvent) -> None:

@@ -53,15 +53,10 @@ def setup(registry: PluginRegistry) -> None:
     )
 
 
-plugin = define_plugin(
-    id="example.sync",
-    title="目录同步",
-    version="1.0.0",
-    setup=setup,
-)
+plugin = define_plugin(setup=setup)
 ```
 
-任务 ID 必须属于插件 ID 命名空间。handler 是 app 内的模块:函数引用，由执行进程导入。interval 为 1–86400 秒，timeout 为 5–3600 秒；manual 表示允许后台“执行一次”。enabled 只作首次计划默认值，后续开关来自数据库。插件本身启用且部署摘要一致时，任务才可执行。
+在同目录的 `plugin-index.json` 中填写 `{"format":3,"info":{"id":"example.sync","title":"目录同步","version":"1.0.0"}}`。任务 ID 必须属于该插件 ID 命名空间。handler 是 app 内的模块:函数引用，由执行进程导入。interval 为 1–86400 秒，timeout 为 5–3600 秒；manual 表示允许后台“执行一次”。enabled 只作首次计划默认值，后续开关来自数据库。插件本身启用且部署摘要一致时，任务才可执行。
 
 有限任务实现为 async def refresh(config)，返回可 JSON 序列化的 dict；timeout 控制异步执行时间，Worker 另有总时限兜底。函数中的外部调用必须设置自己的超时；不可用阻塞调用拖住事件循环。
 

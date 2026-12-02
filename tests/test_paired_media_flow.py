@@ -39,7 +39,8 @@ from app.modules.media.upload_workflow import reconcile_uploads
 from app.modules.settings.cache_router import receiver_request
 from app.modules.settings.cache_schemas import CacheReceiverTarget
 from app.modules.settings.delivery import deliver_batch
-from app.modules.settings.extensions_schemas import FrontendPluginInfo
+from app.modules.settings.extensions_schemas import ExtensionInventory
+from app.modules.settings.extensions_service import install_inventory
 from app.modules.settings.media_mirror import (
     MediaMirrorReceiverPaths,
     read_media_mirror,
@@ -59,7 +60,7 @@ from app.modules.settings.models import (
     SettingsAudit,
     SettingsDeliveryEvent,
 )
-from app.modules.settings.node_plugin_schemas import NodePluginChange, Values, WorkerPluginState
+from app.modules.settings.node_plugin_schemas import NodePluginChange, Values
 from app.modules.settings.node_plugins import change_plugin
 from app.modules.settings.node_registry import NodeBinding, node_cipher, read_targets
 from app.modules.settings.service import SettingsService
@@ -124,11 +125,13 @@ def test_paired_media_round_trip(
                     "backend": {
                         "allowed_peer_ips": ["127.0.0.1/32"],
                         "fastapi_to_nextjs_token_env": "TEST_PAIRED_IN",
+                        "nextjs_to_fastapi_token_env": "TEST_PAIRED_REPORT",
                     },
                     "settings": {"source_epoch": str(epoch)},
                 },
                 "environment": {
                     "TEST_PAIRED_IN": token,
+                    "TEST_PAIRED_REPORT": secrets.token_hex(32),
                     "EVERUNFOLD_MEDIA_MIRROR_PUBLIC_PREFIX": DEPLOYED_PREFIX,
                 },
             }
@@ -152,13 +155,17 @@ def test_paired_media_round_trip(
     try:
         ready = root / "receiver.json"
         deadline = time.monotonic() + 60
-        while not ready.exists():
+        inventory_file = root / "inventory.json"
+        while not ready.exists() or not inventory_file.exists():
             assert process.poll() is None and time.monotonic() < deadline, "fixture did not start"
             time.sleep(0.1)
         fixture = json.loads(ready.read_text("utf-8"))
         destination = Destination(f"http://127.0.0.1:{fixture['port']}", token)
-        package = FrontendPluginInfo.model_validate(fixture["plugin"])
-        asyncio.run(exercise(config, root, epoch, destination, package))
+        inventory = ExtensionInventory.model_validate_json(inventory_file.read_bytes())
+        (receiver,) = inventory.plugins
+        assert receiver.id == MIRROR_RECEIVER and receiver.management is None
+        assert not receiver.components
+        asyncio.run(exercise(config, root, epoch, destination, inventory))
     finally:
         assert process.stdin
         process.stdin.close()
@@ -169,27 +176,23 @@ def test_paired_media_round_trip(
             process.wait()
 
 
-async def report_applied_worker(
-    runtime: Runtime, client: httpx.AsyncClient, expected_revision: int
-) -> None:
-    async with asyncio.timeout(12):
+async def report_applied_worker(runtime: Runtime, root: Path, expected_revision: int) -> None:
+    async with asyncio.timeout(15):
         while True:
-            response = await client.get("/__paired-media/worker")
-            if response.status_code == 200:
-                worker = WorkerPluginState.model_validate(response.json())
-                if worker.revision == expected_revision:
-                    break
+            inventory = ExtensionInventory.model_validate_json(
+                (root / "inventory.json").read_bytes()
+            )
+            if inventory.management and any(
+                w.revision == expected_revision and MIRROR_RECEIVER in w.services
+                for w in inventory.management.workers
+            ):
+                break
             await asyncio.sleep(0.1)
-    async with runtime.database.session() as session, session.begin():
-        row = await session.get(FrontendExtensionInventory, NODE)
-        assert row is not None
-        row.data = {
-            **row.data,
-            "management": {
-                **row.data["management"],
-                "workers": [worker.model_dump(mode="json")],
-            },
-        }
+    (receiver,) = inventory.plugins
+    assert receiver.management is not None
+    assert {f.key for f in receiver.management.fields} == {"receive_directory", "public_prefix"}
+    async with runtime.database.session() as session:
+        await install_inventory(session, runtime.settings, NODE, inventory)
 
 
 async def stage_receiver_settings(
@@ -226,7 +229,7 @@ async def stage_receiver_settings(
 
 
 async def exercise(
-    config: Settings, root: Path, epoch: UUID, target: Destination, package: FrontendPluginInfo
+    config: Settings, root: Path, epoch: UUID, target: Destination, inventory: ExtensionInventory
 ) -> None:
     runtime = Runtime.create(config)
     db = runtime.database
@@ -255,15 +258,6 @@ async def exercise(
         .decode(),
     )
     flags = {"enabled": [MIRROR_RECEIVER], "services": [MIRROR_RECEIVER]}
-    report = {
-        "source_epoch": str(epoch),
-        "server_allowed": [MIRROR_RECEIVER],
-        "expected_workers": 1,
-    }
-    inventory = {
-        "pages": {"protocol": "pages-1", "pages": []},
-        "plugins": [package.model_dump(mode="json")],
-    }
     change = SyncMediaMirror(source_epoch=epoch, expected_revision=1)
     try:
         async with db.engine.begin() as connection:
@@ -316,7 +310,7 @@ async def exercise(
                     ),
                     NodePolicy(node_id=NODE, revision=1, data={"plugins": flags}),
                     FrontendExtensionInventory(
-                        node_id=NODE, reported_at=now(), data={**inventory, "management": report}
+                        node_id=NODE, reported_at=now(), data=inventory.model_dump(mode="json")
                     ),
                     TaskPlan(id=MIRROR_SENDER + ".deliver", enabled=True, next_at=now()),
                     asset,
@@ -332,8 +326,13 @@ async def exercise(
             await s.commit()
         assert (await deliver(config))["processed"] == 0  # Desired but not yet acknowledged.
         assert not destination_file.exists()
-        async with httpx.AsyncClient(base_url=target.origin, trust_env=False) as client:
-            await report_applied_worker(runtime, client, 1)
+        async with db.session() as s:
+            service = SettingsService(s, config)
+            policy = await service.policy(NODE)
+            await service.enqueue(NODE, epoch, "cache-policy", policy.revision, policy.value)
+            await s.commit()
+        assert await deliver_batch(config) == 1
+        await report_applied_worker(runtime, root, 1)
         async with db.session() as s:
             service = SettingsService(s, config)
             state = await read_media_mirror(service, actor, runtime)
@@ -389,7 +388,7 @@ async def exercise(
             )
             assert (await deliver(config))["processed"] == 0
             assert await deliver_batch(config) == 1
-            await report_applied_worker(runtime, client, revision)
+            await report_applied_worker(runtime, root, revision)
             async with db.session() as session:
                 receiver_binding = (await read_targets(session, config))[NODE]
             identity = CacheReceiverTarget(node_id=NODE, source_epoch=str(epoch))
@@ -448,7 +447,7 @@ async def exercise(
                 {"receive_directory": CUSTOM_DIRECTORY, "public_prefix": ""},
             )
             assert await deliver_batch(config) == 1
-            await report_applied_worker(runtime, client, revision)
+            await report_applied_worker(runtime, root, revision)
             assert (await deliver(config))["processed"] == 0  # URL-only change.
             assert (await client.get(f"{CUSTOM_PREFIX}/{key}")).status_code == 404
             assert (await client.get(f"{DEPLOYED_PREFIX}/{key}")).status_code == 404
@@ -458,7 +457,7 @@ async def exercise(
                 runtime, config, actor, revision, {"receive_directory": CUSTOM_DIRECTORY}
             )
             assert await deliver_batch(config) == 1
-            await report_applied_worker(runtime, client, revision)
+            await report_applied_worker(runtime, root, revision)
             assert (await deliver(config))["processed"] == 0
             inherited = await client.get(f"{DEPLOYED_PREFIX}/{key}")
             assert inherited.status_code == 200 and inherited.content == payload

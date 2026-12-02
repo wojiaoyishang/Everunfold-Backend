@@ -63,13 +63,4 @@ def region_catalog() -> list[ShortcodeItem]:
 
 
 def builtin_catalog() -> list[ShortcodeItem]:
-    from app.core.plugins.loader import plugin_catalog
-
-    return [
-        *region_catalog(),
-        *(
-            code.model_copy(deep=True)
-            for plugin in plugin_catalog().plugins
-            for code in plugin.shortcodes
-        ),
-    ]
+    return region_catalog()

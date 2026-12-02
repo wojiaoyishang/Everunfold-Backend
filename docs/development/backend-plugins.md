@@ -1,28 +1,29 @@
 # 后端插件开发
 
-版本：backend-plugins-4，2026-11-10。决定见[ADR0087](../decisions/0087-single-entry-backend-plugins.md)。
+版本 backend-plugins-5。设计见 [ADR 0207](../decisions/0207-plugin-runtime-registration.md)。
 
-## 发布索引和按需加载
+## 插件目录与启用
 
-插件作者在构建机执行 `uv run python -m tools.build_plugin_indexes`，将生成的 `app/plugins/<目录>/plugin-index.json` 随代码和资源发布。该命令执行受信任的 SDK 入口，收集声明；CI 可用 `--check` 校验发布索引。仓库内置插件已包含索引。旧版自定义插件升级时需在构建机执行一次此步骤，以后每次改动插件都要重新生成索引。
+在 `app/plugins/custom_note/` 中编写两个文件。宿主从 `plugin-index.json` 读取名称、版本、依赖和展示信息。首次登记默认停用，读取元数据和显示预览均无需执行 Python。目录使用小写 Python 标识符，`info.id` 是跨版本稳定的插件标识。
 
-站点登记、后台列出插件以及 API、Worker、Scheduler 冷启动均从静态索引读取。缺少或过期的索引会阻止登记，现有登记记录保留。运行进程验证启用状态与已登记构建后才按需导入；API 的启动和关闭钩子也按副本跟随启停。显式离线导出完整 OpenAPI 时会读取真实路由。更新各副本代码后按原流程同步插件目录。
+```json
+{
+  "format": 3,
+  "info": {
+    "id": "example.note",
+    "title": "笔记",
+    "version": "1.0.0"
+  }
+}
+```
 
-部署程序自动登记时，若插件索引缺失、过期或声明冲突，会输出警告并沿用上次已登记的目录，继续部署或排队同步。修复发布索引后可重新运行同步。手动登记命令默认仍返回失败，便于诊断。
-
-## 唯一入口
-
-在后端app/plugins/<目录>/plugin.py导出plugin对象。目录名使用Python标识符风格（小写字母、数字、下划线，字母开头）；插件稳定ID由对象声明，目录名不是身份。其余文件、资源、子目录完全由作者组织，没有必需manifest.toml或captcha.py。入口只构造对象，setup只登记能力，不访问数据库或外部网络。
+在同目录的 `plugin.py` 中导出 `plugin`。启用并确认本机版本及依赖后，宿主才导入该模块并调用同步的 `setup`。请求、数据库操作和外部网络访问放在相应的处理函数中。
 
 ```python
 from app.plugin_sdk import Plugin, PluginRegistry, ShortcodeSource
 
 
 class MyPlugin(Plugin):
-    id = "example.note"
-    title = "笔记"
-    version = "1.0.0"
-
     def setup(self, registry: PluginRegistry) -> None:
         registry.shortcodes.register(
             ShortcodeSource(
@@ -38,19 +39,14 @@ class MyPlugin(Plugin):
 plugin = MyPlugin()
 ```
 
-首次试用可在后端根目录新建 `app/plugins/custom_note/plugin.py`，只保存上面的代码。默认 Git 规则会忽略这个自定义插件目录。用以下命令构建并预览登记结果。
+函数式入口可写为 `plugin = define_plugin(setup=setup)`，并可传入 `startup` 和 `shutdown`。需要当前插件 ID 时，在 `setup` 中读取 `registry.id`。路由、短代码、任务、设置页、翻译和通知通过代码注册。部署前可在开发机检查元数据并预览安装清单。
 
 ```sh
-uv run --locked python -m tools.build_plugin_indexes
 uv run --locked python -m tools.build_plugin_indexes --check
 uv run --locked python -m tools.register_backend_plugins
 ```
 
-前两条命令分别写入和核对发布索引。第三条命令读取索引，输出中应有 `example.note 1.0.0: 1 shortcodes`。首次显式登记后插件处于停用状态，同一版本再次登记时显示目录未变更。
-
-构建错误显示插件目录及能确定的稳定 ID。短代码名称或 UUID 跨插件重复时，错误列出冲突的值和双方目录。先修正声明，再重新构建整个目录。构建器在替换文件前完成全部插件的声明和索引准备，写入报错时恢复本轮已替换的索引。同一台构建机在同一检出目录中的构建和检查按顺序执行。进程被强制结束后可直接重新构建并检查整份目录。分别构建的插件安装到一起时，静态登记会用已发布的描述再次检查贡献归属。索引缺失、过期或贡献重复时，预览以非零状态退出，显式登记保留已保存的目录。
-
-函数形式为define_plugin(id="example.note", title="笔记", setup=setup)，可传version、description、author、requires和异步startup/shutdown函数。类形式覆盖同名方法即可。requires为稳定插件ID元组；接口代号api_version当前为1。依赖缺失、循环、重复ID/名称/提供方、无效模板、异步setup均明确失败，注册结果不会部分发布。
+示例输出包含 `example.note 1.0.0`。格式错误、缺少依赖或重复 ID 会报告插件位置。启用时检查实际贡献冲突。自动部署遇到无效目录时会记录警告并保留已登记目录。
 
 ## 已实现的注册方法
 
@@ -139,13 +135,15 @@ API 每 5 秒刷新已同步且启用的插件。Worker 按批次读取启用状
 
 ## 生命周期与发布
 
-API进程装配只读发现一次，setup结果按依赖排序。API lifespan调用startup(context)，退出逆序shutdown(context)；部分启动失败也执行清理。context.role为api，runtime提供进程资源，不包含当前请求身份/Session。启动钩子不是后台启用回调，运行时启停由业务按当前数据库状态判断。Worker/Scheduler不执行这些API钩子；当前模板无需额外Worker实现。
+API 副本按依赖启动已启用插件，启动成功后发布实际路由。停用时移除路由并逆序调用关闭钩子。Worker 和 Scheduler 在调度、领取任务时按当前登记和开关选择处理函数。已导入的 Python 模块对象可保留到进程结束，更新源码时由部署程序替换 API、Worker 和 Scheduler 进程。
 
 检查本地插件不连接数据库：
 
 ```sh
 uv run --locked python -m tools.register_backend_plugins
 ```
+
+Docker 更新在切换容器前用 `--deployment` 作只读预检。某个插件的元数据无效时，日志会指出目录，部署继续；随后执行 `--apply --deployment` 时会保留数据库中已有的登记。开发机上的默认检查仍以非零状态报告错误。
 
 部署代码到所有API进程后重启，再显式同步目录：
 
@@ -167,7 +165,7 @@ Python代码更新需要受控重启，不声称同进程热替换。插件内�
 
 ## 部署目录展示元数据
 
-Plugin类或define_plugin可提供homepage、license、preview、readme，原version/author继续使用。预览可填写 `@assets/preview.webp` 或公开 URL。readme为Markdown正文；缺省不影响加载。后台统一详情弹窗不执行介绍中的HTML/脚本。特色图见[ADR0139](../decisions/0139-theme-plugin-recommendations.md)。任务注册方法、生命周期和检查点见[任务指南](runtime-tasks.md)。
+在 `plugin-index.json` 的 `info` 中填写 homepage、license、preview、readme、version 和 author。预览可填写 `@assets/preview.webp` 或公开 URL。readme为Markdown正文；缺省不影响加载。后台统一详情弹窗不执行介绍中的HTML/脚本。特色图见[ADR0139](../decisions/0139-theme-plugin-recommendations.md)。任务注册方法、生命周期和检查点见[任务指南](runtime-tasks.md)。
 
 ## 任务参数声明
 
@@ -178,10 +176,10 @@ Worker有限任务可在TaskDefinition提供parameters=PydanticModel、default_p
 
 ## 插件公开资源
 
-后端宿主直接从插件的 `assets/` 读取公开文件。发布时随源码携带该目录和 `plugin-index.json`。索引的 `info.preview` 保留 `plugin.py` 中的 `@assets/preview.webp` 等别名，展示或输出时再按归属端生成 URL。公开文件的内容无需编译或计算摘要，可以在固定路径下更换。浏览器按后端的公开 `BACKEND_BASE_URL` 访问 `/plugin-assets/<插件ID>/<路径>`。
+后端宿主直接从插件的 `assets/` 读取公开文件。发布时随源码携带该目录和 `plugin-index.json`。作者直接在 `info.preview` 填写 `@assets/preview.webp` 等别名，展示或输出时再按归属端生成 URL。公开文件的内容无需编译或计算摘要，可以在固定路径下更换。浏览器按后端的公开 `BACKEND_BASE_URL` 访问 `/plugin-assets/<插件ID>/<路径>`。
 
 `@assets/preview.webp` 默认引用本插件。使用 `@plugin-assets/插件ID/文件` 引用同端文件，也可以加 `frontend/` 或 `backend/` 显式指定端。Python 使用 `asset_url(ref, plugin_id, origins=...)` 生成地址。短代码模板的 `src`、`href` 和 URL 参数默认值可直接使用引用，发布设置会按资源归属生成 URL。公开文件允许在插件停用时查看，读取时不会导入插件代码。
 
 `SELF_DIR = plugin_root(__file__)` 获取安装目录。需要读取其他可用插件的本机目录时调用 `await active_plugin_directories(session)`。运行时写入的数据库或索引放在部署数据目录。隐藏路径、符号链接和 `assets/` 外的文件不会通过公开路由提供；需授权的下载走受管 API。
 
-此次升级将发布索引更新到格式 2。更新本机所有自定义插件的预览引用并重新生成索引，随后重新登记和同步。旧预览路由已移除。
+从旧版迁移时，将身份和展示字段移入格式 3 JSON，保留资源别名。从 Python 入口移除重复的身份参数，将能力登记在 `setup` 中。所有副本换用同一份源码后，再执行目录登记。

@@ -17,18 +17,6 @@ class PluginRuntime:
 
 
 class Plugin:
-    id: str = ""
-    title: str = ""
-    version: str = "1.0.0"
-    description: str = ""
-    author: str = ""
-    homepage: str = ""
-    license: str = ""
-    preview: str = ""
-    readme: str = ""
-    api_version: int = 1
-    requires: tuple[str, ...] = ()
-
     def setup(self, registry: "PluginRegistry") -> None:
         """Contribute definitions synchronously, without request state or external I/O."""
 
@@ -46,19 +34,10 @@ class Plugin:
 class _FunctionPlugin(Plugin):
     def __init__(
         self,
-        *,
-        id: str,
-        title: str,
-        version: str,
-        description: str,
-        author: str,
-        requires: tuple[str, ...],
         setup: Callable[["PluginRegistry"], None],
         startup: Callable[[PluginRuntime], Awaitable[None]] | None,
         shutdown: Callable[[PluginRuntime], Awaitable[None]] | None,
     ) -> None:
-        self.id, self.title, self.version = id, title, version
-        self.description, self.author, self.requires = description, author, requires
         self._setup, self._startup, self._shutdown = setup, startup, shutdown
 
     def setup(self, registry: "PluginRegistry") -> None:
@@ -75,36 +54,8 @@ class _FunctionPlugin(Plugin):
 
 def define_plugin(
     *,
-    id: str,
-    title: str,
     setup: Callable[["PluginRegistry"], None],
-    version: str = "1.0.0",
-    description: str = "",
-    author: str = "",
-    requires: tuple[str, ...] = (),
     startup: Callable[[PluginRuntime], Awaitable[None]] | None = None,
     shutdown: Callable[[PluginRuntime], Awaitable[None]] | None = None,
-    homepage: str = "",
-    license: str = "",
-    preview: str = "",
-    readme: str = "",
 ) -> Plugin:
-    plugin = _FunctionPlugin(
-        id=id,
-        title=title,
-        version=version,
-        description=description,
-        author=author,
-        requires=requires,
-        setup=setup,
-        startup=startup,
-        shutdown=shutdown,
-    )
-
-    plugin.homepage, plugin.license, plugin.preview, plugin.readme = (
-        homepage,
-        license,
-        preview,
-        readme,
-    )
-    return plugin
+    return _FunctionPlugin(setup, startup, shutdown)

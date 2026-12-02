@@ -64,11 +64,14 @@ async def active_backend_plugins(ctx: Authorized) -> JSONResponseSuccess:
     "/v1/admin/extensions/active-contributions",
     response_model=PublicResponse[ActivePluginContributions],
 )
-async def read_active_contributions(ctx: Authorized) -> JSONResponseSuccess:
+async def read_active_contributions(request: Request, ctx: Authorized) -> JSONResponseSuccess:
     from app.modules.settings.plugin_contributions import active_contributions
 
+    lifecycle = request.app.state.plugin_lifecycle
+    await lifecycle.refresh()
     return JSONResponseSuccess(
-        data=await active_contributions(ctx.service), headers={"Cache-Control": "private, no-store"}
+        data=await active_contributions(ctx.service, tuple(lifecycle.running.values())),
+        headers={"Cache-Control": "private, no-store"},
     )
 
 

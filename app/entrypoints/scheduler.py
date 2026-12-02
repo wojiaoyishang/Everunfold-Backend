@@ -14,10 +14,9 @@ from redis import Redis
 from sqlalchemy import func, select
 
 from app.core.database import Database
-from app.core.jobs.definitions import definitions
 from app.core.jobs.execution import resident_entry
 from app.core.jobs.models import TaskRun
-from app.core.jobs.service import now, reconcile
+from app.core.jobs.service import active_definitions, now, reconcile
 from app.core.jobs.telemetry import Reporter
 from app.core.monitor_config import monitoring_config
 from app.core.process_logging import configure_process_logging
@@ -77,6 +76,7 @@ async def run() -> None:
                         oldest_due = oldest.timestamp() if oldest else None
                         next_sample = loop.time() + 10
                         sampled = True
+                    entries = await active_definitions(session)
                     pending = list(
                         await session.scalars(
                             select(TaskRun)
@@ -107,7 +107,7 @@ async def run() -> None:
                         child.terminate()
                 broker_failed = False
                 for row in pending:
-                    spec = definitions().get(row.task_id)
+                    spec = entries.get(row.task_id)
                     if not spec:
                         continue
                     if spec[1].kind == "resident":

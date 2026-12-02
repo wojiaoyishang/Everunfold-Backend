@@ -1,5 +1,6 @@
 """An installed plugin can be described and registered without executing its package."""
 
+import json
 import os
 import subprocess
 import sys
@@ -8,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from app.core.jobs.parameters import normalized_parameters, parameters_schema
-from app.core.plugins.package_build import build_indexes
+from app.core.plugins.package_build import check_indexes
 from app.core.plugins.packages import read_packages
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,8 +28,9 @@ from app.modules.captcha.providers import provider_catalog
 from app.modules.settings.node_management import manage_node
 catalog = plugin_catalog()
 assert len(catalog.plugins) >= 10 and not catalog.invalid_packages
-assert catalog.snapshot() and provider_catalog()
-assert any(parameters_schema(task) for _, task in definitions().values())
+assert catalog.snapshot() and not provider_catalog({})
+assert not any(p.shortcodes or p.captcha or p.tasks or p.routes for p in catalog.plugins)
+assert all(not task_id.startswith("example.runtime.") for task_id in definitions())
 assert not [name for name in sys.modules if name.startswith("app.plugins.")]
 """
     # Fresh interpreters catch imports hidden by another test's module cache.
@@ -62,25 +64,41 @@ def setup(registry):
     with marker.open("a") as f: f.write("setup ")
     registry.tasks.register(TaskDefinition("fixture.tasks.count", "Count",
         "app.plugins.provider.task:count", parameters=Params))
-plugin = define_plugin(id="fixture.tasks", title="Count", setup=setup)
+plugin = define_plugin(setup=setup)
 """,
         encoding="utf-8",
     )
     monkeypatch.syspath_prepend(str(tmp_path))
-    build_indexes(root, root.name)
-    marker.unlink()
+    (folder / "plugin-index.json").write_text(
+        json.dumps(
+            {"format": 3, "info": {"id": "fixture.tasks", "title": "Count", "version": "1.0.0"}}
+        )
+    )
+    check_indexes(root, root.name)
+    assert not marker.exists()
     for module in tuple(sys.modules):
         if module == root.name or module.startswith(root.name + "."):
             del sys.modules[module]
     catalog = read_packages(root, root.name)
+    from app.core.plugins.state import CATALOG_KEY, plugin_availability
+
     snapshot = catalog.snapshot()
-    assert snapshot[0]["info"]["tasks"] == ["fixture.tasks.count"]
-    task = catalog.plugins[0].tasks[0]
-    assert parameters_schema(task)["properties"]["count"]["type"] == "integer"
+    assert snapshot[0]["info"]["tasks"] == []
+    assert catalog.plugins[0].tasks == ()
+    data = {CATALOG_KEY: snapshot, "extensions": {"enabled_plugins": []}}
+    assert not plugin_availability(data, catalog).ready
     assert not marker.exists()
+    data["extensions"] = {"enabled_plugins": ["fixture.tasks"]}
+    active = plugin_availability(data, catalog).ready["fixture.tasks"]
+    (task,) = active.tasks
+    assert active.info.tasks == ["fixture.tasks.count"]
+    assert active.info.build == catalog.plugins[0].info.build
+    assert parameters_schema(task)["properties"]["count"]["type"] == "integer"
     assert normalized_parameters(task, {"count": 6}) == {"count": 6}
     assert normalized_parameters(task, {}) == {"count": 3}
+    assert plugin_availability(data, catalog).ready["fixture.tasks"] is active
     assert marker.read_text() == "import setup "
     (folder / "plugin.py").write_text("raise RuntimeError('stale')", encoding="utf-8")
-    stale = read_packages(root, root.name)
-    assert not stale.plugins and stale.invalid_packages == ("provider",)
+    updated = read_packages(root, root.name)
+    assert updated.plugins[0].info.build != active.info.build
+    assert not plugin_availability(data, updated).ready

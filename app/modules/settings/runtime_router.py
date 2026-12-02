@@ -8,7 +8,6 @@ from fastapi import APIRouter
 from redis.asyncio import Redis
 from sqlalchemy import func, select
 
-from app.core.jobs.definitions import definitions
 from app.core.jobs.models import TaskPlan, TaskRun
 from app.core.jobs.parameter_metadata import public_parameters
 from app.core.jobs.parameters import checked_json, normalized_parameters, parameters_schema
@@ -19,7 +18,7 @@ from app.core.jobs.schemas import (
     RuntimePlan,
     RuntimeRun,
 )
-from app.core.jobs.service import available, now
+from app.core.jobs.service import active_definitions, now
 from app.core.responses import JSONResponseSuccess
 from app.core.schemas import ErrorResponse, PublicResponse
 from app.modules.auth.service import AuthFailure
@@ -35,7 +34,7 @@ router = APIRouter(
 
 async def overview(ctx: Authorized) -> RuntimeOverview:
     session = ctx.service.session
-    allowed = await available(session)
+    entries = await active_definitions(session)
     plans = {row.id: row for row in await session.scalars(select(TaskPlan))}
     runs = list(
         await session.scalars(
@@ -47,7 +46,7 @@ async def overview(ctx: Authorized) -> RuntimeOverview:
     client = Redis.from_url(
         ctx.service.config.redis.url.get_secret_value(), socket_timeout=2, socket_connect_timeout=2
     )
-    resident_ids = [key for key, (_, spec) in definitions().items() if spec.kind == "resident"]
+    resident_ids = [key for key, (_, spec) in entries.items() if spec.kind == "resident"]
     counts = dict(
         (
             await session.execute(
@@ -88,7 +87,7 @@ async def overview(ctx: Authorized) -> RuntimeOverview:
         await client.aclose()
     descriptions = {
         key: public_parameters(parameters_schema(spec), spec.default_parameters)
-        for key, (_, spec) in definitions().items()
+        for key, (_, spec) in entries.items()
     }
     return RuntimeOverview(
         instances=instances,
@@ -106,12 +105,12 @@ async def overview(ctx: Authorized) -> RuntimeOverview:
                 plugin=plugin,
                 kind=spec.kind,
                 enabled=plans[key].enabled if key in plans else spec.enabled,
-                available=plugin in allowed,
+                available=True,
                 interval=spec.interval,
                 manual=spec.manual,
                 next_at=plans[key].next_at if key in plans and not spec.manual_only else None,
             )
-            for key, (plugin, spec) in definitions().items()
+            for key, (plugin, spec) in entries.items()
         ],
         runs=[
             RuntimeRun(
@@ -138,8 +137,8 @@ async def read_runtime(ctx: Authorized) -> JSONResponseSuccess:
 @router.post("/control", response_model=PublicResponse[RuntimeOverview])
 async def control(payload: RuntimeCommand, ctx: Authorized) -> JSONResponseSuccess:
     session = ctx.service.session
-    entry = definitions().get(payload.task_id)
-    if not entry or entry[0] not in await available(session):
+    entry = (await active_definitions(session)).get(payload.task_id)
+    if not entry:
         raise AuthFailure(409, 40998, "任务未部署或插件未启用")
     plan = await session.scalar(
         select(TaskPlan).where(TaskPlan.id == payload.task_id).with_for_update()

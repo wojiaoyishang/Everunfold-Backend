@@ -7,7 +7,7 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.core.plugins.routes import plugin_route_policy
+from app.core.plugins.routes import plugin_route_policy, refresh_namespaced_route
 from app.core.responses import JSONResponseFail, JSONResponseSuccess
 from app.modules.maintenance.schemas import MAX_BUNDLE_BYTES
 from app.modules.settings.browser_origins import managed_origin
@@ -81,12 +81,14 @@ class BusinessCORSMiddleware:
         method = scope.get("method", "")
         if method == "OPTIONS":
             method = Headers(scope=scope).get("access-control-request-method", method)
+        if scope["type"] == "http":
+            await refresh_namespaced_route(scope, method)
         target = (
             self.plugins
             if scope["type"] == "http"
             and (
-                plugin_route_policy(scope, method) is not None
-                or str(scope.get("path", "")).startswith("/v1/plugins/")
+                str(scope.get("path", "")).startswith("/v1/plugins/")
+                or plugin_route_policy(scope, method) is not None
             )
             else self.private
             if str(scope.get("path", "")).startswith(

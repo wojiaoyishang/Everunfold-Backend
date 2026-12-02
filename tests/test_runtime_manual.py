@@ -17,18 +17,49 @@ from fastapi.testclient import TestClient
 from redis import Redis
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import CORSConfig, load_settings
 from app.core.database import Database
-from app.core.jobs.definitions import definitions
 from app.core.jobs.models import TaskPlan, TaskRun
 from app.core.jobs.progress_models import TaskProgressEventRecord
 from app.entrypoints.api import create_app
 from app.modules.auth.bootstrap import seed_admin
 from app.modules.settings.models import SettingsAudit
-from tests.runtime_process_setup import install_runtime_example
+from tests.runtime_process_setup import example_tasks, install_runtime_example
 from tests.test_accounts import ORIGIN, PASSWORD, headers, signed_in
 from tests.test_settings_processes import background, toml_text, wait_for
+
+
+@pytest.mark.anyio
+async def test_scheduler_cancels_unregistered_queue_and_expires_old_lease(
+    database_session: AsyncSession,
+) -> None:
+    from app.core.jobs.service import reconcile
+
+    now = datetime.now(UTC)
+    rows = [
+        TaskRun(task_id="retired.plugin.job", status="queued", planned_at=now),
+        TaskRun(
+            task_id="retired.plugin.job",
+            status="running",
+            planned_at=now - timedelta(minutes=1),
+            lease_until=now - timedelta(seconds=1),
+        ),
+        TaskRun(
+            task_id="retired.plugin.job",
+            status="running",
+            planned_at=now - timedelta(minutes=2),
+            lease_until=now + timedelta(minutes=2),
+        ),
+    ]
+    database_session.add_all(rows)
+    await database_session.flush()
+    await reconcile(database_session)
+    for row in rows:
+        await database_session.refresh(row)
+    assert [row.status for row in rows] == ["cancelled", "unknown", "running"]
+    assert rows[1].error == "execution_lease_expired"
 
 
 @pytest.mark.skipif(os.getenv("RUN_DATABASE_TESTS") != "1", reason="Explicit isolated database")
@@ -69,7 +100,7 @@ def test_developer_trigger_is_authorized_serial_and_dispatched_by_scheduler(tmp_
             db = Database(config.database.url.get_secret_value())
             try:
                 async with db.session_factory() as session:
-                    for identity, (_, spec) in definitions().items():
+                    for identity, (_, spec) in example_tasks().items():
                         session.add(
                             TaskPlan(
                                 id=identity,
@@ -127,7 +158,9 @@ def test_developer_trigger_is_authorized_serial_and_dispatched_by_scheduler(tmp_
                 == 409
             )
             resident = next(
-                identity for identity, (_, spec) in definitions().items() if spec.kind == "resident"
+                identity
+                for identity, (_, spec) in example_tasks().items()
+                if spec.kind == "resident"
             )
             assert (
                 client.post(

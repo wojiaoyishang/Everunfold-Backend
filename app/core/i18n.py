@@ -4,11 +4,14 @@ import json
 import logging
 import re
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from contextvars import ContextVar
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from app.core.plugins.loader import LoadedPlugin
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -32,6 +35,8 @@ current_fallback_locale: ContextVar[Locale] = ContextVar(
 class I18n:
     def __init__(self) -> None:
         self._catalogs: dict[str, Any] = {}
+        self._base: dict[str, dict[str, str]] = {}
+        self._plugin_builds: tuple[tuple[str, str], ...] = ()
         self._source_keys: dict[str, str] = {}
         self._overrides: dict[str, Mapping[str, Mapping[str, str]]] = {}
 
@@ -55,15 +60,35 @@ class I18n:
                     if full in catalogs[locale] or not isinstance(value, str):
                         raise RuntimeError("Invalid or duplicate translation key")
                     catalogs[locale][full] = value
-        from app.core.plugins.loader import plugin_catalog
+        self._base = catalogs
+        self._set_catalogs(catalogs)
 
-        for plugin in plugin_catalog().plugins:
-            for locale in LOCALES:
-                for key, value in plugin.locales.get(locale, {}).items():
-                    full = f"{plugin.info.id}.{key}"
-                    if full in catalogs[locale]:
-                        raise RuntimeError("Duplicate plugin translation key")
-                    catalogs[locale][full] = value
+    def replace_plugin_locales(self, plugins: Iterable["LoadedPlugin"]) -> None:
+        self.load()
+        active = [item for item in plugins if item.locales]
+        builds = tuple((item.info.id, item.info.build) for item in active)
+        if builds == self._plugin_builds:
+            return
+        catalogs = {locale: dict(messages) for locale, messages in self._base.items()}
+        for plugin in active:
+            additions = {
+                locale: {
+                    f"{plugin.info.id}.{key}": value
+                    for key, value in plugin.locales.get(locale, {}).items()
+                }
+                for locale in LOCALES
+            }
+            if any(
+                catalogs[locale].keys() & messages.keys() for locale, messages in additions.items()
+            ):
+                logger.warning("Ignoring conflicting translation catalog from %s", plugin.info.id)
+                continue
+            for locale, messages in additions.items():
+                catalogs[locale].update(messages)
+        self._set_catalogs(catalogs)
+        self._plugin_builds = builds
+
+    def _set_catalogs(self, catalogs: dict[str, dict[str, str]]) -> None:
         self._source_keys = {value: key for key, value in catalogs[DEFAULT_LOCALE].items()}
         self._catalogs = {key: MappingProxyType(value) for key, value in catalogs.items()}
 

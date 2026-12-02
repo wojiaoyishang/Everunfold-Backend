@@ -2,6 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Any
 
 from app.modules.captcha.schemas import ProviderDescription, StoredProvider
 
@@ -17,12 +18,12 @@ class CaptchaProvider:
         return ProviderDescription(id=self.id, title=self.title, widget=self.widget)
 
 
-def provider_catalog() -> dict[str, CaptchaProvider]:
+def provider_catalog(data: dict[str, Any]) -> dict[str, CaptchaProvider]:
     from app.core.plugins.loader import plugin_catalog
+    from app.core.plugins.state import plugin_availability
 
-    return {
-        provider.id: provider for plugin in plugin_catalog().plugins for provider in plugin.captcha
-    }
+    ready = plugin_availability(data, plugin_catalog()).ready
+    return {provider.id: provider for plugin in ready.values() for provider in plugin.captcha}
 
 
 async def verify_site_token(url: str, answer: str, settings: StoredProvider) -> bool:

@@ -16,7 +16,6 @@ from app.modules.settings.schemas import SaveSettings
 from app.modules.settings.service import SettingsService
 from app.modules.shortcodes.compiler import compile_shortcode
 from app.modules.shortcodes.models import ShortcodeDefinition, ShortcodeVersion
-from app.modules.shortcodes.registry import builtin_catalog
 from app.modules.shortcodes.schemas import (
     PreviewShortcode,
     PublicShortcode,
@@ -88,7 +87,7 @@ class ShortcodeService:
         )
 
     async def locked(self, identity: str, revision: int) -> ShortcodeDefinition:
-        if any(item.id == identity for item in builtin_catalog()):
+        if any(item.id == identity for item in shortcode_items((await self.settings.site()).data)):
             raise AuthFailure(403, 40380, "代码注册的短代码不可编辑")
         try:
             key = uuid.UUID(identity)

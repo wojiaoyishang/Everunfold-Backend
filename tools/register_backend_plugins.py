@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import logging
 
 from app.core.config import load_settings
 from app.core.database import Database
@@ -40,24 +41,18 @@ def main() -> None:
         help="Keep the existing catalog on plugin validation errors",
     )
     args = parser.parse_args()
-    if args.deployment:
-        if not args.apply:
-            parser.error("--deployment requires --apply")
+    if args.deployment and args.apply:
         asyncio.run(apply(args.config, deployment=True))
         return
+    catalog = plugin_catalog()
     try:
-        catalog = plugin_catalog()
         catalog.validate_registration()
     except ValueError as error:
-        parser.exit(1, f"{error}\n")
+        if not args.deployment:
+            parser.exit(1, f"{error}\n")
+        logging.getLogger(__name__).warning("Keeping existing backend plugin catalog: %s", error)
     for plugin in catalog.plugins:
-        declarations = plugin.runtime_manifest or {}
-        print(
-            f"{plugin.info.id} {plugin.info.version}: "
-            f"{len(plugin.shortcodes)} shortcodes, {len(plugin.captcha)} CAPTCHA providers, "
-            f"{len(declarations.get('routes', []))} managed HTTP routes, "
-            f"{len(declarations.get('native_routes', []))} native router entries"
-        )
+        print(f"{plugin.info.id} {plugin.info.version}")
     if args.apply:
         asyncio.run(apply(args.config))
 

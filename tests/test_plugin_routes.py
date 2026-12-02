@@ -9,8 +9,6 @@ from sqlalchemy import func, select
 
 from app.core.config import Settings
 from app.core.database import Database
-from app.core.plugins.definition import define_plugin
-from app.core.plugins.loader import collect_plugins
 from app.core.plugins.registry import PluginRegistry
 from app.core.plugins.route_runtime import available
 from app.core.plugins.routes import valid_path
@@ -19,6 +17,7 @@ from app.modules.auth.service import AuthFailure
 from app.modules.content.models import SiteSettings
 from app.modules.settings.models import SettingsAudit
 from app.plugin_sdk import JSONResponseFail, JSONResponseSuccess, PluginRequest
+from tests.plugin_fixtures import collect_plugins, define_plugin
 from tests.test_accounts import ORIGIN, AccountsTest, headers
 from tests.test_page_comments import comments as route_database  # noqa: F401
 
@@ -51,9 +50,29 @@ def test_routes_are_frozen_namespaced_and_keep_native_nested_dependencies() -> N
     with pytest.raises(RuntimeError, match="finished"):
         retained[0].routes.register(route)
     changed = collect_plugins(
-        [(define_plugin(id="test.routes", title="Routes", setup=lambda r: None), "0" * 64)]
+        [(define_plugin(id="test.routes", title="Routes", setup=lambda r: None), "1" * 64)]
     )
     assert catalog.plugins[0].info.build != changed.plugins[0].info.build
+
+
+def test_workspace_relay_policy_is_declared_on_active_routes() -> None:
+    router = APIRouter()
+    router.add_api_route("/local", lambda: {})
+    router.add_api_route(
+        "/workspace", lambda: {}, openapi_extra={"x-everunfold-workspace-relay": True}
+    )
+    router.add_api_route(
+        "/more-local", lambda: {}, openapi_extra={"x-everunfold-workspace-relay": False}
+    )
+    registry = PluginRegistry("test.relay")
+    registry.routes.register(router)
+    assert [(p.routes[0].path, p.policy.workspace_relay) for p in registry.routes.items] == [
+        ("/local", False),
+        ("/workspace", True),
+        ("/more-local", False),
+    ]
+    with pytest.raises(ValueError, match="relay"):
+        PluginRegistry("test.frontend").routes.register(router, access="frontend")
 
 
 @pytest.mark.parametrize("path", ["/../x", "/a/./b", "/a//b", "/%2e/x", "/a?b", "/x#y", "/x\\y"])
@@ -137,11 +156,10 @@ def test_native_router_preserves_fastapi_routes_and_host_precedence(
     catalog = collect_plugins([(plugin, "0" * 64)])
     monkeypatch.setattr("app.entrypoints.api.plugin_catalog", lambda: catalog)
     client = TestClient(create_app(test_settings))
-    assert client.get("/v1/example/items/12").json() == {"id": 12}
+    assert client.get("/v1/example/items/12").status_code == 404
     assert client.get("/health/live").json()["data"]["status"] == "alive"
     assert client.post("/v1/auth/login", json={}).status_code == 403
-    with client.websocket_connect("/v1/example/ws") as socket:
-        assert socket.receive_text() == "ready"
+    assert "/v1/example/items/{item_id}" not in client.app.openapi()["paths"]
 
     from tools.export_plugin_routes import build_schema
 
@@ -335,7 +353,7 @@ def test_plugin_disable_serializes_with_an_active_request(
         assert client.get("/hold").status_code == 404
 
 
-def test_indexed_native_routes_and_lifecycle_follow_live_activation(
+def test_native_routes_and_lifecycle_follow_live_activation(
     request: pytest.FixtureRequest,
 ) -> None:
     from dataclasses import replace
@@ -343,15 +361,19 @@ def test_indexed_native_routes_and_lifecycle_follow_live_activation(
 
     from fastapi import FastAPI
     from starlette.responses import PlainTextResponse
+    from starlette.websockets import WebSocketDisconnect
 
     from app.core.plugins.definition import PluginRuntime
     from app.core.plugins.loader import LoadedPlugin, PluginCatalog
-    from app.core.plugins.package_build import package_index
 
     ctx: AccountsTest = request.getfixturevalue("route_database")
     events: list[str] = []
 
     def setup(registry: PluginRegistry) -> None:
+        @registry.router.get("/health/live")
+        def conflict() -> dict[str, str]:
+            return {"responded": "plugin"}
+
         @registry.router.get("/native/{id:int}")
         def native(id: int) -> dict[str, int]:
             return {"id": id}
@@ -375,21 +397,29 @@ def test_indexed_native_routes_and_lifecycle_follow_live_activation(
     plugin = define_plugin(
         id="test.indexed", title="Indexed", setup=setup, startup=startup, shutdown=shutdown
     )
-    full = collect_plugins([(plugin, "3" * 64)])
-    actual = full.plugins[0]
+    failed: list[str] = []
+
+    async def fail_start(context: PluginRuntime) -> None:
+        failed.append("start")
+        raise RuntimeError("startup probe")
+
+    broken = define_plugin(
+        id="test.broken", title="Broken", setup=lambda r: None, startup=fail_start
+    )
+    dependent = define_plugin(
+        id="test.dependent", title="Dependent", requires=(broken.id,), setup=lambda r: None
+    )
+    full = collect_plugins([(plugin, "3" * 64), (broken, "2" * 64), (dependent, "1" * 64)])
+    actual = next(p for p in full.plugins if p.info.id == plugin.id)
 
     def resolve() -> LoadedPlugin:
         events.append("resolve")
         return actual
 
     catalog = PluginCatalog(
-        (
-            replace(
-                actual,
-                router=APIRouter(),
-                resolver=resolve,
-                runtime_manifest=package_index(actual, "3" * 64),
-            ),
+        tuple(
+            replace(p, router=APIRouter(), resolver=resolve) if p is actual else p
+            for p in full.plugins
         )
     )
 
@@ -401,12 +431,13 @@ def test_indexed_native_routes_and_lifecycle_follow_live_activation(
                 assert site is not None
                 snapshot: list[dict[str, Any]] = full.snapshot()
                 if mismatch:
-                    snapshot[0]["info"]["build"] = "f" * 64
+                    for entry in snapshot:
+                        entry["info"]["build"] = "f" * 64
                 site.data = {
                     **site.data,
                     "_backend_plugins": snapshot,
                     "extensions": {
-                        "enabled_plugins": [plugin.id] if enabled else [],
+                        "enabled_plugins": [p.info.id for p in full.plugins] if enabled else [],
                     },
                 }
                 await session.commit()
@@ -418,19 +449,31 @@ def test_indexed_native_routes_and_lifecycle_follow_live_activation(
     with TestClient(app, client=(ctx.peer, 50002)) as client:
         assert client.get("/native/7").status_code == 404
         asyncio.run(update(True, mismatch=True))
-        assert client.get("/native/7").status_code == 503
+        assert client.get("/native/7").status_code == 404
         assert events == []
         asyncio.run(update(True))
+        assert client.portal is not None
+        client.portal.call(app.state.plugin_lifecycle.refresh)
+        assert "/native/{id}" in app.openapi()["paths"]
         assert client.get("/native/7").json() == {"id": 7}
         assert client.get("/nested/ping").text == "pong"
         with client.websocket_connect("/native/events") as socket:
             assert socket.receive_text() == "ready"
         assert events.count("start") == 1
+        assert client.get("/health/live").json()["data"]["status"] == "alive"
+        assert app.openapi()["paths"]["/health/live"]["get"]["tags"] == ["health"]
+        assert failed and set(app.state.plugin_lifecycle.running) == {plugin.id}
         asyncio.run(update(False))
         assert client.get("/nested/ping").status_code == 404
+        with pytest.raises(WebSocketDisconnect), client.websocket_connect("/native/events"):
+            pytest.fail("disabled socket accepted")
         assert client.portal is not None
         client.portal.call(app.state.plugin_lifecycle.refresh)
         assert events[-1] == "stop"
+        assert "/native/{id}" not in app.openapi()["paths"]
         asyncio.run(update(True))
+        assert client.portal is not None
+        client.portal.call(app.state.plugin_lifecycle.refresh)
+        assert "/native/{id}" in app.openapi()["paths"]
         assert client.get("/native/9").json() == {"id": 9}
     assert events.count("start") == events.count("stop") == 2

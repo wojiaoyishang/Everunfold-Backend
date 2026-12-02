@@ -7,7 +7,9 @@ from .schemas import PLUGIN_ID, TASK_ID
 
 
 def setup(registry: PluginRegistry) -> None:
-    registry.routes.register(router, prefix=f"/v1/plugins/{PLUGIN_ID}", access="session")
+    registry.routes.register(
+        router, workspace_relay=True, prefix=f"/v1/plugins/{PLUGIN_ID}", access="session"
+    )
     registry.tasks.register(
         TaskDefinition(
             TASK_ID,
@@ -20,12 +22,4 @@ def setup(registry: PluginRegistry) -> None:
     )
 
 
-plugin = define_plugin(
-    id=PLUGIN_ID,
-    title="AI 写作助手",
-    description="在后台为摘要、搜索与分享等字段生成待审阅的文字。",
-    version="1.1.0",
-    author="Everunfold",
-    preview="@assets/preview.webp",
-    setup=setup,
-)
+plugin = define_plugin(setup=setup)

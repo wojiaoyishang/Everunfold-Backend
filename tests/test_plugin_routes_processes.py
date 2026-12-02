@@ -165,9 +165,9 @@ def test_plugin_routes_two_api_replicas_permissions_activation_and_deployment(
         asyncio.run(change_digest(False))
         assert b.get(path + "/hello").status_code == 200
         assert a.get("/openapi.json").status_code == 404
-        from app.entrypoints.api import create_app
+        from tools.export_plugin_routes import build_schema
 
-        schema = create_app(ctx.settings).openapi()
+        schema = build_schema("example.routes")
         assert schema["paths"][path + "/inspect"]["post"]["x-everunfold-access"] == "permission"
         ids = [
             operation["operationId"]

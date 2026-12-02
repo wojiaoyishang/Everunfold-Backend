@@ -9,6 +9,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
+from app.core.plugins.routes import RoutePolicy
 from app.modules.settings import workspace_gateway as gateway
 from app.modules.settings.workspace_sessions import WorkspaceGrant, store_grant
 
@@ -63,6 +64,16 @@ def test_private_relay_never_uses_the_browser_host_to_select_a_node(monkeypatch)
             Route("/v1/fonts.css", media),
         ]
     )
+    app.state.plugin_base_routes = tuple(app.routes)
+    forwarded = Route("/v1/custom/{item:int}", business)
+    local = Route("/v1/admin/local-only", business)
+    native = Route("/v1/plugins/testing/native", business)
+    app.router.routes.extend((forwarded, local, native))
+    app.state.plugin_routes = SimpleNamespace(
+        table=SimpleNamespace(
+            policies=((forwarded, RoutePolicy(workspace_relay=True)), (local, RoutePolicy()))
+        )
+    )
     app.state.runtime = runtime
     app.add_middleware(gateway.WorkspaceGateway)
     monkeypatch.setattr(gateway, "current_target", AsyncMock(return_value=object()))
@@ -99,6 +110,10 @@ def test_private_relay_never_uses_the_browser_host_to_select_a_node(monkeypatch)
             operation = "/media-mirror" + suffix
             assert client.request(method, root + "b" + operation, headers=h).status_code == 200
             assert client.request(method, root + "other" + operation, headers=h).status_code == 403
+        assert client.get(gateway.RELAY + "/v1/custom/1", headers=h).status_code == 200
+        assert client.post(gateway.RELAY + "/v1/custom/1", headers=h).status_code == 403
+        assert client.get(gateway.RELAY + local.path, headers=h).status_code == 403
+        assert client.get(gateway.RELAY + native.path, headers=h).status_code == 403
         assert client.get(gateway.RELAY + "/admin", headers=h).text == "b:/admin"
         assert client.get(gateway.RELAY + "/internal/status", headers=h).status_code == 403
         assert (

@@ -20,8 +20,6 @@ from sqlalchemy.engine import make_url
 
 from app.core.config import FrontendConfig, load_settings
 from app.core.database import Database
-from app.core.plugins.definition import Plugin, define_plugin
-from app.core.plugins.loader import collect_plugins
 from app.core.plugins.registry import PluginRegistry
 from app.core.plugins.state import CATALOG_KEY
 from app.entrypoints.api import create_app
@@ -52,6 +50,7 @@ from app.modules.notifications.render import (
 from app.modules.notifications.service import NotificationService
 from app.modules.settings.delivery import deliver_batch
 from app.modules.settings.models import SettingsAudit, SettingsDeliveryEvent
+from tests.plugin_fixtures import FixtureEntry, collect_plugins, define_plugin
 from tests.test_accounts import ORIGIN, PASSWORD, headers, signed_in
 from tests.test_settings_processes import toml_text
 from tools.export_notifications_contract import build_schema
@@ -72,7 +71,7 @@ def test_plugin_events_respect_namespace_activation_and_deployment(
 
     def plugin(
         identity: str, event: NotificationEventDefinition, *, duplicate: bool = False
-    ) -> Plugin:
+    ) -> FixtureEntry:
         def setup(registry: PluginRegistry) -> None:
             registry.notifications.register_event(event)
             if duplicate:

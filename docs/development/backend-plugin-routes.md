@@ -4,7 +4,7 @@
 
 ## 最小实现
 
-在 `app/plugins/<目录>/plugin.py` 的同步 `setup` 中使用 `registry.router`，可以直接添加 FastAPI 路由，或通过 `include_router` 合并子路由。插件自行选择完整路径，推荐将新接口放在 `/v1/<业务名>/` 下，例如 `/v1/greeting/hello`。需要对接旧客户端时也可以声明其他路径。
+在 `plugin-index.json` 的 `info` 中填写插件 ID、名称、版本等元数据。在 `app/plugins/<目录>/plugin.py` 的同步 `setup` 中使用 `registry.router`，可以直接添加 FastAPI 路由，或通过 `include_router` 合并子路由。插件自行选择完整路径，推荐将新接口放在 `/v1/<业务名>/` 下，例如 `/v1/greeting/hello`。需要对接旧客户端时也可以声明其他路径。
 
 ```python
 from app.plugin_sdk import PluginRegistry, define_plugin
@@ -16,10 +16,10 @@ def setup(registry: PluginRegistry) -> None:
         return {"message": "你好"}
 
 
-plugin = define_plugin(id="example.greeting", title="问候", setup=setup)
+plugin = define_plugin(setup=setup)
 ```
 
-`registry.router` 按 FastAPI 原生规则挂载，宿主路由先匹配。该入口的鉴权、依赖和资源生命周期由插件声明，宿主的全局中间件照常执行。需要宿主提供插件启停检查、请求身份和事务时，使用下方的 `registry.routes.register`。
+`registry.router` 按 FastAPI 原生规则挂载，宿主路由先匹配。该入口的鉴权、依赖和资源生命周期由插件声明，宿主的全局中间件照常执行。需要宿主管理请求身份、事务和工作区转发时，使用下方的 `registry.routes.register`。
 
 ## 由宿主管理的 HTTP 路由
 
@@ -52,7 +52,7 @@ def setup(registry: PluginRegistry) -> None:
     registry.routes.register(api, prefix="/v1/greeting")  # 默认要求登录 Session。
 
 
-plugin = define_plugin(id="example.greeting", title="问候", setup=setup)
+plugin = define_plugin(setup=setup)
 ```
 
 最终地址为 `/v1/greeting/hello`。最终路径由 `prefix`、`APIRouter` 前缀及路由路径拼接，宿主不添加插件 ID。类形式也可在 `Plugin.setup` 中登记。
@@ -62,8 +62,10 @@ plugin = define_plugin(id="example.greeting", title="问候", setup=setup)
 ## 登记与保护
 
 ```python
-registry.routes.register(router, prefix="", access="session", permission=None, scope="all")
+registry.routes.register(router, prefix="", access="session", permission=None, scope="all", workspace_relay=False)
 ```
+
+需要在远端节点的管理工作区调用某个业务接口时，可在该路由的装饰器中写 `openapi_extra={"x-everunfold-workspace-relay": True}`。同一组接口都需要转发时，将 `workspace_relay=True` 传给 `registry.routes.register`。装饰器里的布尔值覆盖组内默认值。工作区按实际启用的路径、HTTP 方法和访问策略匹配，并沿用处理函数的身份、权限和事务检查。原生 Router、WebSocket、挂载子应用和节点身份接口仅支持直接访问后端。
 
 | access | 行为 |
 | --- | --- |
@@ -92,10 +94,10 @@ JSON请使用SDK导出的PublicModel/PublicResponse与JSONResponseSuccess/JSONRe
 
 ## 启停、冲突与部署
 
-- 只有显式登记、插件及其依赖启用、当前API代码摘要与应用目录一致时才执行。未登记或停用返回404，代码/依赖摘要不一致返回503；数据库不可用也不放行。
-- 启停、登记的排他锁会等待已有处理结束。已经获准的请求可以完成，停用提交后新请求不再进入处理函数；不会强杀正在执行的Python逻辑。
+- 只有显式登记、插件及其依赖启用、当前API代码摘要与应用目录一致时才执行。停用后对新请求返回 404。已知插件命名空间或已挂载路由遇到部署版本不一致时返回 503。首次启用前，自定义路径尚未挂载，按未知路径处理。
+- 托管 HTTP 路由持有设置行锁，启停、登记的排他锁会等待托管请求处理结束。已经获准的请求可以完成，停用提交后新请求不再进入处理函数；不会强杀正在执行的Python逻辑。
 - 托管注册校验路径和方法，并检查同一插件内重复的路径和 operation ID。WebSocket、子应用等由 `registry.router` 按 FastAPI 原生方式声明。宿主路由优先匹配，插件作者应为业务选择独立路径。
-- setup结束后注册器封闭，保存登记时的路由快照；后续在原APIRouter增加路由不会悄悄进入API。路由身份、方法和访问声明进入插件构建摘要。插件源码及依赖仍是可信代码，不是安全沙箱。
+- setup结束后注册器封闭，保存登记时的路由快照；后续在原APIRouter增加路由不会悄悄进入API。发布索引仅保存元数据，路由身份、方法和访问策略均来自代码。插件源码及依赖仍是可信代码，不是安全沙箱。
 - Router只贡献HTTP声明；API启动资源使用Plugin.startup/shutdown。不要使用Router事件或lifespan代替插件生命周期，嵌套Router也遵循此规则。Worker/Scheduler可以发现声明，但不会装配API路由或执行API生命周期。
 
 部署Python源码到所有API副本并受控重启，然后显式同步目录：
@@ -104,7 +106,7 @@ JSON请使用SDK导出的PublicModel/PublicResponse与JSONResponseSuccess/JSONRe
 uv run --locked python -m tools.register_backend_plugins --config config.toml --apply
 ```
 
-启用/停用已有代码无需重启；新增或修改Python路由仍须受控重启和目录同步，不声称Python同进程热替换。停用保留数据和路由声明，OpenAPI中仍可见声明，但调用会被拒绝。
+启用/停用已有代码无需重启；新增或修改Python路由仍须受控重启和目录同步，不声称Python同进程热替换。API 副本每五秒核对一次状态，按依赖顺序启动插件、挂载 FastAPI Router，停用时撤下路由并反向执行关闭钩子。标准 `/v1/plugins/<ID>/` 路径也可在请求到达时触发启用检查。运行进程导出 OpenAPI 时只包含当前已挂载的插件。
 
 ## 插件自己的接口契约
 

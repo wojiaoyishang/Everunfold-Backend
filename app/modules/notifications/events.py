@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.plugins.loader import plugin_catalog
-from app.core.plugins.state import plugin_availability
+from app.core.plugins.state import CATALOG_KEY, plugin_availability
 from app.modules.auth.models import User
 from app.modules.auth.permissions import user_permissions
 from app.modules.content.models import SiteSettings
@@ -77,9 +77,8 @@ async def publish_event(
         entry = event_registry(site.data if site else {}).get(event_type)
         if entry is None:
             if any(
-                event.id == event_type
-                for plugin in plugin_catalog().plugins
-                for event in plugin.notification_events
+                event_type in row.get("history", {}).get("notification_events", ())
+                for row in (site.data if site else {}).get(CATALOG_KEY, [])
             ):
                 return False
             raise ValueError("Unknown notification event")

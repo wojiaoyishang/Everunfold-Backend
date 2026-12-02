@@ -237,16 +237,18 @@ async def _deliver_one(config: Settings, identity: UUID, lease: UUID) -> tuple[s
                 return "failed", error
 
             catalog = plugin_catalog()
-            plugin = catalog.notification_platform(row.platform_id)
+            ready = plugin_availability(data, catalog).ready
+            plugin = next(
+                (
+                    platform
+                    for owner in ready.values()
+                    for platform in owner.notifications
+                    if platform.id == row.platform_id
+                ),
+                None,
+            )
             if plugin is None:
                 return "suppressed", "platform_unavailable"
-            owner = next(
-                item
-                for item in catalog.plugins
-                if any(platform.id == row.platform_id for platform in item.notifications)
-            )
-            if owner.info.id not in plugin_availability(data, catalog).ready:
-                return "suppressed", "platform_not_synced"
             try:
                 result = await plugin.deliver(
                     NotificationDeliveryRequest(

@@ -1,4 +1,4 @@
-"""Stable entry point for trusted backend plugins. Only plugin.py is prescribed."""
+"""Stable runtime SDK for trusted backend plugins described by plugin-index.json."""
 
 from app.core.jobs.definitions import TaskDefinition
 from app.core.jobs.execution import ResidentContext

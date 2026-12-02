@@ -1,14 +1,13 @@
 """FastAPI routes with optional Everunfold-managed request policies."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter
 from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
-from starlette._utils import get_route_path
-from starlette.routing import Match, Route
+from starlette.routing import Match
 from starlette.types import Scope
 
 from app.modules.auth.permissions import CAPABILITIES, ResourceScope
@@ -52,26 +51,13 @@ class RoutePolicy:
     permission: str | None = None
     scope: ResourceScope = "all"
     media_references: bool = False
+    workspace_relay: bool = False
 
 
 @dataclass(frozen=True)
 class RouteContribution:
     routes: tuple[APIRoute, ...]
     policy: RoutePolicy
-
-    def manifest(self) -> list[dict[str, object]]:
-        return [
-            {
-                "path": route.path,
-                "methods": sorted(route.methods or ()),
-                "access": self.policy.access,
-                "permission": self.policy.permission,
-                "scope": self.policy.scope,
-                "operation_id": route.operation_id,
-                **({"media_references": True} if self.policy.media_references else {}),
-            }
-            for route in self.routes
-        ]
 
 
 def valid_path(path: str, *, parameters: bool = True) -> bool:
@@ -127,6 +113,7 @@ class RouteRegistry:
         permission: str | None = None,
         scope: ResourceScope = "all",
         media_references: bool = False,
+        workspace_relay: bool = False,
     ) -> None:
         self.owner.check_open()
         if not isinstance(router, APIRouter) or not valid_path(prefix, parameters=False):
@@ -147,12 +134,18 @@ class RouteRegistry:
         if media_references and access in {"public", "frontend"}:
             raise ValueError("Public routes cannot acquire the media write lock")
         policy = RoutePolicy(access, permission, scope, media_references)
+        groups: list[tuple[bool, list[APIRoute]]] = []
         frozen = APIRouter()
         paths, operations = self._paths.copy(), self._operations.copy()
         for context in iter_route_contexts(router.routes):
             source = context.original_route
             if not isinstance(source, APIRoute) or not valid_path(context.path or ""):
                 raise ValueError("Only native HTTP API routes are supported by plugin registration")
+            relay = (context.openapi_extra or {}).get(
+                "x-everunfold-workspace-relay", workspace_relay
+            )
+            if type(relay) is not bool or (relay and access == "frontend"):
+                raise ValueError("Invalid workspace relay policy for plugin route")
             methods = context.methods or set()
             if not methods or not methods <= METHODS:
                 raise ValueError("Unsupported plugin HTTP method")
@@ -186,30 +179,53 @@ class RouteRegistry:
                         **(context.openapi_extra or {}),
                         "x-everunfold-plugin": self.owner.id,
                         "x-everunfold-access": access,
+                        "x-everunfold-workspace-relay": relay,
                         "x-everunfold-permission": permission,
                     },
                 )
+                entry = frozen.routes[-1]
+                assert isinstance(entry, APIRoute)
+                if not groups or groups[-1][0] != relay:
+                    groups.append((relay, []))
+                groups[-1][1].append(entry)
         if not frozen.routes:
             raise ValueError("Plugin router has no HTTP routes")
-        self.items.append(RouteContribution(tuple(frozen.routes), policy))  # type: ignore[arg-type]
+        self.items.extend(
+            RouteContribution(tuple(routes), replace(policy, workspace_relay=relay))
+            for relay, routes in groups
+        )
         self._paths, self._operations = paths, operations
 
 
+async def refresh_namespaced_route(scope: Scope, method: str) -> None:
+    """Recognizable plugin URLs can observe a new activation before the periodic refresh."""
+    path = scope["path"]
+    if not path.startswith("/v1/plugins/"):
+        return
+    lifecycle = getattr(scope["app"].state, "plugin_lifecycle", None)
+    owner = path.removeprefix("/v1/plugins/").split("/", 1)[0]
+    if lifecycle is None or owner not in lifecycle.installed or owner in lifecycle.running:
+        return
+    if not host_route_matches(scope, method):
+        await lifecycle.refresh()
+        scope["everunfold.plugin_unavailable"] = owner in lifecycle.unavailable
+
+
+def host_route_matches(scope: Scope, method: str) -> bool:
+    app = scope["app"]
+    routes = getattr(app.state, "plugin_base_routes", app.routes)
+    match_scope = {**scope, "method": method}
+    return any(route.matches(match_scope)[0] is Match.FULL for route in routes)
+
+
 def plugin_route_policy(scope: Scope, method: str) -> RoutePolicy | None:
-    path = get_route_path(scope)
-    app = scope.get("app")
-    state = getattr(app, "state", None)
-    declarations: tuple[tuple[APIRoute | Route, RoutePolicy], ...] = getattr(
-        state, "plugin_http_routes", ()
-    )
-    for route, policy in declarations:
-        if route.methods and method in route.methods and route.path_regex.fullmatch(path):
-            # CORS preflight checks the requested method against the same route order.
-            match_scope = {**scope, "method": method}
-            if any(
-                core.matches(match_scope)[0] is Match.FULL
-                for core in getattr(state, "plugin_base_routes", ())
-            ):
-                return None
-            return policy
+    state = getattr(scope.get("app"), "state", None)
+    live = getattr(state, "plugin_routes", None)
+    if live is None:
+        return None
+    table = scope.setdefault("everunfold.plugin_routes", live.table)
+    match_scope = {**scope, "method": method}
+    for route, policy in table.policies:
+        if route.matches(match_scope)[0] is Match.FULL:
+            return None if host_route_matches(scope, method) else policy
     return None

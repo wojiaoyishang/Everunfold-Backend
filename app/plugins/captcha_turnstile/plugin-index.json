@@ -1,49 +1,11 @@
 {
-  "format": 2,
-  "source": "c076b70da8ee1d1beaf47d93c104a91e0390119ff0b63e83eba87780e525eeca",
+  "format": 3,
   "info": {
-    "version": "1.0.0",
-    "author": "Everunfold",
-    "homepage": "",
-    "license": "",
-    "preview": "@assets/preview.webp",
-    "readme": "",
     "id": "core.captcha-turnstile",
     "title": "Cloudflare 验证码",
+    "version": "1.0.0",
     "description": "Cloudflare Turnstile 服务端校验，配合前端验证码组件使用。",
-    "build": "ae1abfca0605814f19c40015ff04a74fadfed47f9e6e41bd883f67ec457563c2",
-    "page_ids": [],
-    "components": [],
-    "shortcodes": [],
-    "tasks": [],
-    "requires": [],
-    "captcha_providers": [
-      "cloudflare.turnstile"
-    ],
-    "notification_platforms": [],
-    "widgets": [
-      "core.captcha.turnstile"
-    ]
-  },
-  "shortcodes": [],
-  "locales": {},
-  "tasks": [],
-  "captcha": [
-    {
-      "id": "cloudflare.turnstile",
-      "title": "Cloudflare Turnstile",
-      "widget": "core.captcha.turnstile"
-    }
-  ],
-  "notifications": [],
-  "notification_events": [],
-  "routes": [],
-  "native_routes": [],
-  "lifecycle": false,
-  "metrics": false,
-  "cache_events": false,
-  "business_events": false,
-  "media_events": false,
-  "general_settings": 0,
-  "media_upload_steps": []
+    "author": "Everunfold",
+    "preview": "@assets/preview.webp"
+  }
 }

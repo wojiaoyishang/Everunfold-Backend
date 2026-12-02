@@ -29,7 +29,7 @@ from app.entrypoints.api import create_app
 from app.modules.auth.bootstrap import seed_admin
 from app.modules.settings.models import SettingsAudit
 from app.plugins.runtime_example.parameter_task import ExampleParameters
-from tests.runtime_process_setup import install_runtime_example
+from tests.runtime_process_setup import example_tasks, install_runtime_example
 from tests.test_accounts import ORIGIN, PASSWORD, headers, signed_in
 from tests.test_settings_processes import background, toml_text, wait_for
 
@@ -53,11 +53,11 @@ TASK = "example.runtime.parameters"
 )
 def test_task_models_reject_invalid_arguments(parameters):
     with pytest.raises(ValueError):
-        normalized_parameters(definitions()[TASK][1], parameters)
+        normalized_parameters(example_tasks()[TASK][1], parameters)
 
 
 def test_task_defaults_schema_and_json_boundaries():
-    spec = definitions()[TASK][1]
+    spec = example_tasks()[TASK][1]
     assert spec.default_parameters == {
         "count": 2,
         "enabled": True,
@@ -144,7 +144,7 @@ def test_parameters_private_serial_dispatch_defaults_and_worker_revalidation(tmp
             db = Database(config.database.url.get_secret_value())
             try:
                 async with db.session_factory() as session:
-                    for identity, (_, spec) in definitions().items():
+                    for identity, (_, spec) in example_tasks().items():
                         session.add(
                             TaskPlan(
                                 id=identity,
@@ -318,7 +318,7 @@ def test_parameters_private_serial_dispatch_defaults_and_worker_revalidation(tmp
                 timeout=35,
             )
             latest = asyncio.run(inspect())[0][-1]
-            assert latest.parameters == definitions()[TASK][1].default_parameters
+            assert latest.parameters == example_tasks()[TASK][1].default_parameters
             assert latest.result["completed"] == 2 and latest.result["value"] == 6
     finally:
 
