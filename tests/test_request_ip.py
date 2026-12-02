@@ -9,6 +9,7 @@ from starlette.requests import Request
 from app.core.process_logging import RuntimeLogFormatter
 from app.core.request_ip import IPReport, SavedRequestIPPolicy, ip_report
 from app.entrypoints.api import create_app
+from app.modules.auth.service import AuthFailure
 
 
 def report(peer: str, source: str, fallback: str, **headers: str) -> IPReport:
@@ -104,6 +105,40 @@ def test_http_error_log_fields_omit_credentials(
     assert '"client_ip": "203.0.113.10"' in plain
     assert "querysecret" not in plain and "bodysecret" not in plain
     assert "\n" not in plain
+
+
+def test_access_severity_and_application_codes_do_not_depend_on_a_plugin(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("EVERUNFOLD_LOG_FORMAT", raising=False)
+    app = create_app()
+
+    @app.get("/log-test/known")
+    def known() -> None:
+        raise AuthFailure(422, 42230, "字体文件损坏或无法读取")
+
+    @app.get("/log-test/unknown")
+    def unknown() -> None:
+        raise AuthFailure(503, 50330, "private_exception_payload")
+
+    target = "uvicorn.error.everunfold.http"
+    caplog.set_level(logging.INFO, logger=target)
+    with TestClient(app) as client:
+        assert client.get("/health/live").status_code == 200
+        assert client.get("/log-test/known?token=private_query").status_code == 422
+        caplog.set_level(logging.ERROR, logger=target)
+        assert client.get("/log-test/unknown").status_code == 503
+    lines = [RuntimeLogFormatter().format(r) for r in caplog.records if hasattr(r, "http_access")]
+    assert len(lines) == 3 and "private_" not in "".join(lines)
+    ok, rejected, failed = map(json.loads, lines)
+    assert ok["level"] == "info" and "error_code" not in ok
+    assert (rejected["level"], rejected["error_code"], rejected["error_reason"]) == (
+        "warning",
+        42230,
+        "字体文件损坏或无法读取",
+    )
+    assert (failed["level"], failed["error_code"]) == ("error", 50330)
+    assert "error_reason" not in failed
 
 
 def test_sync_id_can_trace_an_unmatched_route_without_trusting_arbitrary_headers(

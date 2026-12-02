@@ -332,6 +332,10 @@ setup 的「日志 → 结构化日志」默认开启。FastAPI、Celery 和 Sch
 
 手动启动 API 时使用 `uv run --locked python -m app.entrypoints.serve_api app.entrypoints.api:app --no-access-log`。FastAPI 的请求中间件输出一次 `http_access`，摘要包含方法、URL 路径与状态。直接运行 Uvicorn 时，`--no-access-log` 也会关闭其原生访问日志。
 
+`http_access` 对正常访问使用 `info`，客户端拒绝或中断使用 `warning`，服务端失败使用 `error`。应用错误包含响应的 `error_code`；匹配程序词典的固定说明记录在 `error_reason`，存储或未处理异常包含 `error_type`。请求体、查询参数与动态错误正文不进入这些字段。
+
+后台媒体上传及其状态查询可按 `receipt_id` 与 Worker 的 `media_upload_step_failed` 关联。异步步骤失败即使发生在 HTTP 200 之后也会单独记录。用 `step`、`reason`、`completed`、`total` 查看出错阶段，再看 `failure_policy` 确认是保留原件还是撤销本次上传。
+
 setup 的“日志”分组提供 `API_LOG_LEVEL`、`WORKER_LOG_LEVEL`、`SCHEDULER_LOG_LEVEL`，支持 `DEBUG`、`INFO`、`WARNING`、`ERROR`、`CRITICAL`。新配置默认分别为 `INFO`、`WARNING`、`INFO`；已有值保留，原 Worker 为 `INFO` 时请手动改为 `WARNING`。保存并启动后生效。Scheduler 只记录状态转变，不逐次输出心跳；相同访问拒绝日志节流 30 秒。降低 API 日志等级会相应隐藏诊断信息。
 
 在“进程”分组中，使用 ↑/↓ 和 Enter 选择 Celery 执行池。选择「多进程（prefork）」后，可以选择「固定并发」或「按任务量自动伸缩」。自动模式默认最小 1、最大 4；由 Celery 在任务积压时扩容，任务完成并空闲一段时间后缩回，执行中的任务不会因为缩容被中断。单进程（solo）始终逐个执行任务，已有配置继续使用固定并发。

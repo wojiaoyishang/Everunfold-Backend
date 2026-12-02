@@ -144,10 +144,13 @@ class I18n:
             {locale: MappingProxyType(messages.copy()) for locale, messages in values.items()}
         )
 
+    def source_key(self, source: str) -> str | None:
+        self.load()
+        return self._source_keys.get(source)
+
     def message(self, source: str) -> str:
         """Legacy static messages map to registered keys, never database/user text."""
-        self.load()
-        key = self._source_keys.get(source)
+        key = self.source_key(source)
         return self.t(key) if key else source
 
     def catalog(self) -> dict[str, dict[str, str]]:

@@ -1,6 +1,7 @@
 """The next plugin does not inherit an earlier step's cleanup status."""
 
 import asyncio
+import json
 from typing import Literal
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.plugins.registry import PluginRegistry
+from app.core.process_logging import RuntimeLogFormatter
 from app.modules.media import upload_workflow
 from app.modules.media.models import MediaAsset, MediaUploadReceipt
 from app.plugin_sdk import MediaUploadStep, UploadStepResult, UploadStepStart
@@ -21,13 +23,15 @@ def test_reuse_receipt_tracks_only_opted_in_steps_and_preserves_published_asset(
     monkeypatch: pytest.MonkeyPatch,
     test_settings: Settings,
     policy: Literal["continue", "rollback"],
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     start, reuse, cleanup = (
         AsyncMock(),
         AsyncMock(return_value=UploadStepStart(total=1)),
         AsyncMock(),
     )
-    check = AsyncMock(return_value=UploadStepResult("failed", 0, 1, "节点尚未同步"))
+    check = AsyncMock(return_value=UploadStepResult("failed", 0, 1, "private plugin error text"))
+    monkeypatch.delenv("EVERUNFOLD_LOG_FORMAT", raising=False)
     steps = {
         "test.new": MediaUploadStep("new", "New uploads", start, check, cleanup, policy),
         "test.copy": MediaUploadStep(
@@ -64,6 +68,16 @@ def test_reuse_receipt_tracks_only_opted_in_steps_and_preserves_published_asset(
         cleanup.assert_not_awaited()
         event.assert_not_awaited()
         reuse.assert_awaited_once()
+        records = [r for r in caplog.records if hasattr(r, "media_upload_failure")]
+        assert len(records) == 1
+        line = RuntimeLogFormatter("celery").format(records[0])
+        assert "private plugin error text" not in line
+        failure = json.loads(line)
+        assert failure["event"] == "media_upload_step_failed"
+        assert failure["reason"] == "check_reported_failure"
+        assert failure["step"] == "test.copy"
+        assert failure["receipt_id"] == str(receipt.id)
+        assert failure["level"] == ("error" if policy == "rollback" else "warning")
 
     asyncio.run(exercise())
 

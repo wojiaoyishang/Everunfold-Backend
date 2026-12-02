@@ -217,6 +217,7 @@ def create_app(
     @application.exception_handler(OSError)
     @application.exception_handler(SQLAlchemyError)
     async def handle_storage_error(request: Request, exc: SQLAlchemyError) -> JSONResponseFail:
+        request.state.http_error_type = type(exc).__name__
         logger.error("Request storage unavailable: %s", type(exc).__name__)
         return JSONResponseFail(msg="服务暂不可用", status_code=503)
 

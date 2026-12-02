@@ -99,6 +99,7 @@ def test_paired_media_round_trip(
     test_settings: Settings,
     disposable_postgres: str,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     frontend = Path(os.environ["EVERUNFOLD_TEST_MEDIA_FRONTEND"])
     root = tmp_path / "frontend"
@@ -166,6 +167,11 @@ def test_paired_media_round_trip(
         assert receiver.id == MIRROR_RECEIVER and receiver.management is None
         assert not receiver.components
         asyncio.run(exercise(config, root, epoch, destination, inventory))
+        failures = [
+            r.media_upload_failure for r in caplog.records if hasattr(r, "media_upload_failure")
+        ]
+        assert {record["failure_policy"] for record in failures} == {"continue", "rollback"}
+        assert all(record["reason"] == "check_reported_failure" for record in failures)
     finally:
         assert process.stdin
         process.stdin.close()

@@ -2,6 +2,7 @@
 
 from typing import Annotated
 from urllib.parse import quote
+from uuid import uuid5
 
 from fastapi import APIRouter, Query, Request
 from sqlalchemy import func, null, select
@@ -107,6 +108,7 @@ async def media_upload_limits(ctx: Authorized) -> JSONResponseSuccess:
 async def media_upload(
     request: Request, metadata: Annotated[MediaUploadRequest, Query()], ctx: Authorized
 ) -> JSONResponseSuccess:
+    request.state.media_receipt_id = uuid5(ctx.actor.id, str(metadata.upload_id))
     if (
         request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         != "application/octet-stream"
@@ -132,8 +134,9 @@ async def media_upload(
 
 @router.get("/v1/admin/media/upload", response_model=PublicResponse[MediaUploadStatus])
 async def media_upload_status(
-    query: Annotated[UploadStatusQuery, Query()], ctx: Authorized
+    request: Request, query: Annotated[UploadStatusQuery, Query()], ctx: Authorized
 ) -> JSONResponseSuccess:
+    request.state.media_receipt_id = uuid5(ctx.actor.id, str(query.upload_id))
     return JSONResponseSuccess(
         data=await MediaService(ctx.service.session, ctx.service.config).upload_status(
             str(query.upload_id), ctx.actor.id

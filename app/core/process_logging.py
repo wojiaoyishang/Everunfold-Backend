@@ -96,6 +96,10 @@ class RuntimeLogFormatter(logging.Formatter):
             event = "business_event"
             message = record.getMessage()
             fields = dict(business_event)
+        elif isinstance(upload_failure := getattr(record, "media_upload_failure", None), dict):
+            event = "media_upload_step_failed"
+            message = record.getMessage()
+            fields = dict(upload_failure)
         elif record.name == "uvicorn.access":
             event, message = "http_access", "HTTP access"
             if isinstance(record.args, tuple) and len(record.args) == 5:

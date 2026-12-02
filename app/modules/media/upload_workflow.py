@@ -83,7 +83,24 @@ def save(receipt: MediaUploadReceipt, workflow: Workflow, retry_at: datetime | N
     receipt.retry_at = retry_at
 
 
-def step_failure(step: Step, message: str) -> None:
+def step_failure(receipt: MediaUploadReceipt, step: Step, reason: str, message: str) -> None:
+    if step.status != "failed":
+        logger.log(
+            logging.ERROR if step.failure_policy == "rollback" else logging.WARNING,
+            "Media upload step failed",
+            extra={
+                "media_upload_failure": {
+                    "receipt_id": str(receipt.id),
+                    "asset_id": str(receipt.asset_id),
+                    "reused": receipt.reused,
+                    "step": step.id,
+                    "reason": reason,
+                    "failure_policy": step.failure_policy,
+                    "completed": step.completed,
+                    "total": step.total,
+                }
+            },
+        )
     step.status, step.message = "failed", message
 
 
@@ -133,7 +150,7 @@ async def advance(
             continue
         definition = definitions.get(step.id)
         if definition is None or (receipt.reused and definition.start_reused is None):
-            step_failure(step, "上传步骤已不可用")
+            step_failure(receipt, step, "step_unavailable", "上传步骤已不可用")
         elif step.status == "pending":
             step.started = True
             try:
@@ -164,7 +181,7 @@ async def advance(
                 return
             except Exception:
                 logger.exception("Could not start upload step: %s", step.id)
-                step_failure(step, "上传步骤启动失败")
+                step_failure(receipt, step, "start_failed", "上传步骤启动失败")
         elif step.status == "running":
             try:
                 async with session.begin_nested():
@@ -188,9 +205,11 @@ async def advance(
                     step.status = "succeeded"
                     continue
                 if result.state == "failed":
-                    step_failure(step, result.message or "上传步骤失败")
+                    step_failure(
+                        receipt, step, "check_reported_failure", result.message or "上传步骤失败"
+                    )
                 elif step.deadline is not None and current >= step.deadline:
-                    step_failure(step, "等待上传步骤超时")
+                    step_failure(receipt, step, "step_timeout", "等待上传步骤超时")
                 else:
                     save(receipt, workflow, current + RECHECK)
                     return
@@ -199,7 +218,7 @@ async def advance(
                 if step.deadline is not None and current < step.deadline:
                     save(receipt, workflow, current + RECHECK)
                     return
-                step_failure(step, "无法确认上传步骤的结果")
+                step_failure(receipt, step, "check_failed", "无法确认上传步骤的结果")
         if step.status == "failed":
             if receipt.reused:
                 # The original and any in-flight delivery are shared with other requests.

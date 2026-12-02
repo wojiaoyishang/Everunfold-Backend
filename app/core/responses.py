@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
+from starlette.types import Receive, Scope, Send
 
 from app.core.i18n import i18n
 
@@ -26,7 +27,9 @@ class _BaseJSONResponse(JSONResponse):
         http_status = self.default_status_code if status_code is None else status_code
         self.success = self.default_success
         self.code = http_status if code is None else code
-        self.msg = i18n.message(self.default_msg if msg is None else msg)
+        source = self.default_msg if msg is None else msg
+        self.msg = i18n.message(source)
+        self.log_reason = source if not self.success and i18n.source_key(source) else None
         self.data = data
         payload: dict[str, Any] = {
             "success": self.success,
@@ -36,6 +39,14 @@ class _BaseJSONResponse(JSONResponse):
         if data is not None:
             payload["data"] = jsonable_encoder(data)
         super().__init__(content=payload, status_code=http_status, headers=headers)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if not self.success:
+            state = scope.setdefault("state", {})
+            state["http_error_code"] = self.code
+            if self.log_reason is not None:
+                state["http_error_reason"] = self.log_reason
+        await super().__call__(scope, receive, send)
 
 
 class JSONResponseSuccess(_BaseJSONResponse):

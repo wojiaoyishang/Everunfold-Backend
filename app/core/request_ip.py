@@ -7,10 +7,11 @@ from dataclasses import asdict
 from functools import lru_cache
 from time import monotonic, perf_counter
 from typing import Literal, TypedDict
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.plugins.business_events import BusinessRequest
@@ -250,7 +251,7 @@ class HTTPAccessMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        log_access = logger.isEnabledFor(logging.INFO)
+        log_access = logger.isEnabledFor(logging.ERROR)
         business_token = self.business.begin(scope) if self.business is not None else None
         sync_id = None
         if scope["method"] == "POST":
@@ -280,8 +281,14 @@ class HTTPAccessMiddleware:
 
         try:
             await self.app(scope, receive, observe)
-        except Exception:
+        except ClientDisconnect:
+            if status is None:
+                status = 499
+            outcome = "aborted"
+            raise
+        except Exception as exc:
             outcome = "error"
+            scope.setdefault("state", {})["http_error_type"] = type(exc).__name__
             if status is None:
                 status = 500
             raise
@@ -304,8 +311,16 @@ class HTTPAccessMiddleware:
             )
             if self.business is not None and business_token is not None:
                 self.business.finish(business_token, request_id, status, request)
-            if log_access:
-                logger.info(
+            state = scope.get("state", {})
+            code = state.get("http_error_code")
+            level = logging.INFO
+            if (status is not None and status >= 500) or outcome == "error":
+                level = logging.ERROR
+            elif code is not None or (status is not None and status >= 400) or outcome == "aborted":
+                level = logging.WARNING
+            if logger.isEnabledFor(level):
+                logger.log(
+                    level,
                     request_log_message(
                         request.method,
                         request.request_url,
@@ -321,6 +336,22 @@ class HTTPAccessMiddleware:
                             "http_version": scope.get("http_version"),
                             "status": status,
                             "outcome": outcome,
+                            **(
+                                {"receipt_id": str(receipt_id)}
+                                if isinstance(receipt_id := state.get("media_receipt_id"), UUID)
+                                else {}
+                            ),
+                            **({"error_code": code} if isinstance(code, int) else {}),
+                            **(
+                                {"error_reason": state["http_error_reason"]}
+                                if "http_error_reason" in state
+                                else {}
+                            ),
+                            **(
+                                {"error_type": state["http_error_type"]}
+                                if "http_error_type" in state
+                                else {}
+                            ),
                         }
                     },
                 )
