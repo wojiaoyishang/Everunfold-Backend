@@ -13,7 +13,7 @@ from app.plugin_sdk import (
 from .api import router
 from .outbox import stage_media_change
 from .schemas import PLUGIN_ID, RetryParameters
-from .upload_step import check, cleanup, start
+from .upload_step import check, cleanup, start, start_reused
 
 
 def describe_settings(settings: GeneralSettings) -> None:
@@ -39,6 +39,7 @@ def setup(registry: PluginRegistry) -> None:
             id="mirror",
             label="同步媒体资源",
             start=start,
+            start_reused=start_reused,
             check=check,
             cleanup=cleanup,
             failure_policy=lambda settings: settings.media_mirror.upload_failure_policy,

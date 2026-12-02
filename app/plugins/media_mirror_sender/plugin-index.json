@@ -3,7 +3,7 @@
   "info": {
     "id": "core.media-mirror-sender",
     "title": "媒体镜像发送",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "description": "向指定节点投递媒体及其回收、恢复和清理状态，并在上传时等待接收确认。",
     "author": "Everunfold",
     "preview": "@assets/preview.webp",

@@ -508,6 +508,38 @@ async def exercise_new_upload(
         step = next(step for step in status.steps if step.id == MIRROR_SENDER + ".mirror")
         assert step.completed == step.total == 1 and step.status == "succeeded"
 
+    # A fresh upload ID may reuse the object. Confirmed bytes must not be resent.
+    reused = MediaUpload(filename=upload.filename, upload_id=str(uuid4()))
+    async with runtime.database.session() as session:
+        prior = await session.get(MediaMirrorDelivery, (NODE, epoch, key))
+        assert prior is not None and prior.delivered_at is not None
+        confirmed_at = prior.delivered_at
+        ready = await MediaService(session, config).start_upload_media(reused, payload, actor)
+        assert ready.status == "ready" and ready.item is not None and ready.item.reused
+        assert not any(step.id == MIRROR_SENDER + ".mirror" for step in ready.steps)
+    async with runtime.database.session() as session, session.begin():
+        row = await session.get(MediaMirrorDelivery, (NODE, epoch, key))
+        assert row is not None and row.delivered_at == confirmed_at
+        # Model an enabled receiver without a delivery for this pre-existing file.
+        await session.delete(row)
+    unconfirmed = MediaUpload(filename=upload.filename, upload_id=str(uuid4()))
+    async with runtime.database.session() as session:
+        waiting = await MediaService(session, config).start_upload_media(
+            unconfirmed, payload, actor
+        )
+        assert waiting.status == "processing" and waiting.item is None
+        mirror = next(step for step in waiting.steps if step.id == MIRROR_SENDER + ".mirror")
+        assert mirror.status == "running" and mirror.completed == 0 and mirror.total == 1
+        original = await session.get(MediaAsset, uuid5(actor, upload.upload_id))
+        assert original is not None and original.status == "ready"
+    assert (await deliver(config))["delivered"] == 1
+    await advance_uploads(config)
+    async with runtime.database.session() as session:
+        final = await MediaService(session, config).upload_status(unconfirmed.upload_id, actor)
+        assert final.status == "ready" and final.item is not None and final.item.reused
+        mirror = next(step for step in final.steps if step.id == MIRROR_SENDER + ".mirror")
+        assert mirror.status == "succeeded" and mirror.completed == mirror.total == 1
+
 
 async def advance_uploads(config: Settings) -> None:
     # A workflow check is scheduled separately from the delivery acknowledgement.
@@ -749,3 +781,11 @@ async def exercise_full_sync(
         assert status.total == status.queued == 4 and status.confirmed == 3
         assert status.pending == status.skipped == 0 and status.failed == 1
         assert status.errors == {"source_missing": 1}
+        # Later cases restore the normal attempt budget. Keep this intentionally missing
+        # full-sync fixture from becoming their next eligible delivery.
+        missing_delivery = await session.scalar(
+            select(MediaMirrorDelivery).where(MediaMirrorDelivery.filename == "missing.bin")
+        )
+        assert missing_delivery and missing_delivery.delivered_at is None
+        missing_delivery.next_attempt_at = now() + timedelta(hours=1)
+        await session.commit()

@@ -59,7 +59,11 @@ def delivery_values(
 
 
 async def enqueue(
-    session: AsyncSession, values: list[dict[str, object]], *, full_sync: bool = False
+    session: AsyncSession,
+    values: list[dict[str, object]],
+    *,
+    full_sync: bool = False,
+    retry_upload_after: int | None = None,
 ) -> set[str]:
     if not values:
         return set()
@@ -71,6 +75,26 @@ async def enqueue(
         predicate = and_(
             row.revision <= statement.excluded.revision,
             or_(row.lease_until.is_(None), row.lease_until <= now()),
+        )
+    elif retry_upload_after is not None:
+        # A visibility acknowledgement may be stale. Require a PUT receipt for this revision.
+        # Concurrent retries leave an already queued/leased PUT and its attempt budget alone.
+        predicate = or_(
+            predicate,
+            and_(
+                row.revision == statement.excluded.revision,
+                row.sha256 == statement.excluded.sha256,
+                row.visibility == "ready",
+                or_(
+                    row.operation == "visibility",
+                    and_(
+                        row.operation == "put",
+                        row.delivered_at.is_(None),
+                        row.lease.is_(None),
+                        row.attempts >= retry_upload_after,
+                    ),
+                ),
+            ),
         )
     update_row = statement.on_conflict_do_update(
         index_elements=keys,

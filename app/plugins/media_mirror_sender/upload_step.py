@@ -20,7 +20,7 @@ from .schemas import PLUGIN_ID
 
 
 async def start(
-    session: AsyncSession, asset: MediaAsset, settings: Settings
+    session: AsyncSession, asset: MediaAsset, settings: Settings, *, reused: bool = False
 ) -> UploadStepStart | None:
     if asset.storage_id != "local":
         return None
@@ -30,12 +30,26 @@ async def start(
     nodes = sorted(await desired_nodes(session, settings))
     if not nodes:
         return None
-    await enqueue(session, [delivery_values(node, epoch, asset, "put") for node in nodes])
-    return UploadStepStart(
+    await enqueue(
+        session,
+        [delivery_values(node, epoch, asset, "put") for node in nodes],
+        retry_upload_after=settings.outbox.max_attempts if reused else None,
+    )
+    step = UploadStepStart(
         payload={"epoch": str(epoch), "revision": asset.revision, "nodes": nodes},
         total=len(nodes),
         message="等待接收节点确认此文件",
     )
+
+    if reused and (await check(session, asset, settings, step.payload)).state == "succeeded":
+        return None
+    return step
+
+
+async def start_reused(
+    session: AsyncSession, asset: MediaAsset, settings: Settings
+) -> UploadStepStart | None:
+    return await start(session, asset, settings, reused=True)
 
 
 async def check(
