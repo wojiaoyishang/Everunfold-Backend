@@ -53,6 +53,7 @@ from app.modules.settings.cache_schemas import (
 )
 from app.modules.settings.cdn_schemas import CdnPublic, CdnState, SaveCdnSettings
 from app.modules.settings.extensions_schemas import (
+    ActivePluginContributions,
     ExtensionCatalog,
     ExtensionPreferences,
     ExtensionUsage,
@@ -617,6 +618,7 @@ class SettingsContract(PublicModel):
     node_site_overrides: SaveNodeSiteOverrides
     node_plugin_change: NodePluginChange
     active_backend_plugins: PublicResponse[list[str]]
+    active_plugin_contributions: PublicResponse[ActivePluginContributions]
     workspace_ticket: PublicResponse[WorkspaceTicket]
     node_workspace: PublicResponse[NodeWorkspace]
     general_settings_catalog: PublicResponse[GeneralCatalog]

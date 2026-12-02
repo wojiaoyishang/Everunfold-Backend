@@ -6,7 +6,7 @@ from functools import partial
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from app.core.plugins.general_settings import PRIVATE_KEY, GeneralSettings, binding_key
 from app.core.plugins.loader import PluginCatalog, plugin_catalog
@@ -63,6 +63,7 @@ def compose(
 ) -> GeneralCatalog:
     pages: dict[str, GeneralPage] = {}
     sources: dict[str, list[GeneralSource]] = {}
+    backend_page_owners: dict[str, str] = {}
 
     def bind(key: str, owner: str, side: Side, build: str, fields: list[str]) -> None:
         if not fields:
@@ -96,6 +97,8 @@ def compose(
             if actor and actor.role != "admin" and not actor.allows(page.menu.permission):
                 continue
             key = page.menu.meta.page_id
+            if side == "backend" and key not in pages:
+                backend_page_owners[key] = owner
             pages[key] = page
             fields = [
                 c.id
@@ -159,6 +162,7 @@ def compose(
         source_epoch=UUID(workspace.source_epoch),
         pages=list(pages.values()),
         sources=sources,
+        backend_page_owners=backend_page_owners,
     )
 
 
@@ -188,8 +192,12 @@ async def paired_catalog(
 
 
 @router.get("", response_model=PublicResponse[GeneralCatalog])
-async def read_catalog(node_id: NodeId, ctx: Authorized) -> JSONResponseSuccess:
-    return JSONResponseSuccess(data=await catalog(ctx, node_id), headers=PRIVATE_RULES)
+async def read_catalog(node_id: NodeId, request: Request, ctx: Authorized) -> JSONResponseSuccess:
+    result = await catalog(ctx, node_id)
+    parameters = request.headers.get("accept", "").lower().split(";")[1:]
+    if not any(parameter.strip() == "page-owners=1" for parameter in parameters):
+        result.backend_page_owners = None
+    return JSONResponseSuccess(data=result, headers=PRIVATE_RULES)
 
 
 @router.get("/{page_id}/{side}/{owner}", response_model=PublicResponse[GeneralValues])

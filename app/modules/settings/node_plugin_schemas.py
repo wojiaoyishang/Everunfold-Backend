@@ -107,6 +107,9 @@ class NodePluginPolicy(PublicModel):
 
 
 class WorkerPluginState(PublicModel):
+    route_counts: dict[ID, Annotated[int, Field(strict=True, ge=0, le=256)]] | None = Field(
+        default=None, max_length=100, exclude_if=lambda value: value is None
+    )
     builds: dict[ID, Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]] = Field(
         default_factory=dict, max_length=100
     )

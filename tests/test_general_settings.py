@@ -128,6 +128,7 @@ def test_template_api_and_node_scope() -> None:
         ],
     )
     result = general.compose(inventory, workspace, ADMIN, backend, {OWNER: item.info.build})
+    assert result.backend_page_owners == {PAGE: OWNER}
     assert [p.menu.meta.page_id for p in result.pages] == [
         initial.menu.meta.page_id,
         plugin_page.menu.meta.page_id,

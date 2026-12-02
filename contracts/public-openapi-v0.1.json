@@ -27589,6 +27589,147 @@
         }
       }
     },
+    "/v1/admin/extensions/active-contributions": {
+      "get": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "Read Active Contributions",
+        "operationId": "read_active_contributions_v1_admin_extensions_active_contributions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicResponse_ActivePluginContributions_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method Not Allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request Entity Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/extensions": {
       "get": {
         "tags": [
@@ -43078,6 +43219,34 @@
         ],
         "title": "AccountUserList"
       },
+      "ActivePluginContributions": {
+        "properties": {
+          "backend": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BackendContributionCounts"
+            },
+            "type": "object",
+            "title": "Backend"
+          },
+          "frontend_routes": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Frontend Routes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "backend",
+          "frontend_routes"
+        ],
+        "title": "ActivePluginContributions"
+      },
       "AiAvailability": {
         "properties": {
           "revision": {
@@ -44257,6 +44426,27 @@
           "steps"
         ],
         "title": "AvatarUploadStatus"
+      },
+      "BackendContributionCounts": {
+        "properties": {
+          "routes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Routes"
+          },
+          "shortcodes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Shortcodes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "routes",
+          "shortcodes"
+        ],
+        "title": "BackendContributionCounts"
       },
       "BackendPluginChange": {
         "properties": {
@@ -49879,6 +50069,20 @@
       },
       "GeneralCatalog": {
         "properties": {
+          "backend_page_owners": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backend Page Owners"
+          },
           "node_id": {
             "type": "string",
             "title": "Node Id"
@@ -60035,6 +60239,34 @@
           "data"
         ],
         "title": "PublicResponse[AccountUserList]"
+      },
+      "PublicResponse_ActivePluginContributions_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "请求成功"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ActivePluginContributions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "PublicResponse[ActivePluginContributions]"
       },
       "PublicResponse_AiAvailability_": {
         "properties": {
@@ -71740,6 +71972,28 @@
       },
       "WorkerPluginState": {
         "properties": {
+          "route_counts": {
+            "anyOf": [
+              {
+                "patternProperties": {
+                  "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$": {
+                    "type": "integer",
+                    "maximum": 256.0,
+                    "minimum": 0.0
+                  }
+                },
+                "propertyNames": {
+                  "maxLength": 100
+                },
+                "type": "object",
+                "maxProperties": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Counts"
+          },
           "builds": {
             "patternProperties": {
               "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$": {
@@ -72429,5 +72683,5 @@
       }
     }
   },
-  "x-everunfold-contract-version": "0.1.6"
+  "x-everunfold-contract-version": "0.1.7"
 }

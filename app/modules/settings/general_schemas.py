@@ -131,6 +131,9 @@ class GeneralSource(PublicModel):
 
 
 class GeneralCatalog(PublicModel):
+    backend_page_owners: dict[str, str] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     node_id: str
     source_epoch: UUID
     pages: list[GeneralPage]

@@ -1,5 +1,33 @@
 {
   "$defs": {
+    "ActivePluginContributions": {
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "additionalProperties": {
+            "$ref": "#/$defs/BackendContributionCounts"
+          },
+          "title": "Backend",
+          "type": "object"
+        },
+        "frontend_routes": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "title": "Frontend Routes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "backend",
+        "frontend_routes"
+      ],
+      "title": "ActivePluginContributions",
+      "type": "object"
+    },
     "ArticleDisplayPreferences": {
       "additionalProperties": false,
       "properties": {
@@ -146,6 +174,27 @@
         }
       },
       "title": "ArticleDisplayPreferences",
+      "type": "object"
+    },
+    "BackendContributionCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "routes": {
+          "minimum": 0,
+          "title": "Routes",
+          "type": "integer"
+        },
+        "shortcodes": {
+          "minimum": 0,
+          "title": "Shortcodes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "routes",
+        "shortcodes"
+      ],
+      "title": "BackendContributionCounts",
       "type": "object"
     },
     "BackendPluginChange": {
@@ -1922,6 +1971,21 @@
     "GeneralCatalog": {
       "additionalProperties": false,
       "properties": {
+        "backend_page_owners": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Backend Page Owners"
+        },
         "node_id": {
           "title": "Node Id",
           "type": "string"
@@ -5918,6 +5982,34 @@
         "value"
       ],
       "title": "PreviewShortcode",
+      "type": "object"
+    },
+    "PublicResponse_ActivePluginContributions_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ActivePluginContributions"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[ActivePluginContributions]",
       "type": "object"
     },
     "PublicResponse_CacheClearReceipt_": {
@@ -10667,6 +10759,29 @@
     "WorkerPluginState": {
       "additionalProperties": false,
       "properties": {
+        "route_counts": {
+          "anyOf": [
+            {
+              "maxProperties": 100,
+              "patternProperties": {
+                "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$": {
+                  "maximum": 256,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "propertyNames": {
+                "maxLength": 100
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Route Counts"
+        },
         "builds": {
           "maxProperties": 100,
           "patternProperties": {
@@ -10951,6 +11066,9 @@
     "active_backend_plugins": {
       "$ref": "#/$defs/PublicResponse_list_str__"
     },
+    "active_plugin_contributions": {
+      "$ref": "#/$defs/PublicResponse_ActivePluginContributions_"
+    },
     "workspace_ticket": {
       "$ref": "#/$defs/PublicResponse_WorkspaceTicket_"
     },
@@ -11233,6 +11351,7 @@
     "node_site_overrides",
     "node_plugin_change",
     "active_backend_plugins",
+    "active_plugin_contributions",
     "workspace_ticket",
     "node_workspace",
     "general_settings_catalog",
@@ -11329,7 +11448,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.71.0",
+  "x-everunfold-contract-version": "1.72.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
@@ -11390,6 +11509,12 @@
       "method": "PATCH",
       "input": "backend_plugin_change",
       "response": "extensions"
+    },
+    {
+      "name": "readActivePluginContributions",
+      "path": "/v1/admin/extensions/active-contributions",
+      "method": "GET",
+      "response": "active_plugin_contributions"
     },
     {
       "name": "readActiveBackendPlugins",

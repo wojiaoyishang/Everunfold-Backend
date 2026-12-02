@@ -198,6 +198,16 @@ class NodeExtensionInventory(PublicModel):
     base_url: str = ""
 
 
+class BackendContributionCounts(PublicModel):
+    routes: int = Field(ge=0)
+    shortcodes: int = Field(ge=0)
+
+
+class ActivePluginContributions(PublicModel):
+    backend: dict[str, BackendContributionCounts]
+    frontend_routes: dict[str, dict[str, int]]
+
+
 class ExtensionCatalog(PublicModel):
     nodes: list[NodeExtensionInventory]
     backend_plugins: list[BackendPluginInfo] = Field(default_factory=list)

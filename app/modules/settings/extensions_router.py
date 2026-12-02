@@ -16,6 +16,7 @@ from app.modules.auth.service import AuthFailure
 from app.modules.media.locking import lock_references
 from app.modules.settings.extension_usage import installed_plugins, scan_usage
 from app.modules.settings.extensions_schemas import (
+    ActivePluginContributions,
     ExtensionCatalog,
     ExtensionInventory,
     ExtensionUsage,
@@ -56,6 +57,18 @@ async def active_backend_plugins(ctx: Authorized) -> JSONResponseSuccess:
     return JSONResponseSuccess(
         data=sorted(enabled_ids((await ctx.service.site()).data)),
         headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@router.get(
+    "/v1/admin/extensions/active-contributions",
+    response_model=PublicResponse[ActivePluginContributions],
+)
+async def read_active_contributions(ctx: Authorized) -> JSONResponseSuccess:
+    from app.modules.settings.plugin_contributions import active_contributions
+
+    return JSONResponseSuccess(
+        data=await active_contributions(ctx.service), headers={"Cache-Control": "private, no-store"}
     )
 
 
@@ -276,6 +289,10 @@ async def queue_node_sync(node_id: str, request: Request, *, recovery: bool) -> 
 
 @router.post("/internal/extensions/{node_id}")
 async def report_extensions(node_id: str, request: Request) -> JSONResponseSuccess:
+    inventory_headers = {
+        "Cache-Control": "private, no-store",
+        "X-Everunfold-Plugin-Route-Counts": "1",
+    }
     runtime = auth_runtime(request)
     config = runtime.settings
     async with observe_sync(runtime, request, node_id, "internal_extensions") as visit:
@@ -316,7 +333,9 @@ async def report_extensions(node_id: str, request: Request) -> JSONResponseSucce
                 visit.reason_code = "inventory_registered"
                 return JSONResponseSuccess(
                     data={"node_id": node_id, "registered": True, "templates": templates.pages},
-                    headers={"Cache-Control": "private, no-store"},
+                    headers=inventory_headers,
                 )
         visit.reason_code = "inventory_registered"
-    return JSONResponseSuccess(data={"node_id": node_id, "registered": True})
+    return JSONResponseSuccess(
+        data={"node_id": node_id, "registered": True}, headers=inventory_headers
+    )

@@ -11,7 +11,7 @@ from app.modules.settings.schemas import SettingsContract
 def build_schema() -> dict[str, Any]:
     schema = SettingsContract.model_json_schema()
     schema["$schema"] = "http://json-schema.org/draft-07/schema#"
-    schema["x-everunfold-contract-version"] = "1.71.0"
+    schema["x-everunfold-contract-version"] = "1.72.0"
     schema["x-everunfold-language-regions"] = LANGUAGE_REGIONS
     schema["x-everunfold-operations"] = [
         {
@@ -39,6 +39,12 @@ def build_schema() -> dict[str, Any]:
             "method": "PATCH",
             "input": "backend_plugin_change",
             "response": "extensions",
+        },
+        {
+            "name": "readActivePluginContributions",
+            "path": "/v1/admin/extensions/active-contributions",
+            "method": "GET",
+            "response": "active_plugin_contributions",
         },
         {
             "name": "readActiveBackendPlugins",

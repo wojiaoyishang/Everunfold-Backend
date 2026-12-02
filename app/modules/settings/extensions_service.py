@@ -34,6 +34,9 @@ def catalog_inventory(data: dict[str, Any]) -> ExtensionInventory:
     # The legacy extension catalog has strict consumers. Templates use their own endpoint.
     inventory = ExtensionInventory.model_validate(data)
     inventory.general_settings = None
+    if inventory.management:
+        for worker in inventory.management.workers:
+            worker.route_counts = None
     for plugin in inventory.plugins:
         if plugin.workspace:
             plugin.workspace.general_settings = None
