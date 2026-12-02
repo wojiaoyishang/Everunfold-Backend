@@ -15,7 +15,7 @@ from app.modules.auth.models import AuthAuditEvent
 from app.modules.auth.service import AuthFailure
 from app.modules.media.locking import lock_references, media_operation
 from app.modules.media.models import MediaAsset, MediaUploadReceipt
-from app.modules.media.upload_workflow import Workflow, advance, plan, save
+from app.modules.media.upload_workflow import advance, plan
 from app.modules.settings.models import SettingsAudit
 
 if TYPE_CHECKING:
@@ -137,7 +137,8 @@ async def publish(
                 id=identity, signature=signature, asset_id=asset.id, reused=reused
             )
             if reused and asset.status == "ready":
-                save(receipt, Workflow(phase="ready"))
+                workflow = await plan(work, service.settings, reused=True)
+                await advance(work, receipt, asset, service.settings, workflow)
             work.add(receipt)
         assert asset is not None
         if asset.status == "failed":
@@ -145,6 +146,10 @@ async def publish(
             return
         if asset.deleted_at is not None:
             raise AuthFailure(410, 41030, "这个上传对应的文件已经删除，请重新选择文件")
+        if asset.status != "staging" and not await asyncio.to_thread(
+            service.storage.path(asset.object_key).is_file
+        ):
+            raise AuthFailure(503, 50330, "原文件暂时不可用，请稍后重试")
         if font_info is not None and asset.font_info is None:
             asset.font_info = font_info
             asset.mime = mime
@@ -161,7 +166,7 @@ async def publish(
             )
         if purpose == "avatar" and asset.status != "staging":
             await bind_avatar(work, actor, identity, asset)
-        # The upload identity survives process failure; storage I/O has no open transaction.
+        # Keep the upload identity through process failure; write the bytes outside a transaction.
         await work.commit()
         if asset.status == "staging":
             await asyncio.to_thread(service.storage.publish, asset.object_key, data, digest)
@@ -184,5 +189,3 @@ async def publish(
             workflow = await plan(work, service.settings)
             await advance(work, receipt, asset, service.settings, workflow)
             await work.commit()
-        elif not await asyncio.to_thread(service.storage.path(asset.object_key).is_file):
-            raise AuthFailure(503, 50330, "原文件暂时不可用，请稍后重试")

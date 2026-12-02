@@ -1,6 +1,7 @@
 """The next plugin does not inherit an earlier step's cleanup status."""
 
 import asyncio
+from typing import Literal
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -13,6 +14,58 @@ from app.modules.media import upload_workflow
 from app.modules.media.models import MediaAsset, MediaUploadReceipt
 from app.plugin_sdk import MediaUploadStep, UploadStepResult, UploadStepStart
 from tests.plugin_fixtures import collect_plugins, define_plugin
+
+
+@pytest.mark.parametrize("policy", ["continue", "rollback"])
+def test_reuse_receipt_tracks_only_opted_in_steps_and_preserves_published_asset(
+    monkeypatch: pytest.MonkeyPatch,
+    test_settings: Settings,
+    policy: Literal["continue", "rollback"],
+) -> None:
+    start, reuse, cleanup = (
+        AsyncMock(),
+        AsyncMock(return_value=UploadStepStart(total=1)),
+        AsyncMock(),
+    )
+    check = AsyncMock(return_value=UploadStepResult("failed", 0, 1, "节点尚未同步"))
+    steps = {
+        "test.new": MediaUploadStep("new", "New uploads", start, check, cleanup, policy),
+        "test.copy": MediaUploadStep(
+            "copy", "Mirror", start, check, cleanup, policy, start_reused=reuse
+        ),
+    }
+    monkeypatch.setattr(upload_workflow, "active_steps", AsyncMock(return_value=steps))
+    event = AsyncMock()
+    monkeypatch.setattr(upload_workflow, "stage_media_event", event)
+    session = MagicMock(spec=AsyncSession)
+    asset = MediaAsset(id=uuid4(), status="ready", revision=4)
+    receipt = MediaUploadReceipt(id=uuid4(), asset_id=asset.id, reused=True)
+
+    async def exercise() -> None:
+        workflow = await upload_workflow.plan(session, test_settings, reused=True)
+        assert [step.id for step in workflow.steps] == ["test.copy"]
+        await upload_workflow.advance(session, receipt, asset, test_settings, workflow)
+        state, progress, _ = upload_workflow.upload_progress(asset, workflow)
+        assert state == "processing" and [step.status for step in progress] == [
+            "succeeded",
+            "running",
+            "pending",
+        ]
+        assert receipt.retry_at is not None
+        assert upload_workflow.upload_progress(asset, None)[0] == "ready"
+        restored = upload_workflow.Workflow.model_validate(receipt.workflow)
+        await upload_workflow.advance(session, receipt, asset, test_settings, restored)
+        state, progress, _ = upload_workflow.upload_progress(asset, restored)
+        assert state == ("failed" if policy == "rollback" else "ready")
+        assert progress[-1].status == ("skipped" if policy == "rollback" else "succeeded")
+        assert receipt.retry_at is None and asset.status == "ready" and asset.revision == 4
+        assert asset.deleted_at is None
+        start.assert_not_awaited()
+        cleanup.assert_not_awaited()
+        event.assert_not_awaited()
+        reuse.assert_awaited_once()
+
+    asyncio.run(exercise())
 
 
 def test_cleanup_retry_precedes_next_upload_step(

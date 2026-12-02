@@ -48,3 +48,4 @@ class MediaUploadStep:
     failure_policy: UploadFailurePolicy | Callable[["Settings"], UploadFailurePolicy]
     timeout_seconds: int = 600
     order: int = 100
+    start_reused: Start | None = None

@@ -107,7 +107,9 @@ registry.media_uploads.register(
 - `async check(session, asset, settings, payload)`：从持久任务回执返回 `UploadStepResult(state=..., completed=..., total=..., message=...)`。`pending` 表示等待或重试，`succeeded` 必须代表真正完成，`failed` 表示终结失败。计数可留空；文案会展示给上传者，不能返回连接串、节点密钥或原始异常。
 - `async cleanup(session, asset, settings, payload, rollback)`：继续时清理本步骤的部分结果，回滚时还会逆序清理先前已启动步骤。若 `start` 未成功提交，`payload` 可能为空。清理失败会重试，必须幂等，不能删除已被其他上传使用的文件，不能自行提交事务。
 
-三类回调只登记或读取数据库任务，不在事务内调用外部网络。实际派生处理和投递交给 Worker；持久数据必须兼容同一稳定步骤 ID 的升级。没有注册步骤时直接发链接。图片压缩可以在此生成派生资源，不允许覆盖已登记原件；替换入库字节需要独立的入库前接口。详见 [ADR 0203](../decisions/0203-media-upload-workflow.md)。
+复用已就绪原件时，宿主只运行登记了可选 `start_reused(session, asset, settings)` 的步骤。它与 `start` 返回相同的结果。已完成的工作返回 `None`，尚缺的工作以原件和目标去重，通过 `check` 等待实际完成。同一原件可能正供其他请求使用，因此复用步骤只能登记可共享的持久任务。复用失败按策略影响本次请求，宿主保留原件与共享投递，不调用原件的清理回调。
+
+这些回调只登记或读取数据库任务，不在事务内调用外部网络。实际派生处理和投递交给 Worker；持久数据必须兼容同一稳定步骤 ID 的升级。没有注册步骤时直接发链接。图片压缩可以在此生成派生资源，不允许覆盖已登记原件；替换入库字节需要独立的入库前接口。详见 [ADR 0203](../decisions/0203-media-upload-workflow.md)。
 
 ## 缓存事件
 

@@ -57,7 +57,7 @@ async def active_steps(session: AsyncSession) -> dict[str, MediaUploadStep]:
     return dict(sorted(steps.items(), key=lambda item: (item[1].order, item[0])))
 
 
-async def plan(session: AsyncSession, settings: Settings) -> Workflow:
+async def plan(session: AsyncSession, settings: Settings, *, reused: bool = False) -> Workflow:
     definitions = await active_steps(session)
     return Workflow(
         steps=[
@@ -73,6 +73,7 @@ async def plan(session: AsyncSession, settings: Settings) -> Workflow:
                 timeout_seconds=definition.timeout_seconds,
             )
             for key, definition in definitions.items()
+            if not reused or definition.start_reused is not None
         ]
     )
 
@@ -116,7 +117,14 @@ async def advance(
     settings: Settings,
     workflow: Workflow,
 ) -> None:
-    if receipt.id != asset.id or receipt.reused or asset.status != "processing":
+    if receipt.asset_id != asset.id:
+        raise RuntimeError("Upload receipt does not belong to this asset")
+    if receipt.reused:
+        if asset.status != "ready" or asset.deleted_at is not None or asset.purge_pending:
+            workflow.phase, workflow.message = "failed", "资源已不可用"
+            save(receipt, workflow)
+            return
+    elif receipt.id != asset.id or asset.status != "processing":
         raise RuntimeError("Only the original unpublished asset may run the upload workflow")
     current = datetime.now(UTC)
     definitions = await active_steps(session) if workflow.steps else {}
@@ -124,13 +132,15 @@ async def advance(
         if step.status in {"succeeded", "warning", "skipped"}:
             continue
         definition = definitions.get(step.id)
-        if definition is None:
+        if definition is None or (receipt.reused and definition.start_reused is None):
             step_failure(step, "上传步骤已不可用")
         elif step.status == "pending":
             step.started = True
             try:
                 async with session.begin_nested():
-                    started = await definition.start(session, asset, settings)
+                    start = definition.start_reused if receipt.reused else definition.start
+                    assert start is not None
+                    started = await start(session, asset, settings)
                     if started is not None:
                         update_step = Step.model_validate(
                             {
@@ -191,6 +201,14 @@ async def advance(
                     return
                 step_failure(step, "无法确认上传步骤的结果")
         if step.status == "failed":
+            if receipt.reused:
+                # The original and any in-flight delivery are shared with other requests.
+                if step.failure_policy == "rollback":
+                    workflow.phase, workflow.message = "failed", step.message or "上传步骤失败"
+                    save(receipt, workflow)
+                    return
+                step.status = "warning"
+                continue
             if step.failure_policy == "rollback":
                 workflow.phase = "rolling_back"
                 workflow.message = "正在撤销上传"
@@ -210,9 +228,11 @@ async def advance(
             step.status = "warning"
             workflow.message = ""
 
-    asset.status, workflow.phase = "ready", "ready"
+    workflow.phase = "ready"
     workflow.message = ""
-    await stage_media_event(session, asset, "put", settings)
+    if not receipt.reused:
+        asset.status = "ready"
+        await stage_media_event(session, asset, "put", settings)
     save(receipt, workflow)
 
 
@@ -336,10 +356,12 @@ def upload_progress(
     state: UploadState
     link_status: UploadStepState
     message = workflow.message if workflow else ""
-    if not waiting_for_rollback and (asset.deleted_at is not None or asset.purge_pending):
+    if workflow is not None and workflow.phase == "failed":
+        state, link_status = "failed", "skipped"
+    elif not waiting_for_rollback and (asset.deleted_at is not None or asset.purge_pending):
         state, link_status = "failed", "skipped"
         message = message or "资源已不可用"
-    elif asset.status == "ready":
+    elif asset.status == "ready" and (workflow is None or workflow.phase == "ready"):
         state, link_status = "ready", "succeeded"
     else:
         state, link_status = "processing", "pending"

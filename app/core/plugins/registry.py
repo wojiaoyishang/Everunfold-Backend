@@ -220,6 +220,9 @@ class MediaUploadRegistry:
                 and step.failure_policy not in {"continue", "rollback"}
             )
             or not 1 <= step.timeout_seconds <= 3600
+            or (
+                step.start_reused is not None and not inspect.iscoroutinefunction(step.start_reused)
+            )
             or not all(
                 inspect.iscoroutinefunction(func) for func in (step.start, step.check, step.cleanup)
             )
