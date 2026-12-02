@@ -231,7 +231,6 @@ class WorkspaceGateway:
                 "/v1/reader-preview/",
                 "/v1/public/",
                 "/v1/plugins/",
-                "/v1/extensions/artwork/",
                 "/media/",
             )
         )

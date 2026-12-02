@@ -39,7 +39,7 @@ class ShortcodeRegistry:
                 uuid5(NAMESPACE_URL, f"everunfold:plugin:{self._owner.id}:shortcode:{source.name}")
             )
         )
-        compiled = compile_shortcode(source, key, revision)
+        compiled = compile_shortcode(source, key, revision, plugin_id=self._owner.id)
         self._items.append(
             ShortcodeItem(
                 id=key,

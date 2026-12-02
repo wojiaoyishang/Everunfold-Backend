@@ -1,17 +1,17 @@
 {
-  "format": 1,
-  "source": "3d22c1a05fe070c4386dbd16b37e662ca253221ba0110a19c90b347573011e81",
+  "format": 2,
+  "source": "ac5725067c6443ab4dddf1b3aab85bffab76f4f13c4de7df61c55c7458182354",
   "info": {
     "version": "1.0.0",
     "author": "",
     "homepage": "",
     "license": "",
-    "preview": "/v1/extensions/artwork/example.runtime/preview.0d6354a40464ac9058e24c9e0d195486d18b990e28cdf70639e07ee0a761f963.webp",
+    "preview": "/plugin-assets/example.runtime/preview.webp",
     "readme": "",
     "id": "example.runtime",
     "title": "常驻任务示例",
     "description": "由 Scheduler 子进程维护 Redis 订阅；默认不启动，可在运行与任务中启用。",
-    "build": "e8e0bb6c2b202c0f60d1c0ce31f13d63772b6955ea2bb06f248fefd5be9324f8",
+    "build": "feb49881f0a7ce620b84f4fb93ed11e1e9f83037f32f33451e007104be429e5c",
     "page_ids": [],
     "components": [],
     "shortcodes": [],
@@ -24,7 +24,6 @@
     "notification_platforms": [],
     "widgets": []
   },
-  "preview": "asset:assets/preview.webp",
   "shortcodes": [],
   "locales": {},
   "tasks": [

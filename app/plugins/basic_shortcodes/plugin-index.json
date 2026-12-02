@@ -1,17 +1,17 @@
 {
-  "format": 1,
-  "source": "e9a97885dc2705705bbe478d69513236eea8286b00d0795b6c37c2d2e9fb5beb",
+  "format": 2,
+  "source": "5bfe847cd26dd6e929c7bb32df03eede0d84ed659f7f16f3936c38fbd3763a83",
   "info": {
     "version": "1.0.0",
     "author": "Everunfold",
     "homepage": "",
     "license": "",
-    "preview": "/v1/extensions/artwork/core.basic-shortcodes/preview.6cdccded9e1cceb43b11e9c86bdf6ee789411a08f971eca0d7e8b541a6c8c7d9.webp",
+    "preview": "/plugin-assets/core.basic-shortcodes/preview.webp",
     "readme": "",
     "id": "core.basic-shortcodes",
     "title": "基础短代码",
     "description": "提示框与折叠内容，保留已有文章的调用和样式。",
-    "build": "04ff501ff969873a7a3aff7e52e34723ab12a8f7bb1182fe68e7eccd49bc8711",
+    "build": "203159682f6d1e5fab382e8426e8f46a066a8b760aa55d8bda8fe8debb8daf0d",
     "page_ids": [],
     "components": [],
     "shortcodes": [
@@ -24,7 +24,6 @@
     "notification_platforms": [],
     "widgets": []
   },
-  "preview": "asset:assets/preview.webp",
   "shortcodes": [
     {
       "id": "15184599-2f9b-541f-a81f-439ce0ea0e8f",

@@ -167,10 +167,21 @@ Python代码更新需要受控重启，不声称同进程热替换。插件内�
 
 ## 部署目录展示元数据
 
-Plugin类或define_plugin可提供homepage、license、preview、readme，原version/author继续使用。preview可填安全URL或 `asset:assets/preview.webp` 等包内图片。包内图片随目录登记，通过按内容哈希生成的公开 URL 提供，支持 WebP、PNG、JPEG 和 GIF，单张上限 4 MiB。readme为Markdown正文；缺省不影响加载。后台统一详情弹窗不执行介绍中的HTML/脚本。特色图见[ADR0139](../decisions/0139-theme-plugin-recommendations.md)。任务注册方法、生命周期和检查点见[任务指南](runtime-tasks.md)。
+Plugin类或define_plugin可提供homepage、license、preview、readme，原version/author继续使用。预览可填写 `@assets/preview.webp` 或公开 URL。readme为Markdown正文；缺省不影响加载。后台统一详情弹窗不执行介绍中的HTML/脚本。特色图见[ADR0139](../decisions/0139-theme-plugin-recommendations.md)。任务注册方法、生命周期和检查点见[任务指南](runtime-tasks.md)。
 
 ## 任务参数声明
 
 Worker有限任务可在TaskDefinition提供parameters=PydanticModel、default_parameters={...}，函数接收(config, validated_model)；未声明参数的既有函数不变。默认值须通过模型校验，传参严格JSON且私有持久；公开展示Schema和可展示默认值，Worker重新校验。同参活动任务复用、异参409；具体字段、敏感默认处理与部署见[任务参数指南](runtime-tasks.md)。可参考runtime_example/parameter_task.py及plugin.py登记，示例默认关闭，不要求作者采用固定文件名。
 
 插件可通过 `registry.general_settings.extend` 注册模板菜单和设置项。完整例子见[后台通用设置插件接口](general-settings.md)。
+
+
+## 插件公开资源
+
+后端宿主直接从插件的 `assets/` 读取公开文件。发布时随插件源码携带目录和新版 `plugin-index.json`。构建索引仍用于登记插件声明，公开文件的内容无需编译或计算摘要，可以在固定 URL 下更换。浏览器按后端的公开 `BACKEND_BASE_URL` 访问 `/plugin-assets/<插件ID>/<路径>`。
+
+`@assets/preview.webp` 默认引用本插件。使用 `@plugin-assets/插件ID/文件` 引用同端文件，也可以加 `frontend/` 或 `backend/` 显式指定端。Python 使用 `asset_url(ref, plugin_id, origins=...)` 生成地址。短代码模板的 `src`、`href` 和 URL 参数默认值可直接使用引用，发布设置会按资源归属生成 URL。公开文件允许在插件停用时查看，读取时不会导入插件代码。
+
+`SELF_DIR = plugin_root(__file__)` 获取安装目录。需要读取其他可用插件的本机目录时调用 `await active_plugin_directories(session)`。运行时写入的数据库或索引放在部署数据目录。隐藏路径、符号链接和 `assets/` 外的文件不会通过公开路由提供；需授权的下载走受管 API。
+
+此次升级将发布索引更新到格式 2。更新本机所有自定义插件的预览引用并重新生成索引，随后重新登记和同步。旧预览路由已移除。

@@ -1,17 +1,17 @@
 {
-  "format": 1,
-  "source": "6bf7d219b395ba3dd2b478c5ad0904f4630827601afcd5b1e403a90058d7640d",
+  "format": 2,
+  "source": "685152ddd0692ac44faf1646653d6ddf17e9af9584d648e899d4b590a8ec2410",
   "info": {
     "version": "1.0.0",
     "author": "Everunfold",
     "homepage": "",
     "license": "",
-    "preview": "/v1/extensions/artwork/example.cards/preview.5cff0e3d2b647fe501b2f4173f5ffa0a613a68ea656edbb2fdcb7831f7863add.webp",
+    "preview": "/plugin-assets/example.cards/preview.webp",
     "readme": "",
     "id": "example.cards",
     "title": "示例卡片",
     "description": "单文件插件示例：正文卡片与行内标签，使用主题文字和边框颜色。",
-    "build": "0857ed9b0dcb8438188bc989862797681fa07125beea59639bd345d1e593a36d",
+    "build": "2d623b6ff662deeccd9238910802aca72b822600b51ffed27289d6d5e420d5d2",
     "page_ids": [],
     "components": [],
     "shortcodes": [
@@ -24,7 +24,6 @@
     "notification_platforms": [],
     "widgets": []
   },
-  "preview": "asset:assets/preview.webp",
   "shortcodes": [
     {
       "id": "cf783654-bd72-5cbc-b0c9-9835b8c7bec4",

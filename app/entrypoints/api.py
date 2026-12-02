@@ -27,6 +27,7 @@ from app.core.modules import (
 from app.core.monitor_config import monitoring_config
 from app.core.monitor_metrics import Monitoring
 from app.core.plugins.api_lifecycle import ApiPluginLifecycle
+from app.core.plugins.asset_routes import router as plugin_assets_router
 from app.core.plugins.business_http import BusinessHTTP, mark_error_code, mark_login_identifier
 from app.core.plugins.definition import PluginRuntime
 from app.core.plugins.loader import PluginCatalog, plugin_catalog
@@ -153,6 +154,7 @@ def create_app(
     register_auth_module(application)
     register_captcha_module(application)
     register_settings_module(application)
+    application.include_router(plugin_assets_router)
     register_shortcodes_module(application)
     register_notifications_module(application)
     register_pages_module(application)

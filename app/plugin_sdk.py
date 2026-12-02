@@ -3,6 +3,7 @@
 from app.core.jobs.definitions import TaskDefinition
 from app.core.jobs.execution import ResidentContext
 from app.core.jobs.progress import task_progress
+from app.core.plugins.assets import active_plugin_directories, asset_url, plugin_root
 from app.core.plugins.business_events import BusinessEvent, BusinessRequest
 from app.core.plugins.definition import Plugin, PluginRuntime, define_plugin
 from app.core.plugins.frontend_identity import verify_frontend_node
@@ -38,6 +39,9 @@ from app.modules.settings.general_schemas import (
 from app.modules.shortcodes.schemas import ShortcodeParameter, ShortcodeSource
 
 __all__ = [
+    "active_plugin_directories",
+    "asset_url",
+    "plugin_root",
     "GeneralSettings",
     "read_backend_general_values",
     "GeneralComponent",

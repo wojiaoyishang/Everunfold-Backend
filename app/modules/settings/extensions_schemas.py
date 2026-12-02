@@ -108,7 +108,17 @@ class InstalledPlugin(PublicModel):
     license: str = Field(default="", max_length=100)
     preview: str = Field(default="", max_length=2048)
     readme: str = Field(default="", max_length=50000)
-    _urls = field_validator("homepage", "preview")(safe_url)
+    _url = field_validator("homepage")(safe_url)
+
+    @field_validator("preview")
+    @classmethod
+    def preview_reference(cls, value: str) -> str:
+        if value.startswith("@"):
+            from app.core.plugins.assets import parse_asset_reference
+
+            parse_asset_reference(value, "plugin.preview")
+            return value
+        return safe_url(value)
 
     id: str = Field(pattern=PluginId)
     title: str = Field(min_length=1, max_length=80)

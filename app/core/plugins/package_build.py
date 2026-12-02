@@ -57,10 +57,9 @@ def package_index(item: LoadedPlugin, source: str) -> dict[str, Any]:
             }
         )
     return {
-        "format": 1,
+        "format": 2,
         "source": source,
         "info": item.info.model_dump(mode="json"),
-        "preview": plugin.preview,
         "shortcodes": [code.model_dump(mode="json") for code in item.shortcodes],
         "locales": {key: dict(mapping) for key, mapping in item.locales.items()},
         "tasks": [_task_index(task) for task in item.tasks],

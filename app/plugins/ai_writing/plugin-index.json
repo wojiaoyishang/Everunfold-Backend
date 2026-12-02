@@ -1,17 +1,17 @@
 {
-  "format": 1,
-  "source": "9fae407b5e89cf01ad6acea776ed908aa94a99c562a8ffe56ee6137852909130",
+  "format": 2,
+  "source": "1c9b8bde031b927f3047bd4a1d55395a69f31bc2ff3b2d7120c227f5bb196a5a",
   "info": {
     "version": "1.1.0",
     "author": "Everunfold",
     "homepage": "",
     "license": "",
-    "preview": "/v1/extensions/artwork/core.ai-writing/preview.ca7a993aca82a26783dfdf48930bb10a3b3c9fb630c7ff73ac63efc62b0a71ff.webp",
+    "preview": "/plugin-assets/core.ai-writing/preview.webp",
     "readme": "",
     "id": "core.ai-writing",
     "title": "AI 写作助手",
     "description": "在后台为摘要、搜索与分享等字段生成待审阅的文字。",
-    "build": "f758f9d11113f704bc2eeb49c87922c735774e88e0214a8f0eaa701cbd0b58f2",
+    "build": "5aae252e3bb9c14319b17f96610a9763b59c0bc453e7ca81a0f2d4ee570661dc",
     "page_ids": [],
     "components": [],
     "shortcodes": [],
@@ -23,7 +23,6 @@
     "notification_platforms": [],
     "widgets": []
   },
-  "preview": "asset:assets/preview.webp",
   "shortcodes": [],
   "locales": {},
   "tasks": [

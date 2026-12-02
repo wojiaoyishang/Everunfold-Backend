@@ -1,7 +1,6 @@
 """Business hooks respect deployment state and report real outcomes without private data."""
 
 import asyncio
-import hashlib
 import json
 import logging
 from dataclasses import replace
@@ -18,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import Database
 from app.core.jobs.service import available as available_job_owners
+from app.core.plugins.asset_routes import router as asset_router
 from app.core.plugins.business_events import BusinessEvent, dispatch, subscribers
 from app.core.plugins.definition import define_plugin
 from app.core.plugins.loader import PluginCatalog, collect_plugins, plugin_catalog
@@ -37,7 +37,6 @@ from app.modules.notifications.events import publish_event
 from app.modules.notifications.models import NotificationDelivery, NotificationRoute
 from app.modules.notifications.routing import EMAIL, IN_APP
 from app.modules.settings.backend_plugins import install_backend_plugins
-from app.modules.settings.extensions_router import router as extensions_router
 from tests.test_accounts import AccountsTest, headers, signed_in
 from tests.test_mail_delivery import preferences, smtp_server
 from tests.test_page_comments import approve, comment, comments, custom
@@ -53,18 +52,17 @@ def test_business_plugin_preview_is_served_from_its_package() -> None:
         / "app/plugins/business_observability/assets/preview.webp"
     )
     image = path.read_bytes()
-    digest = hashlib.sha256(image).hexdigest()
     plugin = next(item for item in plugin_catalog().plugins if item.info.id == PLUGIN_ID)
-    assert plugin.info.preview == f"/v1/extensions/artwork/{PLUGIN_ID}/preview.{digest}.webp"
+    assert plugin.info.preview == f"/plugin-assets/{PLUGIN_ID}/preview.webp"
 
     app = FastAPI()
-    app.include_router(extensions_router)
+    app.include_router(asset_router)
     with TestClient(app) as client:
         response = client.get(plugin.info.preview)
     assert response.status_code == 200
     assert response.content == image
     assert response.headers["content-type"] == "image/webp"
-    assert "immutable" in response.headers["cache-control"]
+    assert response.headers["cache-control"] == "public, max-age=300"
 
 
 def test_business_hook_checks_activation_and_isolates_handler_errors(

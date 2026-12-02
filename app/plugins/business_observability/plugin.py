@@ -68,6 +68,6 @@ plugin = define_plugin(
     title="业务事件日志",
     description="记录登录、评论、内容和通知等业务结果，供 Loki 与 Grafana 统计。",
     author="Everunfold",
-    preview="asset:assets/preview.webp",
+    preview="@assets/preview.webp",
     setup=setup,
 )

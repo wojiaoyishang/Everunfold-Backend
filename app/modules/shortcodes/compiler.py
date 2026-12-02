@@ -109,10 +109,11 @@ def safe_url(value: str) -> bool:
 
 
 class TemplateParser(HTMLParser):
-    def __init__(self, source: ShortcodeSource, scope: str) -> None:
+    def __init__(self, source: ShortcodeSource, scope: str, plugin_id: str | None) -> None:
         super().__init__(convert_charrefs=True)
         self.source = source
         self.scope = scope
+        self.plugin_id = plugin_id
         self.parameters = {item.name: item for item in source.parameters}
         self.output: list[str] = []
         self.stack: list[str] = []
@@ -159,6 +160,14 @@ class TemplateParser(HTMLParser):
                 if any(not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_-]{0,63}", item) for item in classes):
                     raise ValueError("class 仅支持静态类名")
                 value = " ".join(self.scope + "-" + item for item in classes)
+            if (
+                self.plugin_id
+                and name in {"href", "src"}
+                and value.startswith(("@assets/", "@plugin-assets/"))
+            ):
+                from app.core.plugins.assets import qualified_asset_reference
+
+                value = qualified_asset_reference(value, self.plugin_id)
             if name in {"href", "src"} and not SLOT.fullmatch(value) and not safe_url(value):
                 raise ValueError("模板链接或媒体地址无效")
             values.append(f' {name}="{html.escape(value, quote=True)}"')
@@ -288,11 +297,13 @@ def compile_css(source: str, scope: str, depth: int = 0) -> str:
     return "".join(result).replace("<", "\\3c ")
 
 
-def compile_shortcode(source: ShortcodeSource, identity: str, revision: int) -> PublicShortcode:
+def compile_shortcode(
+    source: ShortcodeSource, identity: str, revision: int, *, plugin_id: str | None = None
+) -> PublicShortcode:
     if source.name in {"reply-only", "password-area"}:
         raise ValueError("此名称由系统可见区域保留")
     scope = "ef-sc-" + uuid.UUID(identity).hex
-    parser = TemplateParser(source, scope)
+    parser = TemplateParser(source, scope, plugin_id)
     parser.feed(source.html)
     parser.close()
     if parser.stack:
@@ -302,13 +313,25 @@ def compile_shortcode(source: ShortcodeSource, identity: str, revision: int) -> 
     for parameter in source.parameters:
         if parameter.type == "url" and parameter.default and not safe_url(parameter.default):
             raise ValueError("URL 参数默认值无效")
+    parameters = source.parameters
+    if plugin_id:
+        from app.core.plugins.assets import qualified_asset_reference
+
+        parameters = [
+            item.model_copy(update={"default": qualified_asset_reference(item.default, plugin_id)})
+            if item.type == "url"
+            and item.default
+            and item.default.startswith(("@assets/", "@plugin-assets/"))
+            else item
+            for item in parameters
+        ]
     return PublicShortcode(
         id=identity,
         name=source.name,
         title=source.title,
         description=source.description,
         kind=source.kind,
-        parameters=source.parameters,
+        parameters=parameters,
         html="".join(parser.output),
         css=compile_css(source.css, scope),
         javascript=source.javascript,

@@ -1,17 +1,17 @@
 {
-  "format": 1,
-  "source": "fd9da9eb49496a0caa22c0f6263346b34a92bcced672d3f4f9c693ae3ab31caa",
+  "format": 2,
+  "source": "cd7c2a95bb4d2690fb90c1bd2a591c568743d959795f5a3c9954f608b85c7587",
   "info": {
     "version": "1.4.0",
     "author": "Everunfold",
     "homepage": "",
     "license": "",
-    "preview": "/v1/extensions/artwork/core.media-mirror-sender/preview.1802c2c08b5300d333372f8a0f1161cdc1d4e672604f3ebdc76c410d4e436189.webp",
+    "preview": "/plugin-assets/core.media-mirror-sender/preview.webp",
     "readme": "在「设置 → 内容分发 → 媒体同步」查看状态、立即同步或全量重发。新上传在返回链接前等待已启用节点确认，失败策略在后端配置中管理。",
     "id": "core.media-mirror-sender",
     "title": "媒体镜像发送",
     "description": "向指定节点投递媒体及其回收、恢复和清理状态，并在上传时等待接收确认。",
-    "build": "80c5315ecd84e0e468d1b789d7e95d62ebd743363031cf5ba6f2335ae2ecddfc",
+    "build": "a8cf7c90c0318f6ac337328a3c2785773bf98cbb00c4fce67e9c472b79e37a5f",
     "page_ids": [],
     "components": [],
     "shortcodes": [],
@@ -24,7 +24,6 @@
     "notification_platforms": [],
     "widgets": []
   },
-  "preview": "asset:assets/preview.webp",
   "shortcodes": [],
   "locales": {},
   "tasks": [

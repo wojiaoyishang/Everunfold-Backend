@@ -68,7 +68,12 @@ async def catalog(session: AsyncSession, config: Settings) -> ExtensionCatalog:
         ).all()
     )
     return ExtensionCatalog(
-        backend_plugins=list(infos.values()),
+        backend_plugins=[
+            item.model_copy(update={"preview": config.BACKEND_BASE_URL.rstrip("/") + item.preview})
+            if config.BACKEND_BASE_URL and item.preview.startswith("/plugin-assets/")
+            else item
+            for item in infos.values()
+        ],
         backend_enabled=sorted(enabled_ids(data)),
         site_revision=site.generation if site else 0,
         backend_in_sync=not plugins.invalid_packages

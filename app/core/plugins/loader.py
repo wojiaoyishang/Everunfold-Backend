@@ -16,7 +16,7 @@ from typing import Any, cast
 from fastapi import APIRouter
 
 from app.core.jobs.definitions import TaskDefinition
-from app.core.plugins.artwork import PluginArtwork, read_artwork
+from app.core.plugins.assets import asset_url, parse_asset_reference, public_asset
 from app.core.plugins.business_events import BusinessHandler
 from app.core.plugins.definition import Plugin, PluginRuntime
 from app.core.plugins.general_settings import GeneralSettings
@@ -45,7 +45,6 @@ class LoadedPlugin:
     locales: Mapping[str, Mapping[str, str]]
     cache_event_handler: CacheEventHandler | None = None
     notification_events: tuple[NotificationEventDefinition, ...] = ()
-    artwork: PluginArtwork | None = None
     business_handler: BusinessHandler | None = None
     media_event_handler: MediaEventHandler | None = None
     media_upload_steps: tuple[MediaUploadStep, ...] = ()
@@ -62,6 +61,9 @@ class PluginCatalog:
     plugins: tuple[LoadedPlugin, ...]
     invalid_packages: tuple[str, ...] = ()
     _source_folders: Mapping[str, Path] | None = field(default=None, compare=False, repr=False)
+
+    def directory(self, plugin_id: str) -> Path | None:
+        return self._source_folders.get(plugin_id) if self._source_folders else None
 
     def validate_registration(self) -> None:
         if self.invalid_packages:
@@ -161,11 +163,9 @@ def unresolved_requirements(
 def collect_plugins(
     entries: Iterable[tuple[Plugin, str]],
     *,
-    artwork: Mapping[str, PluginArtwork] | None = None,
     resolved_dependencies: Iterable[str] = (),
     source_folders: Mapping[str, Path] | None = None,
 ) -> PluginCatalog:
-    previews = artwork or {}
     satisfied = set(resolved_dependencies)
     pending: dict[str, tuple[Plugin, BackendPluginInfo]] = {}
     for plugin, digest in entries:
@@ -174,7 +174,13 @@ def collect_plugins(
         with build_context(_location(plugin.id, source_folders) if source_folders else None):
             if plugin.api_version != 1:
                 raise ValueError("Unsupported backend plugin interface")
-            preview = previews.get(plugin.id)
+            preview = plugin.preview
+            if preview.startswith("@"):
+                side, owner, relative = parse_asset_reference(preview, plugin.id)
+                if side == "backend":
+                    preview = asset_url(preview, plugin.id)
+                else:
+                    preview = "@plugin-assets/frontend/" + owner + "/" + relative
             info = BackendPluginInfo(
                 id=plugin.id,
                 title=plugin.title,
@@ -183,9 +189,7 @@ def collect_plugins(
                 author=plugin.author,
                 homepage=plugin.homepage,
                 license=plugin.license,
-                preview=f"/v1/extensions/artwork/{plugin.id}/{preview.filename}"
-                if preview
-                else plugin.preview,
+                preview=preview,
                 readme=plugin.readme,
                 requires=list(plugin.requires),
                 build=digest,
@@ -289,7 +293,6 @@ def collect_plugins(
                 ),
                 cache_event_handler=registry.cache_events.handler,
                 notification_events=tuple(registry.notifications.events),
-                artwork=previews.get(key),
                 business_handler=registry.business_events.handler,
                 media_event_handler=registry.media_events.handler,
                 media_upload_steps=tuple(registry.media_uploads.items),
@@ -304,7 +307,7 @@ def directory_digest(directory: Path) -> str:
     digest = hashlib.sha256()
     for file in sorted(directory.rglob("*")):
         relative = file.relative_to(directory)
-        if relative.as_posix() == "plugin-index.json":
+        if relative.as_posix() == "plugin-index.json" or relative.parts[0] == "assets":
             continue
         if any(part.startswith(".") or part == "__pycache__" for part in relative.parts):
             continue
@@ -341,7 +344,6 @@ def compile_packages(root: Path, package: str) -> list[CompiledPackage]:
     """Read trusted source once, then run setup in dependency order."""
     folders: dict[str, Path] = {}
     entries: dict[str, tuple[Plugin, str]] = {}
-    artwork: dict[str, PluginArtwork] = {}
     for folder in plugin_folders(root, package):
         with build_context(str(folder)):
             module = importlib.import_module(f"{package}.{folder.name}.plugin")
@@ -355,9 +357,11 @@ def compile_packages(root: Path, package: str) -> list[CompiledPackage]:
                 )
             folders[plugin.id] = folder
             entries[plugin.id] = plugin, directory_digest(folder)
-            if plugin.preview.startswith("asset:"):
-                artwork[plugin.id] = read_artwork(folder, plugin.preview)
-    catalog = collect_plugins(entries.values(), artwork=artwork, source_folders=folders)
+            if plugin.preview.startswith("@assets/"):
+                _, _, relative = parse_asset_reference(plugin.preview, plugin.id)
+                if public_asset(folder, relative) is None:
+                    raise ValueError(f"Plugin preview asset is missing: {relative}")
+    catalog = collect_plugins(entries.values(), source_folders=folders)
     return [
         CompiledPackage(folders[item.info.id], entries[item.info.id][1], item)
         for item in catalog.plugins

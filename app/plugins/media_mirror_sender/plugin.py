@@ -81,7 +81,7 @@ plugin = define_plugin(
     description="向指定节点投递媒体及其回收、恢复和清理状态，并在上传时等待接收确认。",
     version="1.4.0",
     author="Everunfold",
-    preview="asset:assets/preview.webp",
+    preview="@assets/preview.webp",
     readme=(
         "在「设置 → 内容分发 → 媒体同步」查看状态、立即同步或全量重发。"
         "新上传在返回链接前等待已启用节点确认，失败策略在后端配置中管理。"

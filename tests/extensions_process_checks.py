@@ -1,11 +1,11 @@
 """Runtime activation through real replicas and the durable settings receiver."""
 
 import copy
-import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import httpx2 as httpx
@@ -83,12 +83,11 @@ def check_extensions(
     assert {"example.cards", "core.basic-shortcodes"} <= {plugin["id"] for plugin in artwork}
     for plugin in artwork:
         preview = plugin["preview"]
-        assert preview.startswith(f"/v1/extensions/artwork/{plugin['id']}/")
-        cover = httpx.get(api_b + preview)
+        assert preview.endswith(f"/plugin-assets/{plugin['id']}/preview.webp")
+        cover = httpx.get(api_b + urlsplit(preview).path)
         assert cover.status_code == 200 and cover.headers["content-type"] == "image/webp"
-        assert "immutable" in cover.headers["cache-control"]
-        assert hashlib.sha256(cover.content).hexdigest() == preview.split(".")[-2]
-    assert httpx.get(api_b + "/v1/extensions/artwork/example.cards/plugin.py").status_code == 404
+        assert cover.headers["cache-control"] == "public, max-age=300"
+    assert httpx.get(api_b + "/plugin-assets/example.cards/plugin.py").status_code == 404
     # This receiver predates node policies and consumes the shared activation list.
     state = client.get("/v1/admin/settings").json()["data"]
     value = copy.deepcopy(state["value"])

@@ -11,7 +11,6 @@ from typing import Any
 from fastapi import APIRouter
 
 from app.core.jobs.definitions import TaskDefinition
-from app.core.plugins.artwork import read_artwork
 from app.core.plugins.definition import Plugin
 from app.core.plugins.loader import (
     LoadedPlugin,
@@ -36,13 +35,11 @@ def read_package(folder: Path, package: str) -> LoadedPlugin:
     if index.is_symlink() or not index.is_file():
         raise ValueError(f"Missing release index for {folder.name}")
     data = json.loads(index.read_text(encoding="utf-8"))
-    if data["format"] != 1:
+    if data["format"] != 2:
         raise ValueError(f"Stale release index for {folder.name}")
     info = BackendPluginInfo.model_validate(data["info"])
     if data["source"] != directory_digest(folder):
         raise ValueError(f"Stale release index for {info.id} ({folder})")
-    preview = data["preview"]
-    artwork = read_artwork(folder, preview) if preview.startswith("asset:") else None
 
     def load_code() -> LoadedPlugin:
         if directory_digest(folder) != data["source"]:
@@ -53,7 +50,6 @@ def read_package(folder: Path, package: str) -> LoadedPlugin:
             raise ValueError(f"Plugin entry disagrees with its release index: {info.id}")
         result = collect_plugins(
             [(plugin, data["source"])],
-            artwork={info.id: artwork} if artwork else {},
             resolved_dependencies=info.requires,
         ).plugins[0]
         if result.info != info:
@@ -110,7 +106,6 @@ def read_package(folder: Path, package: str) -> LoadedPlugin:
         router=APIRouter(),
         definition=Plugin(),
         info=info,
-        artwork=artwork,
         shortcodes=tuple(ShortcodeItem.model_validate(code) for code in data["shortcodes"]),
         tasks=tuple(task(i, row) for i, row in enumerate(data["tasks"])),
         locales=data["locales"],

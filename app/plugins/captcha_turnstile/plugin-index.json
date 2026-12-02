@@ -1,17 +1,17 @@
 {
-  "format": 1,
-  "source": "1fed825a07b0da07fe93a5313b69486bf8d36a38ae83a96a12a4d6befb9ffd01",
+  "format": 2,
+  "source": "c076b70da8ee1d1beaf47d93c104a91e0390119ff0b63e83eba87780e525eeca",
   "info": {
     "version": "1.0.0",
     "author": "Everunfold",
     "homepage": "",
     "license": "",
-    "preview": "/v1/extensions/artwork/core.captcha-turnstile/preview.e1f351d926b4422079757e6bc519e5e6c40df738f38d140645056dd14088809f.webp",
+    "preview": "/plugin-assets/core.captcha-turnstile/preview.webp",
     "readme": "",
     "id": "core.captcha-turnstile",
     "title": "Cloudflare 验证码",
     "description": "Cloudflare Turnstile 服务端校验，配合前端验证码组件使用。",
-    "build": "85f51a2da4d529a41111cbcec2a451ef4147b41da5dccc774bda1e5dfef98c92",
+    "build": "ae1abfca0605814f19c40015ff04a74fadfed47f9e6e41bd883f67ec457563c2",
     "page_ids": [],
     "components": [],
     "shortcodes": [],
@@ -25,7 +25,6 @@
       "core.captcha.turnstile"
     ]
   },
-  "preview": "asset:assets/preview.webp",
   "shortcodes": [],
   "locales": {},
   "tasks": [],

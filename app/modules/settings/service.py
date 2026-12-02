@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.plugins.assets import delivery_asset_url
 from app.modules.auth.service import AuthFailure
 from app.modules.content.draft_models import ContentDraft
 from app.modules.content.models import Content, SiteSettings, Taxonomy
@@ -137,6 +138,13 @@ class SettingsService:
         from app.modules.media.models import MediaAsset
 
         resolved.shortcodes = []
+
+        def project_asset(reference: str) -> str:
+            try:
+                return delivery_asset_url(reference, self.config.BACKEND_BASE_URL)
+            except ValueError:
+                return ""
+
         for definition in value.shortcodes:
             ids = {
                 uuid.UUID(item)
@@ -166,7 +174,22 @@ class SettingsService:
             resolved.shortcodes.append(
                 definition.model_copy(
                     update={
-                        "media_urls": {str(asset.id): service.dto(asset).url for asset in assets}
+                        "media_urls": {str(asset.id): service.dto(asset).url for asset in assets},
+                        "html": re.sub(
+                            r'( (?:src|href)=")(@plugin-assets/(?:frontend|backend)/[^"]+)(")',
+                            lambda match: match[1] + project_asset(match[2]) + match[3],
+                            definition.html,
+                        ),
+                        "parameters": [
+                            item.model_copy(update={"default": project_asset(item.default)})
+                            if item.type == "url"
+                            and item.default
+                            and item.default.startswith(
+                                ("@plugin-assets/frontend/", "@plugin-assets/backend/")
+                            )
+                            else item
+                            for item in definition.parameters
+                        ],
                     }
                 )
             )

@@ -1,17 +1,17 @@
 {
-  "format": 1,
-  "source": "c8b8faf15920657550e9461fa1a0c393495f1f53c85357c7210c0bd8174e0b23",
+  "format": 2,
+  "source": "19ae9ac616ef0af88852fbcf3efe4d88357c4962aaa36c143686144798d15a90",
   "info": {
     "version": "1.0.0",
     "author": "Everunfold",
     "homepage": "",
     "license": "",
-    "preview": "/v1/extensions/artwork/core.captcha-google/preview.885a03c36d2695cd82395d5215a0f65353d015b314c9d72b7be704b9734db40d.webp",
+    "preview": "/plugin-assets/core.captcha-google/preview.webp",
     "readme": "",
     "id": "core.captcha-google",
     "title": "Google 验证码",
     "description": "Google reCAPTCHA v2 服务端校验，配合前端验证码组件使用。",
-    "build": "8fbfbe2c08be9bf0c81679937f1597a7c76c707e53a124914e9dcd3c0332f86a",
+    "build": "643fda5f807e99cd897b3b706cc127c9092d1a8e6a7e876ad35bd4219de59f12",
     "page_ids": [],
     "components": [],
     "shortcodes": [],
@@ -25,7 +25,6 @@
       "core.captcha.google"
     ]
   },
-  "preview": "asset:assets/preview.webp",
   "shortcodes": [],
   "locales": {},
   "tasks": [],
