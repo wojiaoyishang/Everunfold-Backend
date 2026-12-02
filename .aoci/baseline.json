@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-29T14:44:14Z",
-  "updated_at": "2026-12-02T08:27:33Z",
+  "updated_at": "2026-12-02T08:34:01Z",
   "files": {
     ".editorconfig": {
       "role": "index",
@@ -53,9 +53,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "fcb13f75a476f2e759f1e348095c7abf22b9d17a898d96c39803a920507a0af8",
-      "size": 380279,
-      "normalized_sha256": "fcb13f75a476f2e759f1e348095c7abf22b9d17a898d96c39803a920507a0af8"
+      "sha256": "de3d6c730b4a53c64bc4cd010ac485a8f3210333bcd899ce6a50d39009dca269",
+      "size": 380315,
+      "normalized_sha256": "de3d6c730b4a53c64bc4cd010ac485a8f3210333bcd899ce6a50d39009dca269"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -5285,9 +5285,9 @@
     },
     "docs/development/child-themes.md": {
       "role": "index",
-      "sha256": "69226fa6aded8ab6393b375e0ff8da929da62cd73a6f91b100b975c758037771",
-      "size": 13886,
-      "normalized_sha256": "69226fa6aded8ab6393b375e0ff8da929da62cd73a6f91b100b975c758037771"
+      "sha256": "198935e508382085c84ba6e704ced04936cb47e6c52e103dd9c41669993d526a",
+      "size": 13907,
+      "normalized_sha256": "198935e508382085c84ba6e704ced04936cb47e6c52e103dd9c41669993d526a"
     },
     "docs/development/code-blocks.md": {
       "role": "index",
