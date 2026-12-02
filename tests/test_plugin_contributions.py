@@ -1,25 +1,38 @@
+import asyncio
+import os
+from pathlib import Path
+from typing import Any, Never
 from uuid import uuid4
 
+import httpx2 as httpx
 import pytest
 
+from app.core.database import Database
 from app.core.plugins.loader import PluginCatalog, plugin_catalog
 from app.core.plugins.state import CATALOG_KEY
+from app.modules.settings.backend_plugins import install_backend_plugins
 from app.modules.settings.extensions_schemas import ExtensionInventory
 from app.modules.settings.extensions_service import catalog_inventory
 from app.modules.settings.node_plugin_schemas import NodePluginPolicy
 from app.modules.settings.plugin_contributions import backend_contributions, confirmed_route_counts
+from tests.test_accounts import AccountsTest, headers
+from tests.test_api_keys import create_key
+from tests.test_auth_http_processes import free_port, uvicorn_process
+from tests.test_page_comments import comments as contribution_fixture
+
+contribution_database = contribution_fixture
 
 
 def test_backend_counts_only_executable_builds_without_resolving_code() -> None:
     from dataclasses import replace
 
-    def unexpected_import():
+    def unexpected_import() -> Never:
         pytest.fail("counting a release must not resolve plugin code")
 
     catalog = PluginCatalog(
         tuple(replace(p, resolver=unexpected_import) for p in plugin_catalog().plugins)
     )
-    data = {
+    data: dict[str, Any] = {
         CATALOG_KEY: catalog.snapshot(),
         "extensions": {"enabled_plugins": ["example.routes", "core.basic-shortcodes"]},
     }
@@ -61,13 +74,14 @@ def test_node_counts_require_matching_services_build_epoch_revision_and_all_work
     assert not confirmed_route_counts(inventory, NodePluginPolicy(services=[identity]), 3, epoch)
     report = inventory.management
     assert report is not None
-    for change in (
+    changes: tuple[dict[str, object], ...] = (
         {"route_counts": None},
         {"route_counts": {identity: 2}},
         {"error": "reload_failed"},
         {"services": []},
         {"builds": {identity: "b" * 64}},
-    ):
+    )
+    for change in changes:
         report.workers[1] = report.workers[0].model_copy(update=change)
         assert not confirmed_route_counts(inventory, policy, 3, epoch)
     report.workers = [report.workers[0]]
@@ -77,3 +91,63 @@ def test_node_counts_require_matching_services_build_epoch_revision_and_all_work
     assert confirmed_route_counts(inventory, policy, 3, epoch) == {identity: 0}
     public = catalog_inventory(encoded)
     assert public.management and "route_counts" not in public.management.workers[0].model_dump()
+
+
+def test_contributions_require_settings_read_and_follow_plugin_activation(
+    contribution_database: AccountsTest, tmp_path: Path
+) -> None:
+    ctx = contribution_database
+    identity = "example.routes"
+    catalog_path = "/v1/admin/extensions"
+    counts_path = catalog_path + "/active-contributions"
+
+    async def install() -> None:
+        database = Database(ctx.settings.database.url.get_secret_value())
+        try:
+            async with database.session_factory() as session:
+                await install_backend_plugins(session, ctx.settings)
+        finally:
+            await database.close()
+
+    asyncio.run(install())
+    limited, _ = create_key(ctx, permissions={"content:read": "all"})
+    reader, _ = create_key(ctx, permissions={"settings:read": "all"})
+    read_headers = {"Authorization": "Bearer " + reader["secret"]}
+    env = {**os.environ, "CONFIG_FILE": str(tmp_path / "backend.local.toml")}
+    env.pop("DATABASE_URL", None)
+    env.pop("REDIS_URL", None)
+    port = free_port()
+    with (
+        uvicorn_process(port, env),
+        httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10, trust_env=False) as api,
+    ):
+        assert api.get(counts_path).status_code == 401
+        denied = api.get(counts_path, headers={"Authorization": "Bearer " + limited["secret"]})
+        assert denied.status_code == 403
+        inventory = api.get(catalog_path, headers=read_headers)
+        assert inventory.status_code == 200, inventory.text
+        revision = inventory.json()["data"]["site_revision"]
+
+        for enabled in (True, False):
+            changed = ctx.root.patch(
+                catalog_path + "/backend/" + identity,
+                headers=headers(ctx.root),
+                json={"enabled": enabled, "expected_revision": revision},
+            )
+            assert changed.status_code == 200, changed.text
+            revision = changed.json()["data"]["site_revision"]
+            counts = api.get(counts_path, headers=read_headers)
+            assert counts.status_code == 200, counts.text
+            assert counts.headers["Cache-Control"] == "private, no-store"
+            backend = counts.json()["data"]["backend"]
+            if enabled:
+                assert backend[identity] == {"routes": 7, "shortcodes": 0}
+            else:
+                assert identity not in backend
+            assert api.get(f"/v1/plugins/{identity}/hello").status_code == (200 if enabled else 404)
+
+        installed = api.get(catalog_path, headers=read_headers)
+        assert installed.status_code == 200, installed.text
+        data = installed.json()["data"]
+        assert identity in {item["id"] for item in data["backend_plugins"]}
+        assert identity not in data["backend_enabled"]
