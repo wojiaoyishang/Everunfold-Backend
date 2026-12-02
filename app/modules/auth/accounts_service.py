@@ -169,8 +169,8 @@ class AccountsService:
     async def assign_profile(self, user: User, value: ProfileFields) -> None:
         await require_language(self.session, value.preferred_locale)
         from app.modules.auth.avatar_models import UserAvatar
+        from app.modules.auth.avatar_service import avatar_item, avatar_records
         from app.modules.media.locking import lock_references
-        from app.modules.media.models import MediaAsset
 
         if "avatar_id" in value.model_fields_set:
             await lock_references(self.session)
@@ -179,23 +179,15 @@ class AccountsService:
                 if user.avatar_id is not None or value.avatar_url != user.avatar_url:
                     user.avatar_id, user.avatar_url = None, ""
             else:
-                owned = await self.session.get(UserAvatar, value.avatar_id)
-                asset = (
-                    await self.session.get(MediaAsset, owned.asset_id)
-                    if owned and owned.asset_id
-                    else None
-                )
-                if (
-                    not owned
-                    or owned.user_id != user.id
-                    or owned.removed_at is not None
-                    or not asset
-                    or asset.status != "ready"
-                    or asset.deleted_at is not None
-                    or asset.purge_pending
-                ):
+                record = (
+                    await self.session.execute(
+                        avatar_records(user.id).where(UserAvatar.id == value.avatar_id)
+                    )
+                ).one_or_none()
+                item = avatar_item(*record) if record else None
+                if item is None or item.url is None:
                     raise AuthFailure(422, 42265, "请选择本人头像图库中可用的图片")
-                user.avatar_id, user.avatar_url = owned.id, "/media/" + asset.object_key
+                user.avatar_id, user.avatar_url = item.id, item.url
         elif value.avatar_url != user.avatar_url:
             if value.avatar_url:
                 raise AuthFailure(422, 42265, "请通过个人头像图库设置头像")

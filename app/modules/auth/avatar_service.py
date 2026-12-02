@@ -4,13 +4,13 @@ import asyncio
 import hashlib
 import io
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid5
 
 from PIL import Image, ImageOps, UnidentifiedImageError
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 
 from app.core.config import Settings
-from app.modules.auth.accounts_service import AccountsService
 from app.modules.auth.avatar_models import AvatarPolicy, UserAvatar
 from app.modules.auth.avatar_schemas import (
     AvatarCatalog,
@@ -24,10 +24,13 @@ from app.modules.auth.models import AuthAuditEvent, User
 from app.modules.auth.operations import AccountOperations
 from app.modules.auth.service import AuthFailure
 from app.modules.media.locking import lock_references, media_operation
-from app.modules.media.models import MediaAsset
+from app.modules.media.models import MediaAsset, MediaUploadReceipt
 from app.modules.media.publishing import publish
 from app.modules.media.service import MediaService
 from app.modules.media.upload_workflow import await_upload, read_upload, upload_progress
+
+if TYPE_CHECKING:
+    from app.modules.auth.accounts_service import AccountsService
 
 
 def normalize_avatar(data: bytes, edge: int) -> bytes:
@@ -53,16 +56,30 @@ def policy_state(row: AvatarPolicy) -> AvatarPolicyState:
     return AvatarPolicyState.model_validate(row, from_attributes=True)
 
 
-def avatar_item(row: UserAvatar, asset: MediaAsset | None, reused: bool = False) -> AvatarItem:
+def avatar_records(owner_id: UUID) -> Select[UserAvatar, MediaAsset, str]:
+    return (
+        select(UserAvatar, MediaAsset, MediaUploadReceipt.workflow["phase"].as_string())
+        .outerjoin(MediaAsset, MediaAsset.id == UserAvatar.asset_id)
+        .outerjoin(MediaUploadReceipt, MediaUploadReceipt.id == UserAvatar.id)
+        .where(UserAvatar.user_id == owner_id, UserAvatar.removed_at.is_(None))
+    )
+
+
+def avatar_item(
+    row: UserAvatar, asset: MediaAsset | None, phase: str | None = None, *, reused: bool = False
+) -> AvatarItem:
     available = (
         asset is not None
         and row.asset_id == asset.id
         and asset.status == "ready"
         and asset.deleted_at is None
         and not asset.purge_pending
+        and phase in {None, "ready"}
     )
-    pending = row.asset_id is None or (
-        asset is not None and asset.status in {"staging", "processing"}
+    pending = (
+        phase in {"processing", "rolling_back"}
+        or row.asset_id is None
+        or (asset is not None and asset.status in {"staging", "processing"})
     )
     return AvatarItem(
         id=row.id,
@@ -75,7 +92,7 @@ def avatar_item(row: UserAvatar, asset: MediaAsset | None, reused: bool = False)
 
 
 class AvatarService:
-    def __init__(self, accounts: AccountsService, config: Settings) -> None:
+    def __init__(self, accounts: "AccountsService", config: Settings) -> None:
         self.accounts, self.config, self.session = accounts, config, accounts.session
 
     async def policy(self) -> AvatarPolicyState:
@@ -116,12 +133,9 @@ class AvatarService:
         now = datetime.now(UTC)
         start = now.replace(hour=0, minute=0, second=0, microsecond=0)
         records = await self.session.execute(
-            select(UserAvatar, MediaAsset)
-            .outerjoin(MediaAsset, MediaAsset.id == UserAvatar.asset_id)
-            .where(UserAvatar.user_id == actor.id, UserAvatar.removed_at.is_(None))
-            .order_by(UserAvatar.created_at.desc(), UserAvatar.id)
+            avatar_records(actor.id).order_by(UserAvatar.created_at.desc(), UserAvatar.id)
         )
-        rows = [avatar_item(row, asset) for row, asset in records]
+        rows = [avatar_item(row, asset, phase) for row, asset, phase in records]
         today = await self.session.scalar(
             select(func.count())
             .select_from(UserAvatar)

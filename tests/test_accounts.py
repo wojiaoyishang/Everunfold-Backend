@@ -6,8 +6,10 @@ import os
 from collections.abc import Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -16,15 +18,19 @@ from sqlalchemy import delete, or_, select, update
 from sqlalchemy.engine import make_url
 
 from app.core.config import CORSConfig, Settings, load_settings
-from app.core.database import Database
+from app.core.database import Base, Database
 from app.entrypoints.api import create_app
 from app.modules.auth.accounts_schemas import ProfileFields, UserSave
 from app.modules.auth.accounts_service import AccountsService, account_mutation_lock
+from app.modules.auth.avatar_models import AvatarPolicy, UserAvatar
+from app.modules.auth.avatar_service import AvatarService
 from app.modules.auth.bootstrap import seed_admin
 from app.modules.auth.credentials_models import ApiApplication, ApiKey, AuthCallbackEvent
 from app.modules.auth.models import AccountOperation, AuthAuditEvent, BrowserSession, User
 from app.modules.auth.permissions import Actor, intersect_permissions, user_permissions
 from app.modules.auth.service import AuthFailure, AuthService
+from app.modules.content.models import SiteSettings
+from app.modules.media.models import MediaAsset, MediaUploadReceipt
 from app.modules.notifications.catalog import USER_CREATED
 from app.modules.notifications.models import NotificationEvent
 from tools.export_accounts_contract import build_schema
@@ -36,6 +42,77 @@ TEMPORARY = "Account-temp-12345"
 
 def test_account_contract_matches_published_source() -> None:
     assert json.loads(Path("contracts/accounts-v1.schema.json").read_text()) == build_schema()
+
+
+def test_gallery_and_profile_follow_the_reused_avatar_receipt(
+    disposable_postgres: str, test_settings: Settings
+) -> None:
+    async def exercise() -> None:
+        db = Database(disposable_postgres)
+        try:
+            tables = (User, AvatarPolicy, UserAvatar, MediaAsset, MediaUploadReceipt, SiteSettings)
+            async with db.engine.begin() as connection:
+                await connection.run_sync(
+                    Base.metadata.create_all,
+                    tables=[Base.metadata.tables[table.__tablename__] for table in tables],
+                )
+            async with db.session() as session:
+                now = datetime.now(UTC)
+                owner = User(
+                    username="avatar-owner",
+                    display_name="Owner",
+                    password_hash="test",
+                    created_at=now,
+                )
+                session.add_all([owner, AvatarPolicy(id=1)])
+                await session.flush()
+                asset = MediaAsset(
+                    id=uuid4(),
+                    uploader_id=owner.id,
+                    filename="avatar.webp",
+                    size=8,
+                    sha256="f" * 64,
+                    mime="image/webp",
+                    object_key="avatar.webp",
+                    status="ready",
+                )
+                session.add(asset)
+                await session.flush()
+                row = UserAvatar(
+                    id=uuid4(),
+                    user_id=owner.id,
+                    asset_id=asset.id,
+                    filename="avatar.webp",
+                    signature="f" * 64,
+                    created_at=now,
+                )
+                receipt = MediaUploadReceipt(
+                    id=row.id, asset_id=asset.id, signature=row.signature, reused=True
+                )
+                session.add_all([row, receipt])
+                accounts = AccountsService(session, MagicMock())
+                avatars = AvatarService(accounts, test_settings)
+                fields = ProfileFields(display_name="Owner", avatar_id=row.id)
+                for phase, status in [
+                    ("processing", "pending"),
+                    ("failed", "unavailable"),
+                    ("ready", "ready"),
+                ]:
+                    receipt.workflow = {"phase": phase}
+                    await session.flush()
+                    (item,) = (await avatars.catalog(owner)).items
+                    assert item.status == status
+                    if status == "ready":
+                        await accounts.assign_profile(owner, fields)
+                        assert owner.avatar_url == item.url == "/media/avatar.webp"
+                    else:
+                        assert item.url is None
+                        with pytest.raises(AuthFailure):
+                            await accounts.assign_profile(owner, fields)
+        finally:
+            await db.close()
+
+    asyncio.run(exercise())
 
 
 @dataclass
