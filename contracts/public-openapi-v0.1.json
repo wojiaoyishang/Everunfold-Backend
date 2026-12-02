@@ -45107,6 +45107,14 @@
               }
             ]
           },
+          "theme_overrides": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NodeSiteOverrides"
+            },
+            "type": "object",
+            "maxProperties": 20,
+            "title": "Theme Overrides"
+          },
           "dynamic_freshness_seconds": {
             "type": "integer",
             "maximum": 3600.0,
@@ -66714,6 +66722,18 @@
       },
       "SaveNodeSiteOverrides": {
         "properties": {
+          "theme_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theme Id"
+          },
           "source_epoch": {
             "type": "string",
             "format": "uuid",
@@ -69354,6 +69374,62 @@
       },
       "ThemePreferences-Input": {
         "properties": {
+          "author_tagline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Tagline"
+          },
+          "notice_title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice Title"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
+          },
+          "typography": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadingTypography"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "footer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FooterPreferences"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "author_avatar_media_id": {
             "type": "string",
             "pattern": "^(?:|media:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
@@ -69558,6 +69634,62 @@
       },
       "ThemePreferences-Output": {
         "properties": {
+          "author_tagline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Tagline"
+          },
+          "notice_title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice Title"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
+          },
+          "typography": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadingTypography"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "footer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FooterPreferences"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "author_avatar_media_id": {
             "type": "string",
             "pattern": "^(?:|media:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
@@ -72683,5 +72815,5 @@
       }
     }
   },
-  "x-everunfold-contract-version": "0.1.7"
+  "x-everunfold-contract-version": "0.1.8"
 }

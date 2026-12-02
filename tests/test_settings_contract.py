@@ -166,6 +166,47 @@ def test_reading_typography_defaults_and_site_settings_round_trip() -> None:
             ReadingTypography.model_validate({field: value})
 
 
+def test_theme_display_survives_reads_switches_and_legacy_defaults() -> None:
+    original = {
+        "author_tagline": "Original motto",
+        "notice_title": "Site notice",
+        "notice": "Original notice",
+        "footer": {"html": "<p>Legacy footer</p>"},
+        "reading": {
+            "time_zone": "UTC",
+            "date_format": "dmy",
+            "typography": {"mobile_font_size": 17},
+        },
+        "theme_options": {"paper": {"notice": "", "typography": {"desktop_font_size": 20}}},
+    }
+    value = public_settings(original)
+    assert value.theme.notice is None
+    assert value.site.reading.typography.mobile_font_size == 17
+    assert value.site.footer.html == "<p>Legacy footer</p>"
+    paper = value.theme_options["paper"]
+    assert paper.notice == ""
+    assert paper.typography and paper.typography.desktop_font_size == 20
+    value.theme.notice = "Argon notice"
+    stored = stored_settings(original, value)
+    stored["extensions"]["theme"] = "paper"
+    switched = public_settings(stored)
+    assert switched.theme.notice == ""
+    assert switched.theme_options["argon"].notice == "Argon notice"
+    assert switched.site.reading.date_format == "dmy"
+    policy = CachePolicy.model_validate(
+        {
+            "site_overrides": {"notice": "Legacy node"},
+            "theme_overrides": {"paper": {}, "argon": {"notice": ""}},
+        }
+    )
+    assert CachePolicy.model_validate(policy.model_dump()) == policy
+    assert policy.theme_overrides["argon"].notice == ""
+    assert policy.theme_overrides["paper"].notice is None
+    assert "theme_overrides" not in CachePolicy().model_dump()
+    with pytest.raises(ValidationError):
+        CachePolicy.model_validate({"theme_overrides": {"../bad": {}}})
+
+
 def test_code_preferences_are_bounded_and_legacy_defaults_round_trip() -> None:
     original = {"name": "Campfire", "author": "A", "description": ""}
     value = public_settings(original)

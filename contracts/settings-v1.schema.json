@@ -669,6 +669,14 @@
           ],
           "default": null
         },
+        "theme_overrides": {
+          "additionalProperties": {
+            "$ref": "#/$defs/NodeSiteOverrides"
+          },
+          "maxProperties": 20,
+          "title": "Theme Overrides",
+          "type": "object"
+        },
         "dynamic_freshness_seconds": {
           "default": 30,
           "maximum": 3600,
@@ -8763,6 +8771,19 @@
     "SaveNodeSiteOverrides": {
       "additionalProperties": false,
       "properties": {
+        "theme_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Theme Id"
+        },
         "source_epoch": {
           "format": "uuid",
           "title": "Source Epoch",
@@ -10094,6 +10115,67 @@
     "ThemePreferences": {
       "additionalProperties": false,
       "properties": {
+        "author_tagline": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Author Tagline"
+        },
+        "notice_title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notice Title"
+        },
+        "notice": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notice"
+        },
+        "typography": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReadingTypography"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "footer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FooterPreferences"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "author_avatar_media_id": {
           "default": "",
           "pattern": "^(?:|media:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
@@ -11448,7 +11530,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.72.0",
+  "x-everunfold-contract-version": "1.73.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",

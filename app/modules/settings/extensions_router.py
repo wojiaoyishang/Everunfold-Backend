@@ -111,7 +111,18 @@ async def save_node_site_overrides(
     if not current.delivery.enabled or site.source_epoch != payload.source_epoch:
         raise AuthFailure(409, 40920, "节点已停用或来源已更改")
     overrides = payload.overrides if payload.overrides.model_dump(exclude_none=True) else None
-    value = current.value.model_copy(update={"site_overrides": overrides})
+    if payload.theme_id is None:
+        value = current.value.model_copy(update={"site_overrides": overrides})
+    else:
+        by_theme = dict(current.value.theme_overrides)
+        if overrides is not None or current.value.site_overrides is not None:
+            # An empty entry restores this theme's global defaults even on a legacy node.
+            by_theme[payload.theme_id] = payload.overrides
+        else:
+            by_theme.pop(payload.theme_id, None)
+        if len(by_theme) > 20:
+            raise AuthFailure(422, 42232, "节点最多可以设置 20 个主题")
+        value = current.value.model_copy(update={"theme_overrides": by_theme})
     await ctx.service.stage_policy(
         node_id,
         SavePolicy(expected_revision=payload.expected_revision, value=value),

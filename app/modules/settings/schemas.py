@@ -101,7 +101,11 @@ from app.modules.settings.page_injection_schemas import (
     PageInjectionState,
     SavePageInjections,
 )
-from app.modules.settings.publishing_preferences import ReadingPreferences, WritingPreferences
+from app.modules.settings.publishing_preferences import (
+    ReadingPreferences,
+    ReadingTypography,
+    WritingPreferences,
+)
 from app.modules.settings.translation_schemas import (
     SaveTranslations,
     TranslationCatalog,
@@ -421,6 +425,12 @@ class WheelScrollPreferences(SettingsModel):
 
 
 class ThemePreferences(SettingsModel):
+    # Missing fields inherit the site's pre-profile values, including in cached node revisions.
+    author_tagline: str | None = Field(default=None, max_length=160, exclude_if=lambda v: v is None)
+    notice_title: str | None = Field(default=None, max_length=120, exclude_if=lambda v: v is None)
+    notice: str | None = Field(default=None, max_length=1000, exclude_if=lambda v: v is None)
+    typography: ReadingTypography | None = Field(default=None, exclude_if=lambda v: v is None)
+    footer: FooterPreferences | None = Field(default=None, exclude_if=lambda v: v is None)
     author_avatar_media_id: str = Field(default="", pattern=MediaReference)
     author_avatar_url: str | None = Field(default=None, max_length=2048)
     header_brand_mode: Literal["text", "image", "both"] = "both"
@@ -500,8 +510,6 @@ class PublicSettings(SettingsModel):
 
     @model_validator(mode="after")
     def active_theme_projection(self) -> Self:
-        import re
-
         if any(not re.fullmatch(r"[a-z][a-z0-9-]*", key) for key in self.theme_options):
             raise ValueError("invalid theme option identifier")
         active = self.extensions.theme or "argon"
@@ -523,6 +531,7 @@ class NodeSiteOverrides(SettingsModel):
 
 
 class SaveNodeSiteOverrides(PublicModel):
+    theme_id: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]*$")
     source_epoch: UUID
     expected_revision: int = Field(ge=1)
     overrides: NodeSiteOverrides
@@ -535,6 +544,9 @@ class CachePolicy(SettingsModel):
     site_overrides: NodeSiteOverrides | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    theme_overrides: dict[str, NodeSiteOverrides] = Field(
+        default_factory=dict, max_length=20, exclude_if=lambda v: not v
+    )
     dynamic_freshness_seconds: int = Field(default=30, ge=5, le=3600)
     request_timeout_seconds: int = Field(default=8, ge=1, le=30)
     retry_delay_ms: int = Field(default=1500, ge=100, le=5000)
@@ -542,6 +554,13 @@ class CachePolicy(SettingsModel):
     media_mirror_public_prefix: str | None = Field(
         default=None, max_length=512, exclude_if=lambda value: value is None
     )
+
+    @field_validator("theme_overrides")
+    @classmethod
+    def valid_theme_ids(cls, value: dict[str, NodeSiteOverrides]) -> dict[str, NodeSiteOverrides]:
+        if any(not re.fullmatch(r"[a-z][a-z0-9-]*", theme_id) for theme_id in value):
+            raise ValueError("invalid theme override identifier")
+        return value
 
     @field_validator("media_mirror_public_prefix")
     @classmethod
