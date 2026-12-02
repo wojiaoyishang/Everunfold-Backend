@@ -102,10 +102,11 @@ class MediaManagement(MediaService):
         metadata = MediaMetadata.model_validate(source, from_attributes=True).model_dump()
         source_id = source.id
         filename = PurePosixPath(source.filename).stem[:140] + "-edited"
+        limits = await self.upload_limits()
         # Release the read transaction during CPU/filesystem work.
         await self.session.commit()
         data, mime, extension = await asyncio.to_thread(
-            transform_bitmap, path, payload.recipe, await self.upload_limits()
+            transform_bitmap, path, payload.recipe, limits
         )
         uploaded = await self.publish(
             data,
