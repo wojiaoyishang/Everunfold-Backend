@@ -7841,9 +7841,51 @@
           ],
           "default": null,
           "title": "Posts Page Id"
+        },
+        "typography": {
+          "$ref": "#/$defs/ReadingTypography"
         }
       },
       "title": "ReadingPreferences",
+      "type": "object"
+    },
+    "ReadingTypography": {
+      "additionalProperties": false,
+      "properties": {
+        "desktop_font_size": {
+          "default": 16.5,
+          "maximum": 22,
+          "minimum": 14,
+          "multipleOf": 0.5,
+          "title": "Desktop Font Size",
+          "type": "number"
+        },
+        "mobile_font_size": {
+          "default": 15,
+          "maximum": 22,
+          "minimum": 14,
+          "multipleOf": 0.5,
+          "title": "Mobile Font Size",
+          "type": "number"
+        },
+        "desktop_line_height": {
+          "default": 1.95,
+          "maximum": 2.5,
+          "minimum": 1.2,
+          "multipleOf": 0.05,
+          "title": "Desktop Line Height",
+          "type": "number"
+        },
+        "mobile_line_height": {
+          "default": 1.75,
+          "maximum": 2.5,
+          "minimum": 1.2,
+          "multipleOf": 0.05,
+          "title": "Mobile Line Height",
+          "type": "number"
+        }
+      },
+      "title": "ReadingTypography",
       "type": "object"
     },
     "ReadyReplica": {
@@ -11287,7 +11329,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.70.0",
+  "x-everunfold-contract-version": "1.71.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",

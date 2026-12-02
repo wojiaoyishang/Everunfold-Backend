@@ -22,11 +22,22 @@ PERMALINK_SAMPLE = {
 }
 
 
+class ReadingTypography(PublicModel):
+    desktop_font_size: float = Field(default=16.5, ge=14, le=22, multiple_of=0.5)
+    mobile_font_size: float = Field(default=15, ge=14, le=22, multiple_of=0.5)
+    desktop_line_height: float = Field(default=1.95, ge=1.2, le=2.5, multiple_of=0.05)
+    mobile_line_height: float = Field(default=1.75, ge=1.2, le=2.5, multiple_of=0.05)
+
+
 class ReadingPreferences(PublicModel):
     time_zone: str = Field(default="Asia/Shanghai", max_length=64)
     date_format: Literal["ymd-slash", "ymd-dash", "localized", "dmy", "mdy"] = "ymd-slash"
     home_page_id: UUID | None = None
     posts_page_id: UUID | None = None
+    typography: ReadingTypography = Field(
+        default_factory=ReadingTypography,
+        exclude_if=lambda value: value == ReadingTypography(),
+    )
 
     @field_validator("time_zone")
     @classmethod

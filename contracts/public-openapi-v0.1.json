@@ -65079,11 +65079,53 @@
               }
             ],
             "title": "Posts Page Id"
+          },
+          "typography": {
+            "$ref": "#/components/schemas/ReadingTypography"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "ReadingPreferences"
+      },
+      "ReadingTypography": {
+        "properties": {
+          "desktop_font_size": {
+            "type": "number",
+            "multipleOf": 0.5,
+            "maximum": 22.0,
+            "minimum": 14.0,
+            "title": "Desktop Font Size",
+            "default": 16.5
+          },
+          "mobile_font_size": {
+            "type": "number",
+            "multipleOf": 0.5,
+            "maximum": 22.0,
+            "minimum": 14.0,
+            "title": "Mobile Font Size",
+            "default": 15
+          },
+          "desktop_line_height": {
+            "type": "number",
+            "multipleOf": 0.05,
+            "maximum": 2.5,
+            "minimum": 1.2,
+            "title": "Desktop Line Height",
+            "default": 1.95
+          },
+          "mobile_line_height": {
+            "type": "number",
+            "multipleOf": 0.05,
+            "maximum": 2.5,
+            "minimum": 1.2,
+            "title": "Mobile Line Height",
+            "default": 1.75
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ReadingTypography"
       },
       "ReadyReplica": {
         "properties": {
@@ -72387,5 +72429,5 @@
       }
     }
   },
-  "x-everunfold-contract-version": "0.1.5"
+  "x-everunfold-contract-version": "0.1.6"
 }

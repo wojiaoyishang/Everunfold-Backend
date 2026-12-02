@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from app.modules.content.schemas import SiteDTO
 from app.modules.settings.defaults import public_settings, stored_settings
 from app.modules.settings.extensions_schemas import InstalledTheme
+from app.modules.settings.publishing_preferences import ReadingTypography
 from app.modules.settings.schemas import (
     CachePolicy,
     CodePreferences,
@@ -140,6 +141,29 @@ def test_navigation_is_owned_by_each_theme_and_legacy_site_navigation_remains_va
     stored = stored_settings(original, value)
     assert stored["navigation"][0]["id"] == "site-home"
     assert stored["theme_options"]["argon"]["navigation"][0]["id"] == "theme-home"
+
+
+def test_reading_typography_defaults_and_site_settings_round_trip() -> None:
+    original = {"name": "Campfire", "author": "A", "description": ""}
+    settings = public_settings(original)
+    reading = settings.site.reading
+    assert reading.typography == ReadingTypography(
+        desktop_font_size=16.5,
+        mobile_font_size=15,
+        desktop_line_height=1.95,
+        mobile_line_height=1.75,
+    )
+    assert "typography" not in reading.model_dump()
+    reading.typography = ReadingTypography(mobile_font_size=14.5, desktop_line_height=2.25)
+    assert public_settings(stored_settings(original, settings)).site.reading == reading
+    for field, value in (
+        ("desktop_font_size", 13.5),
+        ("mobile_font_size", 22.5),
+        ("mobile_line_height", 1.1),
+        ("desktop_line_height", 2.55),
+    ):
+        with pytest.raises(ValidationError):
+            ReadingTypography.model_validate({field: value})
 
 
 def test_code_preferences_are_bounded_and_legacy_defaults_round_trip() -> None:
