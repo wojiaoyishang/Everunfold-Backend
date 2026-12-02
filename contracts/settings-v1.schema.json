@@ -10211,6 +10211,20 @@
           "title": "Header Brand Text",
           "type": "string"
         },
+        "header_height_desktop": {
+          "default": 71,
+          "maximum": 120,
+          "minimum": 48,
+          "title": "Header Height Desktop",
+          "type": "integer"
+        },
+        "header_height_mobile": {
+          "default": 56,
+          "maximum": 120,
+          "minimum": 48,
+          "title": "Header Height Mobile",
+          "type": "integer"
+        },
         "header_logo_media_id": {
           "default": "",
           "pattern": "^(?:|media:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
@@ -11530,7 +11544,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.73.0",
+  "x-everunfold-contract-version": "1.74.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",

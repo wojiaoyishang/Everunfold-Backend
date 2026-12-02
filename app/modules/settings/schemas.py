@@ -435,6 +435,12 @@ class ThemePreferences(SettingsModel):
     author_avatar_url: str | None = Field(default=None, max_length=2048)
     header_brand_mode: Literal["text", "image", "both"] = "both"
     header_brand_text: str = Field(default="", max_length=160)
+    header_height_desktop: int = Field(
+        default=71, ge=48, le=120, strict=True, exclude_if=lambda value: value == 71
+    )
+    header_height_mobile: int = Field(
+        default=56, ge=48, le=120, strict=True, exclude_if=lambda value: value == 56
+    )
     header_logo_media_id: str = Field(default="", pattern=MediaReference)
     header_logo_url: str = Field(default="", max_length=2048)
 

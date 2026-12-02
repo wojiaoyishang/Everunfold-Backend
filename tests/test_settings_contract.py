@@ -19,6 +19,7 @@ from app.modules.settings.schemas import (
     FooterLink,
     FooterPreferences,
     MenuItem,
+    SettingsDelivery,
     SitePreferences,
     ThemePreferences,
 )
@@ -280,6 +281,35 @@ def test_site_font_scale_default_and_saved_value() -> None:
     for value in (74, 151, 90.5, "120"):
         with pytest.raises(ValidationError):
             ThemePreferences.model_validate({"font_scale_percent": value})
+
+
+def test_theme_header_heights_survive_saving_and_node_delivery() -> None:
+    original = {"theme_options": {"argon": {}, "paper": {"header_height_mobile": 68}}}
+    settings = public_settings(original)
+    assert (settings.theme.header_height_desktop, settings.theme.header_height_mobile) == (71, 56)
+    assert "header_height_desktop" not in settings.theme.model_dump()
+    assert "header_height_mobile" not in settings.theme.model_dump()
+    settings.theme.header_height_desktop = 120
+    settings.theme.header_height_mobile = 48
+    stored = stored_settings(original, settings)
+    delivery = SettingsDelivery(
+        node_id="web-main",
+        source_epoch="00000000-0000-4000-8000-000000000001",
+        revision=2,
+        resource="public-settings",
+        value=public_settings(stored),
+    ).model_dump(mode="json")["value"]
+    assert delivery["theme"]["header_height_desktop"] == 120
+    assert delivery["theme"]["header_height_mobile"] == 48
+    assert delivery["theme_options"]["paper"]["header_height_mobile"] == 68
+    assert "header_height_desktop" not in delivery["theme_options"]["paper"]
+    stored["extensions"]["theme"] = "paper"
+    switched = public_settings(stored)
+    assert (switched.theme.header_height_desktop, switched.theme.header_height_mobile) == (71, 68)
+    for field in ("header_height_desktop", "header_height_mobile"):
+        for invalid in (47, 121, 72.5, "72", True):
+            with pytest.raises(ValidationError):
+                ThemePreferences.model_validate({field: invalid})
 
 
 def test_duplicate_navigation_ids_and_missing_title_placeholder_rejected() -> None:

@@ -69464,6 +69464,20 @@
             "title": "Header Brand Text",
             "default": ""
           },
+          "header_height_desktop": {
+            "type": "integer",
+            "maximum": 120.0,
+            "minimum": 48.0,
+            "title": "Header Height Desktop",
+            "default": 71
+          },
+          "header_height_mobile": {
+            "type": "integer",
+            "maximum": 120.0,
+            "minimum": 48.0,
+            "title": "Header Height Mobile",
+            "default": 56
+          },
           "header_logo_media_id": {
             "type": "string",
             "pattern": "^(?:|media:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
@@ -69723,6 +69737,20 @@
             "maxLength": 160,
             "title": "Header Brand Text",
             "default": ""
+          },
+          "header_height_desktop": {
+            "type": "integer",
+            "maximum": 120.0,
+            "minimum": 48.0,
+            "title": "Header Height Desktop",
+            "default": 71
+          },
+          "header_height_mobile": {
+            "type": "integer",
+            "maximum": 120.0,
+            "minimum": 48.0,
+            "title": "Header Height Mobile",
+            "default": 56
           },
           "header_logo_media_id": {
             "type": "string",
@@ -72815,5 +72843,5 @@
       }
     }
   },
-  "x-everunfold-contract-version": "0.1.8"
+  "x-everunfold-contract-version": "0.1.9"
 }
