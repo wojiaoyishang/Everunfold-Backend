@@ -69,23 +69,20 @@ async def registered_step_labels(session: AsyncSession) -> list[UploadStepLabel]
 
 async def plan(session: AsyncSession, settings: Settings, *, reused: bool = False) -> Workflow:
     definitions = await active_steps(session)
-    return Workflow(
-        steps=[
-            Step(
-                id=key,
-                label=definition.label,
-                status="pending",
-                failure_policy=(
-                    definition.failure_policy(settings)
-                    if callable(definition.failure_policy)
-                    else definition.failure_policy
-                ),
-                timeout_seconds=definition.timeout_seconds,
-            )
-            for key, definition in definitions.items()
-            if not reused or definition.start_reused is not None
-        ]
-    )
+    steps = []
+    for key, definition in definitions.items():
+        skip = reused and definition.start_reused is None
+        step = Step(
+            id=key,
+            label=definition.label,
+            status="skipped" if skip else "pending",
+            timeout_seconds=definition.timeout_seconds,
+        )
+        if not skip:
+            policy = definition.failure_policy
+            step.failure_policy = policy(settings) if callable(policy) else policy
+        steps.append(step)
+    return Workflow(steps=steps)
 
 
 def save(receipt: MediaUploadReceipt, workflow: Workflow, retry_at: datetime | None = None) -> None:

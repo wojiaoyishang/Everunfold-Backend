@@ -54,11 +54,15 @@ def test_reuse_receipt_tracks_only_opted_in_steps_and_preserves_published_asset(
         start.assert_not_awaited()
         reuse.assert_not_awaited()
         workflow = await upload_workflow.plan(session, test_settings, reused=True)
-        assert [step.id for step in workflow.steps] == ["test.copy"]
+        assert [(step.id, step.status) for step in workflow.steps] == [
+            ("test.new", "skipped"),
+            ("test.copy", "pending"),
+        ]
         await upload_workflow.advance(session, receipt, asset, test_settings, workflow)
         state, progress, _ = upload_workflow.upload_progress(asset, workflow)
         assert state == "processing" and [step.status for step in progress] == [
             "succeeded",
+            "skipped",
             "running",
             "pending",
         ]
