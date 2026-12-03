@@ -161,6 +161,11 @@
     "LoginInput": {
       "additionalProperties": false,
       "properties": {
+        "remember_me": {
+          "default": false,
+          "title": "Remember Me",
+          "type": "boolean"
+        },
         "captcha": {
           "anyOf": [
             {
@@ -708,6 +713,27 @@
       "title": "TwoFactorCode",
       "type": "object"
     },
+    "TwoFactorLogin": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 32,
+          "minLength": 6,
+          "title": "Code",
+          "type": "string"
+        },
+        "remember_me": {
+          "default": false,
+          "title": "Remember Me",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "title": "TwoFactorLogin",
+      "type": "object"
+    },
     "TwoFactorSetup": {
       "additionalProperties": false,
       "properties": {
@@ -801,6 +827,9 @@
       "$ref": "#/$defs/LoginInput"
     },
     "second_factor": {
+      "$ref": "#/$defs/TwoFactorLogin"
+    },
+    "two_factor_code": {
       "$ref": "#/$defs/TwoFactorCode"
     },
     "session": {
@@ -836,6 +865,7 @@
     "registration_state",
     "login",
     "second_factor",
+    "two_factor_code",
     "session",
     "two_factor_begin",
     "two_factor_change",
@@ -847,7 +877,7 @@
   "title": "AuthContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "0.7.0",
+  "x-everunfold-contract-version": "0.8.0",
   "x-everunfold-csrf-header": "X-CSRF-Token",
   "x-everunfold-credentials": "include",
   "x-everunfold-operations": [
@@ -941,7 +971,7 @@
       "name": "activateTwoFactor",
       "path": "/v1/account/two-factor/activate",
       "method": "POST",
-      "input": "second_factor",
+      "input": "two_factor_code",
       "response": "two_factor_activated",
       "csrf": true
     },

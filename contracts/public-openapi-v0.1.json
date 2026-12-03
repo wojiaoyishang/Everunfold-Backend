@@ -11502,7 +11502,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TwoFactorCode"
+                "$ref": "#/components/schemas/TwoFactorLogin"
               }
             }
           },
@@ -52900,6 +52900,11 @@
       },
       "LoginInput": {
         "properties": {
+          "remember_me": {
+            "type": "boolean",
+            "title": "Remember Me",
+            "default": false
+          },
           "captcha": {
             "anyOf": [
               {
@@ -70639,6 +70644,27 @@
         ],
         "title": "TwoFactorCode"
       },
+      "TwoFactorLogin": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 6,
+            "title": "Code"
+          },
+          "remember_me": {
+            "type": "boolean",
+            "title": "Remember Me",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "TwoFactorLogin"
+      },
       "TwoFactorSetup": {
         "properties": {
           "secret": {
@@ -72641,5 +72667,5 @@
       }
     }
   },
-  "x-everunfold-contract-version": "0.1.12"
+  "x-everunfold-contract-version": "0.1.13"
 }

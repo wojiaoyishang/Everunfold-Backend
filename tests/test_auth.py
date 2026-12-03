@@ -8,6 +8,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from http.cookies import SimpleCookie
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -24,7 +25,13 @@ from app.core.config import AuthConfig, CORSConfig, Settings, load_settings
 from app.core.database import Database
 from app.entrypoints.api import create_app
 from app.modules.auth.bootstrap import seed_admin
-from app.modules.auth.models import AuthAuditEvent, AuthRateLimit, BrowserSession, User
+from app.modules.auth.models import (
+    AccountOperation,
+    AuthAuditEvent,
+    AuthRateLimit,
+    BrowserSession,
+    User,
+)
 from app.modules.auth.schemas import AuthContract
 from app.modules.auth.security import (
     csrf_token,
@@ -136,7 +143,7 @@ def test_origin_cors_body_limit_and_auth_errors_are_private(test_settings: Setti
 def auth_client() -> Iterator[tuple[TestClient, Settings, str, str]]:
     if os.environ.get("RUN_DATABASE_TESTS") != "1":
         pytest.skip("Dedicated PostgreSQL test database required")
-    settings = load_settings("config.test.local.toml")
+    settings = load_settings(os.environ.get("TEST_CONFIG_FILE", "config.test.local.toml"))
     assert make_url(settings.database.url.get_secret_value()).database == "everunfold_test"
     assert settings.redis.namespace_scope.startswith("test")
     settings = settings.model_copy(
@@ -164,6 +171,9 @@ def auth_client() -> Iterator[tuple[TestClient, Settings, str, str]]:
                     await session.execute(
                         delete(NotificationEvent).where(NotificationEvent.subject_id == user_id)
                     )
+                    await session.execute(
+                        delete(AccountOperation).where(AccountOperation.actor_id == user_id)
+                    )
                     await session.execute(delete(User).where(User.id == user_id))
                     keys = [
                         "bootstrap:" + peer,
@@ -185,16 +195,77 @@ def auth_client() -> Iterator[tuple[TestClient, Settings, str, str]]:
         asyncio.run(clean())
 
 
-def login(client: TestClient, name: str) -> dict[str, Any]:
+def login(client: TestClient, name: str, *, remember_me: bool = False) -> dict[str, Any]:
     initial = client.get("/v1/auth/session", headers={"Origin": ORIGIN})
     assert initial.status_code == 200
     response = client.post(
         "/v1/auth/login",
-        json={"username": name, "password": "123456"},
+        json={"username": name, "password": "123456", "remember_me": remember_me},
         headers={"Origin": ORIGIN, "X-CSRF-Token": initial.json()["data"]["csrf_token"]},
     )
     assert response.status_code == 200
     return dict(response.json()["data"])
+
+
+def assert_login_lifetime(
+    valid_until: str, cookie_header: str, settings: Settings, lifetime: timedelta
+) -> None:
+    cookie = SimpleCookie()
+    cookie.load(cookie_header)
+    seconds = lifetime.total_seconds()
+    assert seconds - 5 <= int(cookie[settings.auth.cookie_name]["max-age"]) <= seconds
+    assert (
+        lifetime - timedelta(seconds=5)
+        <= datetime.fromisoformat(valid_until) - datetime.now(UTC)
+        <= lifetime
+    )
+
+
+@pytest.mark.parametrize("remember_me", [False, True])
+def test_login_cookie_and_absolute_expiry(
+    auth_client: tuple[TestClient, Settings, str, str], remember_me: bool
+) -> None:
+    client, settings, name, _ = auth_client
+    guest = client.get("/v1/auth/session").json()["data"]
+    response = client.post(
+        "/v1/auth/login",
+        json={
+            "username": name,
+            "password": "123456",
+            **({"remember_me": True} if remember_me else {}),
+        },
+        headers={"Origin": ORIGIN, "X-CSRF-Token": guest["csrf_token"]},
+    )
+    assert response.status_code == 200
+    state = response.json()["data"]
+    lifetime = (
+        timedelta(days=30) if remember_me else timedelta(seconds=settings.auth.session_seconds)
+    )
+    assert_login_lifetime(state["expires_at"], response.headers["set-cookie"], settings, lifetime)
+    old_cookie = client.cookies.get(settings.auth.cookie_name)
+    returned = client.get("/v1/auth/session")
+    assert returned.json()["data"]["expires_at"] == state["expires_at"]
+    assert "set-cookie" not in returned.headers
+
+    changed = client.post(
+        "/v1/account/password",
+        json={
+            "operation_id": str(uuid4()),
+            "expected_revision": 1,
+            "current_password": "123456",
+            "new_password": "replace-fixture-password",
+        },
+        headers={"Origin": ORIGIN, "X-CSRF-Token": state["csrf_token"]},
+    )
+    assert changed.status_code == 200
+    active = changed.json()["data"]
+    if remember_me:
+        assert active["expires_at"] == state["expires_at"]
+    assert_login_lifetime(active["expires_at"], changed.headers["set-cookie"], settings, lifetime)
+    assert client.cookies.get(settings.auth.cookie_name) != old_cookie
+    assert not client.get(
+        "/v1/auth/session", headers={"Cookie": f"{settings.auth.cookie_name}={old_cookie}"}
+    ).json()["data"]["authenticated"]
 
 
 def test_totp_login_recovery_and_replay(
@@ -219,7 +290,10 @@ def test_totp_login_recovery_and_replay(
     factor_state = client.get("/v1/account/two-factor", headers={"Origin": ORIGIN})
     assert factor_state.json()["data"]["enabled"]
     client.post("/v1/auth/logout", headers=headers)
-    pending = login(client, name)
+    pending = login(client, name, remember_me=True)
+    assert datetime.fromisoformat(pending["expires_at"]) <= datetime.now(UTC) + timedelta(
+        seconds=settings.auth.pre_session_seconds
+    )
     assert pending["authenticated"] is False and pending["mfa_required"] is True
     assert client.get("/v1/admin/session", headers={"Origin": ORIGIN}).status_code == 401
     challenge_headers = {"Origin": ORIGIN, "X-CSRF-Token": pending["csrf_token"]}
@@ -228,7 +302,9 @@ def test_totp_login_recovery_and_replay(
     )
     assert failed.status_code == 401
     completed = client.post(
-        "/v1/auth/login/second-factor", json={"code": recovery}, headers=challenge_headers
+        "/v1/auth/login/second-factor",
+        json={"code": recovery, "remember_me": True},
+        headers=challenge_headers,
     )
     assert completed.status_code == 200 and completed.json()["data"]["authenticated"]
     replay = client.post(
@@ -236,6 +312,9 @@ def test_totp_login_recovery_and_replay(
     )
     assert replay.status_code == 403
     active = completed.json()["data"]
+    assert_login_lifetime(
+        active["expires_at"], completed.headers["set-cookie"], settings, timedelta(days=30)
+    )
     client.post("/v1/auth/logout", headers={"Origin": ORIGIN, "X-CSRF-Token": active["csrf_token"]})
     second = login(client, name)
     used = client.post(
@@ -408,7 +487,7 @@ def test_login_rotates_cookie_csrf_and_logout_revokes(
     assert guest.json()["data"]["authenticated"] is False
     assert "HttpOnly" in guest.headers["set-cookie"] and "Path=/v1" in guest.headers["set-cookie"]
     assert "SameSite=lax" in guest.headers["set-cookie"]
-    state = login(client, name)
+    state = login(client, name, remember_me=True)
     active_cookie = client.cookies.get(settings.auth.cookie_name)
     assert state["authenticated"] and state["user"]["role"] == "admin"
     assert old_cookie != active_cookie and old_csrf != state["csrf_token"]
@@ -534,7 +613,7 @@ def test_sessions_and_login_limits_are_shared_by_independent_processes(
 ) -> None:
     _, _, name, peer = auth_client
     script = """
-import asyncio, json, sys
+import asyncio, json, os, sys
 from anyio import CapacityLimiter
 from sqlalchemy.engine import make_url
 from app.core.config import AuthConfig, load_settings
@@ -542,7 +621,7 @@ from app.core.database import Database
 from app.modules.auth.service import AuthService, AuthFailure
 payload = json.load(sys.stdin)
 async def run():
-    settings = load_settings('config.test.local.toml')
+    settings = load_settings(os.environ.get('TEST_CONFIG_FILE', 'config.test.local.toml'))
     assert make_url(settings.database.url.get_secret_value()).database == 'everunfold_test'
     database = Database(settings.database.url.get_secret_value())
     try:

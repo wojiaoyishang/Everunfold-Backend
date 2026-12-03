@@ -13,7 +13,7 @@ from app.core.runtime import Runtime
 from app.core.schemas import ErrorResponse, PublicResponse
 from app.modules.auth.schemas import AuthSessionState, LoginInput
 from app.modules.auth.service import AuthService, SessionResult
-from app.modules.auth.two_factor_schemas import TwoFactorCode
+from app.modules.auth.two_factor_schemas import TwoFactorLogin
 
 router = APIRouter(
     prefix="/v1",
@@ -90,6 +90,7 @@ async def login(payload: LoginInput, request: Request, service: Service) -> JSON
         payload.username,
         payload.password,
         peer(request),
+        remember_me=payload.remember_me,
     )
     if result.state.mfa_required:
         mark_committed(BusinessEvent("login", "challenge", stage="password"))
@@ -107,12 +108,15 @@ async def logout(request: Request, service: Service) -> JSONResponseSuccess:
 
 @router.post("/auth/login/second-factor", response_model=PublicResponse[AuthSessionState])
 async def complete_second_factor(
-    payload: TwoFactorCode, request: Request, service: Service
+    payload: TwoFactorLogin, request: Request, service: Service
 ) -> JSONResponseSuccess:
     from app.modules.auth.two_factor_service import TwoFactorService
 
     result = await TwoFactorService(service).complete_login(
-        cookie(request), request.headers.get("X-CSRF-Token"), payload.code
+        cookie(request),
+        request.headers.get("X-CSRF-Token"),
+        payload.code,
+        remember_me=payload.remember_me,
     )
     if result.state.authenticated:
         mark_committed(BusinessEvent("login", "success", stage="second_factor"))

@@ -37,7 +37,12 @@ from app.modules.auth.security import (
     token_digest,
     verify_password,
 )
-from app.modules.auth.service import AuthFailure, AuthService, SessionResult
+from app.modules.auth.service import (
+    REMEMBERED_SESSION_LIFETIME,
+    AuthFailure,
+    AuthService,
+    SessionResult,
+)
 from app.modules.notifications.catalog import USER_CREATED
 from app.modules.notifications.events import publish_account_created
 from app.modules.settings.languages import require_language
@@ -461,9 +466,13 @@ class AccountsService:
         if payload.revoke_api_keys:
             user.key_epoch += 1
         user.updated_at = datetime.now(UTC)
+        previous = await self.session.get(BrowserSession, token_digest(current_token))
         await self.session.execute(delete(BrowserSession).where(BrowserSession.user_id == user.id))
         await invalidate_user_keys(self.session, user)
-        record, token = self.auth._new(datetime.now(UTC), user)
+        record, token = self.auth._new(user.updated_at, user)
+        if previous and previous.expires_at - previous.created_at == REMEMBERED_SESSION_LIFETIME:
+            # Rotate the credential while keeping the original remembered login window.
+            record.created_at, record.expires_at = previous.created_at, previous.expires_at
         result = SessionResult(self.auth._state(record, token, user), token)
         self.audit(user, "password_changed", user, revoke_api_keys=payload.revoke_api_keys)
         await self.operations.remember(

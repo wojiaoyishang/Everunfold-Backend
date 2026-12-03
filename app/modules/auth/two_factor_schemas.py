@@ -28,6 +28,10 @@ class TwoFactorCode(PublicModel):
     code: str = Field(min_length=6, max_length=32, repr=False)
 
 
+class TwoFactorLogin(TwoFactorCode):
+    remember_me: bool = False
+
+
 class TwoFactorChange(PublicModel):
     current_password: str = Field(min_length=1, max_length=1024, repr=False)
     code: str = Field(min_length=6, max_length=32, repr=False)

@@ -4,7 +4,7 @@
 
 | 产物 | 当前版本 | 范围 |
 | --- | --- | --- |
-| auth-v0.1.schema.json | 0.3.0 | Cookie Session、CSRF、当前身份/授权、强制改密状态 |
+| auth-v0.1.schema.json | 0.8.0 | Cookie Session、CSRF、当前身份和二步验证，支持登录时记住 30 天 |
 | accounts-v1.schema.json | 1.12.0 | 私有资料、账号管理与受限头像库；新增逐文件头像上传状态 |
 | api-key-protocol-v1.schema.json | 1.0.0 | 应用签名校验、最小响应、签名回调/ACK与缓存边界 |
 | captcha-v1.schema.json | 1.12.0 | 验证码、阅读限制、讨论准入、评论发布回执与受保护页面标题显示 |
@@ -18,7 +18,7 @@
 | operations-v1.schema.json | 1.2.0 | 评论查询、审核与评论格式 |
 | pages-v1.schema.json | 1.16.0 | 页面与模板版本历史、恢复草稿、模板应用影响确认、隐藏页面标题 |
 | presentation-v0.2.schema.json | 0.2.0-preview.10 | 内容展示（草案），含文章卡片摘要设置 |
-| public-openapi-v0.1.json | 0.1.12 | 当前 HTTP 业务路由、统一错误响应及启用插件贡献统计 |
+| public-openapi-v0.1.json | 0.1.13 | 当前 HTTP 业务路由、统一错误响应及登录会话的有效期选择 |
 | public-v0.1.schema.json | 0.21.0 | 公开快照，含文章卡片摘要设置 |
 | reader-metrics-v0.1.schema.json | 0.4.0 | 阅读浏览量与导入的说说历史点赞数 |
 | settings-v1.schema.json | 1.79.0 | 站点、主题、媒体及节点设置，支持按实际启用状态查询插件贡献及读取节点最近的同步连接 IP |

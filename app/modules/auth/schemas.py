@@ -24,6 +24,7 @@ from app.modules.auth.two_factor_schemas import (
     TwoFactorBegin,
     TwoFactorChange,
     TwoFactorCode,
+    TwoFactorLogin,
     TwoFactorSetup,
     TwoFactorState,
 )
@@ -31,6 +32,7 @@ from app.modules.captcha.schemas import CaptchaAnswer
 
 
 class LoginInput(PublicModel):
+    remember_me: bool = False
     captcha: CaptchaAnswer | None = None
     username: str = Field(min_length=1, max_length=254)
     password: str = Field(min_length=1, max_length=1024)
@@ -65,7 +67,8 @@ class AuthContract(PublicModel):
     registration_confirm: RegistrationConfirm
     registration_state: PublicResponse[RegistrationState]
     login: LoginInput
-    second_factor: TwoFactorCode
+    second_factor: TwoFactorLogin
+    two_factor_code: TwoFactorCode
     session: PublicResponse[AuthSessionState]
     two_factor_begin: TwoFactorBegin
     two_factor_change: TwoFactorChange

@@ -219,7 +219,7 @@ class TwoFactorService:
         )
 
     async def complete_login(
-        self, raw_token: str | None, csrf: str | None, code: str
+        self, raw_token: str | None, csrf: str | None, code: str, *, remember_me: bool = False
     ) -> SessionResult:
         record, current = await self.auth._write_session(raw_token, csrf)
         if current is not None:
@@ -256,7 +256,7 @@ class TwoFactorService:
         await self.session.delete(row)
         await self.session.flush()
         await self.session.delete(record)
-        new_record, token = self.auth._new(now, user)
+        new_record, token = self.auth._new(now, user, remember_me=remember_me)
         self._audit(user, "login")
         if len(credential.recovery_hashes) < codes_remaining:
             await publish_account_security(self.session, TWO_FACTOR_RECOVERY_USED, user, uuid4())

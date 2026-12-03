@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-29T14:44:14Z",
-  "updated_at": "2026-12-03T12:53:16Z",
+  "updated_at": "2026-12-03T13:25:42Z",
   "files": {
     ".editorconfig": {
       "role": "index",
@@ -53,9 +53,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "bcc54026efcdb13c3cbf1d3b865b618abc444a216f77a1e4996071bfa6238875",
-      "size": 379137,
-      "normalized_sha256": "bcc54026efcdb13c3cbf1d3b865b618abc444a216f77a1e4996071bfa6238875"
+      "sha256": "6241a5b034a691c5307d4cb3341d717bfb62d9bb307f518a5d3253ed0176926f",
+      "size": 379396,
+      "normalized_sha256": "6241a5b034a691c5307d4cb3341d717bfb62d9bb307f518a5d3253ed0176926f"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -491,9 +491,9 @@
     },
     "app/modules/auth/accounts_service.py": {
       "role": "index",
-      "sha256": "f01b788bd42ef8b074ee8daa51150abf521d59b0281d67edea05a72ba0d4d910",
-      "size": 22222,
-      "normalized_sha256": "f01b788bd42ef8b074ee8daa51150abf521d59b0281d67edea05a72ba0d4d910"
+      "sha256": "2a72356780a984605cbb6c4e8dbe2828aad87dd3c52eea89dc0fa9e03e9994fe",
+      "size": 22635,
+      "normalized_sha256": "2a72356780a984605cbb6c4e8dbe2828aad87dd3c52eea89dc0fa9e03e9994fe"
     },
     "app/modules/auth/application_service.py": {
       "role": "index",
@@ -755,15 +755,15 @@
     },
     "app/modules/auth/router.py": {
       "role": "index",
-      "sha256": "46c7490582863c827a6d2b536ed133b76a09f34bfcacce65b5f1dd8ecf43f5e9",
-      "size": 4886,
-      "normalized_sha256": "46c7490582863c827a6d2b536ed133b76a09f34bfcacce65b5f1dd8ecf43f5e9"
+      "sha256": "3e0eec3aa00a85fcf19e26c9bdf827c27adf0f16ea48a7950044fd1f3932b771",
+      "size": 4987,
+      "normalized_sha256": "3e0eec3aa00a85fcf19e26c9bdf827c27adf0f16ea48a7950044fd1f3932b771"
     },
     "app/modules/auth/schemas.py": {
       "role": "index",
-      "sha256": "29f55484634951749d9d5efec085c27cf54c45ab7650ed482b80d33d3a5cf322",
-      "size": 2239,
-      "normalized_sha256": "29f55484634951749d9d5efec085c27cf54c45ab7650ed482b80d33d3a5cf322"
+      "sha256": "bb35edf028d0245d6b26bfebfb7e6a0a7d132162aa6c24b9d8b2b7264924bdfb",
+      "size": 2325,
+      "normalized_sha256": "bb35edf028d0245d6b26bfebfb7e6a0a7d132162aa6c24b9d8b2b7264924bdfb"
     },
     "app/modules/auth/security.py": {
       "role": "index",
@@ -785,21 +785,21 @@
     },
     "app/modules/auth/service.py": {
       "role": "index",
-      "sha256": "8a0f30abdffca141e580a13bf70e8c6cf2030f50c08389a384d1997fd1e6917f",
-      "size": 11575,
-      "normalized_sha256": "8a0f30abdffca141e580a13bf70e8c6cf2030f50c08389a384d1997fd1e6917f"
+      "sha256": "08bd4c586a624c44ae389c7da0350a3127508232f02b6aa3bf6cdeaa168cd950",
+      "size": 11868,
+      "normalized_sha256": "08bd4c586a624c44ae389c7da0350a3127508232f02b6aa3bf6cdeaa168cd950"
     },
     "app/modules/auth/two_factor_schemas.py": {
       "role": "index",
-      "sha256": "dfc6e4c36fc87e68ef349b8a6098626f7c790e6491e06cb470bb49febc6b84b6",
-      "size": 916,
-      "normalized_sha256": "dfc6e4c36fc87e68ef349b8a6098626f7c790e6491e06cb470bb49febc6b84b6"
+      "sha256": "ecefd84b8c7d3dc4d9d02536a9727bf46fb0382eacf9e87a26c95146fb4b67b5",
+      "size": 985,
+      "normalized_sha256": "ecefd84b8c7d3dc4d9d02536a9727bf46fb0382eacf9e87a26c95146fb4b67b5"
     },
     "app/modules/auth/two_factor_service.py": {
       "role": "index",
-      "sha256": "8c0f8a81b614b5eb55d722d58c6d718121e1a4283b2e8bded07cebc77bd116b1",
-      "size": 11300,
-      "normalized_sha256": "8c0f8a81b614b5eb55d722d58c6d718121e1a4283b2e8bded07cebc77bd116b1"
+      "sha256": "54bb79e62765b514593e0ef937690e85eb1c22874b92a8c1bd479da6c82cc6a8",
+      "size": 11355,
+      "normalized_sha256": "54bb79e62765b514593e0ef937690e85eb1c22874b92a8c1bd479da6c82cc6a8"
     },
     "app/modules/captcha/__init__.py": {
       "role": "index",
@@ -2642,9 +2642,9 @@
     },
     "contracts/README.md": {
       "role": "index",
-      "sha256": "975b1f42fd1acde81fad7eb96e21aae6fa5c4e24114cd7f71ab5d786cfa9f2d1",
-      "size": 3332,
-      "normalized_sha256": "975b1f42fd1acde81fad7eb96e21aae6fa5c4e24114cd7f71ab5d786cfa9f2d1"
+      "sha256": "a6ee05ca33b7f86271eb5b00d90d20db05600b9db8aab6907372122f804892c5",
+      "size": 3356,
+      "normalized_sha256": "a6ee05ca33b7f86271eb5b00d90d20db05600b9db8aab6907372122f804892c5"
     },
     "contracts/accounts-v1.schema.json": {
       "role": "index",
@@ -2654,9 +2654,9 @@
     },
     "contracts/auth-v0.1.schema.json": {
       "role": "index",
-      "sha256": "b54ea2d6beeea00be71943bf8343fbf2fa7e5b6a969710500fa0c0e7d34b09ac",
-      "size": 22809,
-      "normalized_sha256": "b54ea2d6beeea00be71943bf8343fbf2fa7e5b6a969710500fa0c0e7d34b09ac"
+      "sha256": "23b7304fdbef4198dda58f06185295eaa2a4aeb2748d060a48ac9146c6ac376e",
+      "size": 23491,
+      "normalized_sha256": "23b7304fdbef4198dda58f06185295eaa2a4aeb2748d060a48ac9146c6ac376e"
     },
     "contracts/captcha-v1.schema.json": {
       "role": "index",
@@ -5273,9 +5273,9 @@
     },
     "docs/development/accounts.md": {
       "role": "index",
-      "sha256": "6f5588acc181d35a352a7f707bead8526d1ec476c8ebfc7b1f7714e09b73ba2f",
-      "size": 12884,
-      "normalized_sha256": "6f5588acc181d35a352a7f707bead8526d1ec476c8ebfc7b1f7714e09b73ba2f"
+      "sha256": "e904313c75a560a8770e2812ab953584dec08ab678c36de447b522a171478747",
+      "size": 13392,
+      "normalized_sha256": "e904313c75a560a8770e2812ab953584dec08ab678c36de447b522a171478747"
     },
     "docs/development/admin-workspace.md": {
       "role": "index",
@@ -5603,9 +5603,9 @@
     },
     "docs/handoff/STATUS.md": {
       "role": "index",
-      "sha256": "e84ab252c2a4889305d5b9afbeece72929c891bee491663887065accc46c4b22",
-      "size": 327965,
-      "normalized_sha256": "e84ab252c2a4889305d5b9afbeece72929c891bee491663887065accc46c4b22"
+      "sha256": "5cfadea590ae82835fd69aa99bb2ecf5c8e66e6d501f398aba2043a3ab2b5a93",
+      "size": 328180,
+      "normalized_sha256": "5cfadea590ae82835fd69aa99bb2ecf5c8e66e6d501f398aba2043a3ab2b5a93"
     },
     "docs/handoff/accounts-verification.md": {
       "role": "index",
@@ -6041,9 +6041,9 @@
     },
     "docs/handoff/optimization-todo.md": {
       "role": "index",
-      "sha256": "d40786adf24365111d68091282e131c78d57c34dbbc1ba103702f1c28d2b278a",
-      "size": 11607,
-      "normalized_sha256": "d40786adf24365111d68091282e131c78d57c34dbbc1ba103702f1c28d2b278a"
+      "sha256": "8c919406803e63938e3a3935a5b7ec5c2413886c670513a0cb1e08094c1eb657",
+      "size": 11713,
+      "normalized_sha256": "8c919406803e63938e3a3935a5b7ec5c2413886c670513a0cb1e08094c1eb657"
     },
     "docs/handoff/original-site-ui-audit.md": {
       "role": "index",
@@ -7338,9 +7338,9 @@
     },
     "tests/test_auth.py": {
       "role": "observe",
-      "sha256": "3932ecd8dffedae2774dcaf6b8889b6dc28c74ee16276860a62cae48665c8904",
-      "size": 25230,
-      "normalized_sha256": "3932ecd8dffedae2774dcaf6b8889b6dc28c74ee16276860a62cae48665c8904"
+      "sha256": "bd7b76bb9d9bac3c5591a1f31f604dca8a1513d098a40c4889545f5bca92b061",
+      "size": 28317,
+      "normalized_sha256": "bd7b76bb9d9bac3c5591a1f31f604dca8a1513d098a40c4889545f5bca92b061"
     },
     "tests/test_auth_http_processes.py": {
       "role": "observe",
@@ -7902,9 +7902,9 @@
     },
     "tools/export_auth_contract.py": {
       "role": "index",
-      "sha256": "65e0064b277d5fd596138d197c2e971901da32c425e0df5b89b3ca18c87ca14b",
-      "size": 5000,
-      "normalized_sha256": "65e0064b277d5fd596138d197c2e971901da32c425e0df5b89b3ca18c87ca14b"
+      "sha256": "27b2b551fd54a59ad0ac677c8e62126e844920b44de5e462399548152c98c135",
+      "size": 5002,
+      "normalized_sha256": "27b2b551fd54a59ad0ac677c8e62126e844920b44de5e462399548152c98c135"
     },
     "tools/export_captcha_contract.py": {
       "role": "index",
@@ -7938,9 +7938,9 @@
     },
     "tools/export_contracts.py": {
       "role": "index",
-      "sha256": "3977a74cf91b9ca0f39ed53ae4ac3e6fa3e92760739d4ae9d790cee3ac8e7cae",
+      "sha256": "9650d4c6cbc63f4a54857f17bf56e9b17e21cee25cba1e1a133c614ddb7646e1",
       "size": 1182,
-      "normalized_sha256": "3977a74cf91b9ca0f39ed53ae4ac3e6fa3e92760739d4ae9d790cee3ac8e7cae"
+      "normalized_sha256": "9650d4c6cbc63f4a54857f17bf56e9b17e21cee25cba1e1a133c614ddb7646e1"
     },
     "tools/export_glossary_contract.py": {
       "role": "index",

@@ -10,7 +10,7 @@ from app.modules.auth.schemas import AuthContract
 def build_schema() -> dict[str, Any]:
     schema = AuthContract.model_json_schema()
     schema["$schema"] = "http://json-schema.org/draft-07/schema#"
-    schema["x-everunfold-contract-version"] = "0.7.0"
+    schema["x-everunfold-contract-version"] = "0.8.0"
     schema["x-everunfold-csrf-header"] = "X-CSRF-Token"
     schema["x-everunfold-credentials"] = "include"
     schema["x-everunfold-operations"] = [
@@ -104,7 +104,7 @@ def build_schema() -> dict[str, Any]:
             "name": "activateTwoFactor",
             "path": "/v1/account/two-factor/activate",
             "method": "POST",
-            "input": "second_factor",
+            "input": "two_factor_code",
             "response": "two_factor_activated",
             "csrf": True,
         },

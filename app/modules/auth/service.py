@@ -30,6 +30,8 @@ from app.modules.auth.security import (
     verify_password,
 )
 
+REMEMBERED_SESSION_LIFETIME = timedelta(days=30)
+
 
 class AuthFailure(Exception):
     def __init__(
@@ -76,14 +78,20 @@ class AuthService:
             expires_at=record.expires_at,
         )
 
-    def _new(self, now: datetime, user: User | None = None) -> tuple[BrowserSession, str]:
+    def _new(
+        self, now: datetime, user: User | None = None, *, remember_me: bool = False
+    ) -> tuple[BrowserSession, str]:
         token = new_session_token()
-        ttl = self.config.session_seconds if user else self.config.pre_session_seconds
+        lifetime = timedelta(
+            seconds=self.config.session_seconds if user else self.config.pre_session_seconds
+        )
+        if user is not None and remember_me:
+            lifetime = REMEMBERED_SESSION_LIFETIME
         record = BrowserSession(
             token_hash=token_digest(token),
             user_id=user.id if user else None,
             created_at=now,
-            expires_at=now + timedelta(seconds=ttl),
+            expires_at=now + lifetime,
         )
         self.session.add(record)
         return record, token
@@ -188,6 +196,8 @@ class AuthService:
         username: str,
         password: str,
         peer: str,
+        *,
+        remember_me: bool = False,
     ) -> SessionResult:
         record, current = await self._write_session(raw_token, supplied_csrf)
         if current is not None:
@@ -261,7 +271,7 @@ class AuthService:
             await self.session.commit()
             return result
         await self.session.delete(record)
-        new_record, token = self._new(now, user)
+        new_record, token = self._new(now, user, remember_me=remember_me)
         self.session.add(AuthAuditEvent(action="login", user_id=user.id, created_at=now))
         result = SessionResult(self._state(new_record, token, user), token)
         await self.session.commit()
