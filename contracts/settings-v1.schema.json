@@ -357,6 +357,46 @@
       "title": "BackendPluginInfo",
       "type": "object"
     },
+    "BrowserOriginSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_origins": {
+          "items": {
+            "maxLength": 512,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Allowed Origins",
+          "type": "array"
+        },
+        "revision": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "deployment_origins": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Deployment Origins",
+          "type": "array"
+        },
+        "node_origins": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Node Origins",
+          "type": "array"
+        }
+      },
+      "required": [
+        "deployment_origins",
+        "node_origins"
+      ],
+      "title": "BrowserOriginSettings",
+      "type": "object"
+    },
     "CacheClearReceipt": {
       "additionalProperties": false,
       "properties": {
@@ -1694,6 +1734,11 @@
         },
         "info": {
           "$ref": "#/$defs/FontInfo"
+        },
+        "preview_path": {
+          "default": "",
+          "title": "Preview Path",
+          "type": "string"
         },
         "css_family": {
           "title": "Css Family",
@@ -6125,6 +6170,34 @@
       "title": "PublicResponse[ActivePluginContributions]",
       "type": "object"
     },
+    "PublicResponse_BrowserOriginSettings_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/BrowserOriginSettings"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[BrowserOriginSettings]",
+      "type": "object"
+    },
     "PublicResponse_CacheClearReceipt_": {
       "additionalProperties": false,
       "properties": {
@@ -8858,6 +8931,30 @@
       "title": "RuntimeRun",
       "type": "object"
     },
+    "SaveBrowserOrigins": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_origins": {
+          "items": {
+            "maxLength": 512,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Allowed Origins",
+          "type": "array"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "expected_revision"
+      ],
+      "title": "SaveBrowserOrigins",
+      "type": "object"
+    },
     "SaveCdnSettings": {
       "additionalProperties": false,
       "properties": {
@@ -11470,6 +11567,12 @@
     "save_settings": {
       "$ref": "#/$defs/SaveSettings"
     },
+    "cors_settings": {
+      "$ref": "#/$defs/PublicResponse_BrowserOriginSettings_"
+    },
+    "save_cors_settings": {
+      "$ref": "#/$defs/SaveBrowserOrigins"
+    },
     "cdn_settings": {
       "$ref": "#/$defs/PublicResponse_CdnState_"
     },
@@ -11656,6 +11759,8 @@
     "icon",
     "settings",
     "save_settings",
+    "cors_settings",
+    "save_cors_settings",
     "cdn_settings",
     "save_cdn_settings",
     "media_mirror_settings",
@@ -11703,7 +11808,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.76.0",
+  "x-everunfold-contract-version": "1.77.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
@@ -11808,6 +11913,19 @@
       "method": "PATCH",
       "input": "node_plugin_change",
       "response": "policy"
+    },
+    {
+      "name": "readBrowserOrigins",
+      "path": "/v1/admin/settings/cors",
+      "method": "GET",
+      "response": "cors_settings"
+    },
+    {
+      "name": "saveBrowserOrigins",
+      "path": "/v1/admin/settings/cors",
+      "method": "PATCH",
+      "input": "save_cors_settings",
+      "response": "cors_settings"
     },
     {
       "name": "readCdnSettings",

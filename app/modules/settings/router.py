@@ -14,8 +14,18 @@ from app.modules.auth.router import auth_runtime, cookie
 from app.modules.auth.service import AuthFailure, AuthService
 from app.modules.comments.discussion import save_discussion_settings, settings_from_data
 from app.modules.comments.discussion_schema import DiscussionSettings
+from app.modules.settings.browser_origins import node_origins
 from app.modules.settings.cdn import require_cdn_admin, save_cdn
 from app.modules.settings.cdn_schemas import CdnState, SaveCdnSettings, configured_cdn
+from app.modules.settings.cors_settings import (
+    STORE_KEY as CORS_KEY,
+)
+from app.modules.settings.cors_settings import (
+    BrowserOriginSettings,
+    BrowserOriginState,
+    SaveBrowserOrigins,
+    configured_origins,
+)
 from app.modules.settings.media_mirror import (
     read_media_mirror,
     read_media_mirror_progress,
@@ -32,8 +42,9 @@ from app.modules.settings.media_mirror_schemas import (
     StartMediaMirrorFullSync,
     SyncMediaMirror,
 )
+from app.modules.settings.models import SettingsAudit
 from app.modules.settings.navigation import navigation_resources
-from app.modules.settings.node_registry import NodeId
+from app.modules.settings.node_registry import NodeId, registry_record
 from app.modules.settings.page_injection_schemas import (
     PageInjectionRules,
     PageInjectionState,
@@ -87,6 +98,51 @@ PRIVATE_RULES = {"Cache-Control": "private, no-store"}
 def require_site_admin(ctx: Authorized) -> None:
     if ctx.actor.role != "admin" or ctx.actor.auth_method != "session":
         raise AuthFailure(403, 40364, "仅限通过浏览器登录的站点管理员")
+
+
+async def cors_settings_view(ctx: Access, policy: BrowserOriginState) -> BrowserOriginSettings:
+    config = ctx.service.config.cors
+    nodes = await registry_record(ctx.service.session) if config.use_frontend_registry else None
+    return BrowserOriginSettings(
+        **policy.model_dump(),
+        deployment_origins=config.allowed_origins,
+        node_origins=node_origins(nodes),
+    )
+
+
+@router.get("/settings/cors", response_model=PublicResponse[BrowserOriginSettings])
+async def get_browser_origins(ctx: Authorized) -> JSONResponseSuccess:
+    require_site_admin(ctx)
+    policy = configured_origins((await ctx.service.site()).data)
+    return JSONResponseSuccess(data=await cors_settings_view(ctx, policy), headers=PRIVATE_RULES)
+
+
+@router.patch("/settings/cors", response_model=PublicResponse[BrowserOriginSettings])
+async def update_browser_origins(
+    change: SaveBrowserOrigins, ctx: Authorized
+) -> JSONResponseSuccess:
+    require_site_admin(ctx)
+    record = await ctx.service.site(locked=True)
+    previous = configured_origins(record.data)
+    if previous.revision != change.expected_revision:
+        raise AuthFailure(409, 40920, "跨域设置已更改，请重新读取后再保存")
+    policy = previous
+    if previous.allowed_origins != change.allowed_origins:
+        policy = BrowserOriginState(
+            revision=previous.revision + 1, allowed_origins=change.allowed_origins
+        )
+        record.data = {**record.data, CORS_KEY: policy.model_dump()}
+        ctx.service.session.add(
+            SettingsAudit(
+                user_id=ctx.actor.id,
+                resource="browser-cors",
+                revision=policy.revision,
+                changes={"before": previous.allowed_origins, "after": policy.allowed_origins},
+            )
+        )
+    view = await cors_settings_view(ctx, policy)
+    await ctx.service.session.commit()
+    return JSONResponseSuccess(data=view, headers=PRIVATE_RULES)
 
 
 @router.get("/settings/cdn", response_model=PublicResponse[CdnState])

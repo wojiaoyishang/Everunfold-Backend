@@ -274,6 +274,8 @@ class WorkspaceGateway:
             )
         ) and method not in {"GET", "HEAD"}:
             api = False
+        if path == "/v1/admin/settings/cors" and method != "GET":
+            api = False
         if path.startswith("/v1/admin/frontend-nodes/"):
             key = path.split("/")[4]
             api = (key in {"presence", "query-cache"} and method == "GET") or (

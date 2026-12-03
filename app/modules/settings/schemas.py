@@ -57,6 +57,7 @@ from app.modules.settings.cache_schemas import (
     CacheReceiverTarget,
 )
 from app.modules.settings.cdn_schemas import CdnPublic, CdnState, SaveCdnSettings
+from app.modules.settings.cors_settings import BrowserOriginSettings, SaveBrowserOrigins
 from app.modules.settings.extensions_schemas import (
     ActivePluginContributions,
     ExtensionCatalog,
@@ -702,6 +703,8 @@ class SettingsContract(PublicModel):
     icon: PublicResponse[IconAsset]
     settings: PublicResponse[SettingsState]
     save_settings: SaveSettings
+    cors_settings: PublicResponse[BrowserOriginSettings]
+    save_cors_settings: SaveBrowserOrigins
     cdn_settings: PublicResponse[CdnState]
     save_cdn_settings: SaveCdnSettings
     media_mirror_settings: PublicResponse[MediaMirrorLegacySettingsState]

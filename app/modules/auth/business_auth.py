@@ -164,6 +164,7 @@ def route_permission(path: str, method: str, body: dict[str, object]) -> tuple[s
     if path in {
         "/v1/admin/content/cache",
         "/v1/admin/settings/cdn",
+        "/v1/admin/settings/cors",
         "/v1/admin/settings/discussion",
         "/v1/admin/settings/media-mirror",
         "/v1/admin/frontend-nodes/{node_id}/media-mirror/progress",

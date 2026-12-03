@@ -20,6 +20,7 @@ from app.modules.media.upload_schemas import DEFAULT_UPLOAD_LIMITS
 
 class FontAsset(IconAsset):
     info: FontInfo
+    preview_path: str = ""
     css_family: str
 
 
@@ -82,6 +83,7 @@ def font_dto(asset: MediaAsset, settings: Settings) -> FontAsset:
         mime=asset.mime,
         size=asset.size,
         created_at=asset.created_at,
+        preview_path="/media/" + asset.object_key,
         info=FontInfo.model_validate(asset.font_info),
         css_family="ef-font-" + str(asset.id),
     )

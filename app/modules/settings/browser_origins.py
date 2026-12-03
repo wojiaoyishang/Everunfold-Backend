@@ -2,11 +2,15 @@
 
 from urllib.parse import urlsplit
 
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.runtime import Runtime
+from app.modules.content.models import SiteSettings
+from app.modules.settings.cors_settings import STORE_KEY
+from app.modules.settings.models import FrontendNodeRegistry
 from app.modules.settings.node_registry import registry_directory, registry_record
 
 
@@ -20,7 +24,7 @@ class ManagedBrowserOrigins:
         )
         if origin and str(scope.get("path", "")).startswith(("/v1/", "/ws/", "/media/")):
             runtime: Runtime | None = getattr(scope["app"].state, "runtime", None)
-            if runtime and runtime.settings.cors.use_frontend_registry:
+            if runtime:
                 settings = runtime.settings
                 if origin not in settings.cors.allowed_origins and await is_managed_origin(
                     runtime, origin
@@ -32,15 +36,28 @@ class ManagedBrowserOrigins:
 async def is_managed_origin(runtime: Runtime, origin: str) -> bool:
     try:
         async with runtime.database.session_factory() as session:
-            record = await registry_record(session)
-            if record is None:
-                return False
-            return any(
-                node.enabled and bool(node.base_url) and canonical_origin(node.base_url) == origin
-                for node in registry_directory(record).targets.values()
+            if runtime.settings.cors.use_frontend_registry and origin in node_origins(
+                await registry_record(session)
+            ):
+                return True
+            origins = await session.scalar(
+                select(SiteSettings.data[STORE_KEY]["allowed_origins"]).where(SiteSettings.id == 1)
             )
+            return isinstance(origins, list) and origin in origins
     except (SQLAlchemyError, OSError, ValueError):
         return False
+
+
+def node_origins(record: FrontendNodeRegistry | None) -> list[str]:
+    if not record:
+        return []
+    return sorted(
+        {
+            canonical_origin(node.base_url)
+            for node in registry_directory(record).targets.values()
+            if node.enabled and node.base_url
+        }
+    )
 
 
 def canonical_origin(url: str) -> str:

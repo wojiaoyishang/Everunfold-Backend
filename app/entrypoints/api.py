@@ -146,7 +146,7 @@ def create_app(
         BusinessCORSMiddleware,
         allowed_origins=resolved.cors.allowed_origins if resolved else [],
     )
-    if resolved and resolved.cors.use_frontend_registry:
+    if resolved:
         application.add_middleware(ManagedBrowserOrigins)
     application.add_middleware(LocaleMiddleware)
     application.add_middleware(ErrorResponseMiddleware)

@@ -11,7 +11,7 @@ from app.modules.settings.schemas import SettingsContract
 def build_schema() -> dict[str, Any]:
     schema = SettingsContract.model_json_schema()
     schema["$schema"] = "http://json-schema.org/draft-07/schema#"
-    schema["x-everunfold-contract-version"] = "1.76.0"
+    schema["x-everunfold-contract-version"] = "1.77.0"
     schema["x-everunfold-language-regions"] = LANGUAGE_REGIONS
     schema["x-everunfold-operations"] = [
         {
@@ -83,6 +83,19 @@ def build_schema() -> dict[str, Any]:
             "method": "PATCH",
             "input": "node_plugin_change",
             "response": "policy",
+        },
+        {
+            "name": "readBrowserOrigins",
+            "path": "/v1/admin/settings/cors",
+            "method": "GET",
+            "response": "cors_settings",
+        },
+        {
+            "name": "saveBrowserOrigins",
+            "path": "/v1/admin/settings/cors",
+            "method": "PATCH",
+            "input": "save_cors_settings",
+            "response": "cors_settings",
         },
         {
             "name": "readCdnSettings",
