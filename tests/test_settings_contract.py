@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from app.core.config import Settings
 from app.modules.content.schemas import SiteDTO
 from app.modules.settings.defaults import public_settings, stored_settings
 from app.modules.settings.extensions_schemas import InstalledTheme
@@ -463,3 +464,89 @@ def test_wheel_scroll_preferences_round_trip_and_reject_invalid_values() -> None
     ):
         with pytest.raises(ValidationError):
             ThemePreferences.model_validate({"wheel_scroll": invalid})
+
+
+@pytest.mark.anyio
+async def test_home_excerpt_font_uses_validated_media(
+    disposable_postgres: str,
+    test_settings: Settings,
+) -> None:
+    from uuid import uuid4
+
+    from app.core.database import Database
+    from app.modules.auth.service import AuthFailure
+    from app.modules.media.models import MediaAsset
+    from app.modules.settings.models import TranslationOverride
+    from app.modules.settings.service import SettingsService
+
+    assert "excerpt_font" not in public_settings({}).theme.feed.model_dump()
+    database = Database(disposable_postgres)
+    try:
+        async with database.engine.begin() as connection:
+            await connection.run_sync(MediaAsset.__table__.create)
+            await connection.run_sync(TranslationOverride.__table__.create)
+        font_id, image_id = uuid4(), uuid4()
+        async with database.session() as session:
+            for asset_id, mime, ext, info in (
+                (
+                    font_id,
+                    "font/woff2",
+                    "woff2",
+                    {
+                        "family": "Example",
+                        "format": "woff2",
+                        "style": "normal",
+                        "weight_min": 400,
+                        "weight_max": 400,
+                    },
+                ),
+                (image_id, "image/png", "png", None),
+            ):
+                session.add(
+                    MediaAsset(
+                        id=asset_id,
+                        filename=f"example.{ext}",
+                        uploader_id=uuid4(),
+                        mime=mime,
+                        size=1,
+                        sha256="0" * 64,
+                        object_key=f"2026/12/{asset_id}/original.{ext}",
+                        status="ready",
+                        font_info=info,
+                    )
+                )
+            await session.commit()
+            service = SettingsService(session, test_settings)
+            value = public_settings(
+                {
+                    "theme_options": {
+                        "argon": {
+                            "feed": {
+                                "excerpt_font": {
+                                    "font_media_id": f"media:{font_id}",
+                                    "font_url": "https://incorrect.test/asset.woff2",
+                                }
+                            }
+                        },
+                        "paper": {},
+                    }
+                }
+            )
+            resolved = await service.resolve(value)
+            excerpt = resolved.theme.feed.excerpt_font
+            assert excerpt and excerpt.font_info and excerpt.font_info.family == "Example"
+            assert (
+                excerpt.font_url
+                == test_settings.media_base_url + f"/2026/12/{font_id}/original.woff2"
+            )
+            assert not resolved.theme.font_media_id
+            assert resolved.theme_options["paper"].feed.excerpt_font is None
+            assert public_settings(stored_settings({}, resolved)).theme.feed.excerpt_font == excerpt
+
+            selected = value.theme_options["argon"].feed.excerpt_font
+            assert selected is not None
+            selected.font_media_id = f"media:{image_id}"
+            with pytest.raises(AuthFailure, match="资源类型不匹配"):
+                await service.resolve(value)
+    finally:
+        await database.close()
