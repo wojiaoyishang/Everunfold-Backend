@@ -73,13 +73,18 @@ class SettingsService:
             if item.icon.startswith("media:"):
                 icons.add(item.icon)
             pending.extend(item.children)
+        fonts = [
+            font
+            for profile in profiles.values()
+            for font in (profile, profile.code, profile.feed.excerpt_font)
+            if font is not None
+        ]
         for reference, kind in [
             (value.site.avatar_media_id, "image"),
             (value.site.icon_media_id, "image"),
             *[(profile.author_avatar_media_id, "image") for profile in profiles.values()],
             *[(profile.header_logo_media_id, "image") for profile in profiles.values()],
-            *[(profile.font_media_id, "font") for profile in profiles.values()],
-            *[(profile.code.font_media_id, "font") for profile in profiles.values()],
+            *((font.font_media_id, "font") for font in fonts),
             *[(profile.background_media_id, "image") for profile in profiles.values()],
             *[(profile.background_video_media_id, "video") for profile in profiles.values()],
         ]:
@@ -89,22 +94,22 @@ class SettingsService:
                 references[reference] = kind
         urls = await service.resolve_resources(references)
         site = value.site.model_copy()
+        for font in fonts:
+            font.font_url = ""
+            font.font_info = None
+            if not font.font_media_id:
+                continue
+            from uuid import UUID
+
+            from app.modules.media.models import MediaAsset
+            from app.modules.media.schemas import FontInfo
+
+            asset = await self.session.get(MediaAsset, UUID(font.font_media_id[6:]))
+            if asset is None or asset.font_info is None:
+                raise AuthFailure(422, 42234, "请选择有效的字体")
+            font.font_url = urls[font.font_media_id]
+            font.font_info = FontInfo.model_validate(asset.font_info)
         for profile in profiles.values():
-            for font in (profile, profile.code):
-                font.font_url = ""
-                font.font_info = None
-                if not font.font_media_id:
-                    continue
-                from uuid import UUID
-
-                from app.modules.media.models import MediaAsset
-                from app.modules.media.schemas import FontInfo
-
-                asset = await self.session.get(MediaAsset, UUID(font.font_media_id[6:]))
-                if asset is None or asset.font_info is None:
-                    raise AuthFailure(422, 42234, "请选择有效的字体")
-                font.font_url = urls[font.font_media_id]
-                font.font_info = FontInfo.model_validate(asset.font_info)
             if profile.background_media_id:
                 profile.background_url = urls[profile.background_media_id]
             if profile.background_video_media_id:

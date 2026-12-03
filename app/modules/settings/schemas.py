@@ -364,7 +364,16 @@ class ArticleDisplayPreferences(SettingsModel):
     toc_numbered: bool = False
 
 
+class FeedExcerptFont(SettingsModel):
+    font_media_id: str = Field(default="", pattern=MediaReference)
+    font_url: str = Field(default="", max_length=2048)
+    font_info: FontInfo | None = None
+
+
 class FeedPreferences(SettingsModel):
+    excerpt_font: FeedExcerptFont | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     default_type: Literal["all", "article", "shuoshuo"] = "all"
     page_size: int = Field(default=10, ge=1, le=30)
     layout: Literal["list", "grid", "masonry"] = "list"

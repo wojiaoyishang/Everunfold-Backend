@@ -1647,9 +1647,50 @@
       "title": "ExtensionUsageQuery",
       "type": "object"
     },
+    "FeedExcerptFont": {
+      "additionalProperties": false,
+      "properties": {
+        "font_media_id": {
+          "default": "",
+          "pattern": "^(?:|media:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
+          "title": "Font Media Id",
+          "type": "string"
+        },
+        "font_url": {
+          "default": "",
+          "maxLength": 2048,
+          "title": "Font Url",
+          "type": "string"
+        },
+        "font_info": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FontInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "FeedExcerptFont",
+      "type": "object"
+    },
     "FeedPreferences": {
       "additionalProperties": false,
       "properties": {
+        "excerpt_font": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedExcerptFont"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "default_type": {
           "default": "all",
           "enum": [
@@ -11808,7 +11849,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.77.0",
+  "x-everunfold-contract-version": "1.78.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
