@@ -679,3 +679,173 @@ asyncio.run(run())
     # across new processes may perform only two further password checks in this window.
     processes = [start("wrong") for _ in range(3)]
     assert sorted(result(process)["status"] for process in processes) == [401, 401, 429]
+
+
+def test_login_guard_counts_credentials_and_releases_without_locking_accounts(
+    auth_client: tuple[TestClient, Settings, str, str],
+) -> None:
+    admin, settings, name, _ = auth_client
+    signed_in = login(admin, name)
+    manager = {"Origin": ORIGIN, "X-CSRF-Token": signed_in["csrf_token"]}
+    access = "/v1/admin/access/settings"
+    bans = "/v1/admin/access/login-bans"
+    state = admin.get(access).json()["data"]
+    initial_policy = state["login_guard"]
+    policy = {"enabled": True, "max_failures": 2, "window_minutes": 10, "ban_minutes": 15}
+    body = {"expected_revision": state["revision"], "login_guard": policy}
+    assert admin.patch(access, json=body, headers=manager).status_code == 200
+    address = f"2001:db8::{int(uuid4().hex[:4], 16):x}"
+    try:
+        with TestClient(create_app(settings), client=(address, 40000)) as visitor:
+            guest = visitor.get("/v1/auth/session").json()["data"]
+            headers = {
+                "Origin": ORIGIN,
+                "X-CSRF-Token": guest["csrf_token"],
+                "X-Forwarded-For": "192.0.2.99",
+            }
+
+            def attempt(username: str, password: str = "incorrect") -> Any:
+                return visitor.post(
+                    "/v1/auth/login",
+                    json={"username": username, "password": password},
+                    headers=headers,
+                )
+
+            assert visitor.get(bans).status_code == 401
+            assert (
+                visitor.post(
+                    "/v1/auth/login",
+                    json={"username": name, "password": "123456"},
+                    headers={"Origin": ORIGIN},
+                ).status_code
+                == 403
+            )
+            assert attempt("absent_" + uuid4().hex).status_code == 401
+            assert not admin.get(bans).json()["data"]["items"]
+            blocked = attempt("absent_" + uuid4().hex)
+            assert blocked.status_code == 429 and blocked.json()["code"] == 42979
+            assert 0 < int(blocked.headers["retry-after"]) <= 900
+            assert attempt(name, "123456").status_code == 429
+            ban = admin.get(bans).json()["data"]["items"]
+            assert len(ban) == 1 and ban[0]["address"] == address
+            with TestClient(create_app(settings), client=("192.0.2.7", 40000)) as other:
+                assert login(other, name)["authenticated"]
+            assert (
+                admin.post(
+                    bans + "/release", json={"address": address}, headers={"Origin": ORIGIN}
+                ).status_code
+                == 403
+            )
+            released = admin.post(bans + "/release", json={"address": address}, headers=manager)
+            assert released.status_code == 200 and not released.json()["data"]["items"]
+            assert attempt(name, "123456").status_code == 200
+    finally:
+        revision = admin.get(access).json()["data"]["revision"]
+        assert (
+            admin.patch(
+                access,
+                json={"expected_revision": revision, "login_guard": initial_policy},
+                headers=manager,
+            ).status_code
+            == 200
+        )
+
+
+def test_login_guard_rolling_window_expiry_and_concurrent_workers(
+    auth_client: tuple[TestClient, Settings, str, str],
+) -> None:
+    from app.core.runtime import Runtime
+    from app.modules.auth.accounts_schemas import LoginGuardPolicy
+    from app.modules.auth.login_guard import LoginBans
+    from app.modules.auth.service import AuthFailure
+
+    _, settings, _, _ = auth_client
+
+    async def exercise() -> None:
+        runtime = Runtime.create(settings)
+        epoch = uuid4().int
+        a, b = LoginBans(runtime, epoch), LoginBans(runtime, epoch)
+        ip = "192.0.2.12"
+        policy = LoginGuardPolicy(enabled=True, max_failures=3, window_minutes=1, ban_minutes=1)
+        try:
+            await runtime.redis.zadd(a.failures(ip), {"expired": 1})
+            await a.failed(ip, policy)
+            assert await runtime.redis.zcard(a.failures(ip)) == 1
+            outcomes = await asyncio.gather(
+                a.failed(ip, policy), b.failed(ip, policy), return_exceptions=True
+            )
+            assert sum(isinstance(outcome, AuthFailure) for outcome in outcomes) == 1
+            with pytest.raises(AuthFailure) as blocked:
+                await b.check(ip)
+            assert blocked.value.code == 42979
+            until = await runtime.redis.zscore(a.bans, ip)
+            with pytest.raises(AuthFailure):
+                await a.failed(ip, policy)
+            assert await runtime.redis.zscore(a.bans, ip) == until
+            await runtime.redis.zadd(a.bans, {ip: 1})
+            await b.check(ip)
+            assert (await a.listing()).total == 0
+        finally:
+            await runtime.redis.delete(a.bans, a.failures(ip))
+            await runtime.close()
+
+    asyncio.run(exercise())
+
+
+def test_login_guard_counts_active_second_factor_failures_only(
+    auth_client: tuple[TestClient, Settings, str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin, settings, name, _ = auth_client
+    monkeypatch.setenv(settings.auth.totp_master_key_env, "t" * 43)
+    actor = login(admin, name)
+    manager = {"Origin": ORIGIN, "X-CSRF-Token": actor["csrf_token"]}
+    setup = admin.post(
+        "/v1/account/two-factor/setup", json={"current_password": "123456"}, headers=manager
+    )
+    code = totp(setup.json()["data"]["secret"], int(datetime.now(UTC).timestamp()) // 30)
+    activated = admin.post("/v1/account/two-factor/activate", json={"code": code}, headers=manager)
+    recovery = activated.json()["data"]["recovery_codes"][0]
+    endpoint = "/v1/admin/access/settings"
+    state = admin.get(endpoint).json()["data"]
+
+    def save(enabled: bool) -> None:
+        revision = admin.get(endpoint).json()["data"]["revision"]
+        guard = (
+            {**state["login_guard"], "enabled": True, "max_failures": 2}
+            if enabled
+            else state["login_guard"]
+        )
+        assert (
+            admin.patch(
+                endpoint,
+                json={"expected_revision": revision, "login_guard": guard},
+                headers=manager,
+            ).status_code
+            == 200
+        )
+
+    save(True)
+    try:
+        with TestClient(create_app(settings), client=("198.51.100.87", 40000)) as visitor:
+            step = "/v1/auth/login/second-factor"
+            guest = visitor.get("/v1/auth/session").json()["data"]
+            headers = {"Origin": ORIGIN, "X-CSRF-Token": guest["csrf_token"]}
+            for _ in range(2):
+                assert (
+                    visitor.post(step, json={"code": "not-valid"}, headers=headers).status_code
+                    == 401
+                )
+            pending = login(visitor, name)
+            assert pending["mfa_required"]
+            headers["X-CSRF-Token"] = pending["csrf_token"]
+            for status in (401, 429):
+                assert (
+                    visitor.post(step, json={"code": "not-valid"}, headers=headers).status_code
+                    == status
+                )
+            assert visitor.post(step, json={"code": recovery}, headers=headers).status_code == 429
+            save(False)
+            save(True)
+            assert visitor.post(step, json={"code": recovery}, headers=headers).status_code == 200
+    finally:
+        save(False)

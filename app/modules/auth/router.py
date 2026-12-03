@@ -77,21 +77,23 @@ async def read_session(request: Request, service: Service) -> JSONResponseSucces
 
 @router.post("/auth/login", response_model=PublicResponse[AuthSessionState])
 async def login(payload: LoginInput, request: Request, service: Service) -> JSONResponseSuccess:
+    from app.modules.auth.login_guard import guard_login
     from app.modules.captcha.service import CaptchaService, guard
 
     mark_login_identifier(payload.username)
-    permit = await CaptchaService(auth_runtime(request), peer(request)).enforce(
-        "login", None, payload.captcha
-    )
-    await guard(service.session, permit)
-    result = await service.login(
-        cookie(request),
-        request.headers.get("X-CSRF-Token"),
-        payload.username,
-        payload.password,
-        peer(request),
-        remember_me=payload.remember_me,
-    )
+    async with guard_login(request, service.session, auth_runtime(request)):
+        permit = await CaptchaService(auth_runtime(request), peer(request)).enforce(
+            "login", None, payload.captcha
+        )
+        await guard(service.session, permit)
+        result = await service.login(
+            cookie(request),
+            request.headers.get("X-CSRF-Token"),
+            payload.username,
+            payload.password,
+            peer(request),
+            remember_me=payload.remember_me,
+        )
     if result.state.mfa_required:
         mark_committed(BusinessEvent("login", "challenge", stage="password"))
     elif result.state.authenticated:
@@ -110,14 +112,16 @@ async def logout(request: Request, service: Service) -> JSONResponseSuccess:
 async def complete_second_factor(
     payload: TwoFactorLogin, request: Request, service: Service
 ) -> JSONResponseSuccess:
+    from app.modules.auth.login_guard import guard_login
     from app.modules.auth.two_factor_service import TwoFactorService
 
-    result = await TwoFactorService(service).complete_login(
-        cookie(request),
-        request.headers.get("X-CSRF-Token"),
-        payload.code,
-        remember_me=payload.remember_me,
-    )
+    async with guard_login(request, service.session, auth_runtime(request)):
+        result = await TwoFactorService(service).complete_login(
+            cookie(request),
+            request.headers.get("X-CSRF-Token"),
+            payload.code,
+            remember_me=payload.remember_me,
+        )
     if result.state.authenticated:
         mark_committed(BusinessEvent("login", "success", stage="second_factor"))
     return cookie_response(result, request)

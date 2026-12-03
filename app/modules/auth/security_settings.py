@@ -11,6 +11,7 @@ from app.modules.auth.accounts_schemas import (
     AccessSenderOption,
     AccessSettingsInput,
     AccessSettingsState,
+    LoginGuardPolicy,
 )
 from app.modules.auth.registration_schemas import RegistrationMode
 from app.modules.auth.service import AuthFailure
@@ -25,6 +26,16 @@ from app.modules.settings.models import SettingsAudit
 from app.modules.settings.service import SettingsService
 
 ACCESS_KEY = "_access_private"
+
+
+def login_guard_settings(private: dict[str, Any]) -> tuple[LoginGuardPolicy, int]:
+    policy = private.get("login_guard") or {
+        "enabled": False,
+        "max_failures": 5,
+        "window_minutes": 10,
+        "ban_minutes": 15,
+    }
+    return LoginGuardPolicy.model_validate(policy), private.get("login_guard_epoch", 0)
 
 
 def registration_mode(data: dict[str, Any]) -> RegistrationMode:
@@ -61,6 +72,7 @@ def access_state(data: dict[str, Any]) -> AccessSettingsState:
     return AccessSettingsState(
         revision=captcha.revision,
         login_captcha=captcha.rules.login,
+        login_guard=login_guard_settings(data.get(ACCESS_KEY, {}))[0],
         registration_mode=registration_mode(data),
         password_recovery_enabled=recovery_policy(data)[0],
         registration_captcha=captcha.rules.registration,
@@ -105,11 +117,15 @@ async def save_access_settings(
         captcha.rules.registration = payload.registration_captcha
     if payload.email_verification_captcha is not None:
         captcha.rules.email_verification = payload.email_verification_captcha
+    previous_guard, guard_epoch = login_guard_settings(site.data.get(ACCESS_KEY, {}))
+    guard = payload.login_guard or previous_guard
     site.data = {
         **site.data,
         CONFIG_KEY: captcha.model_dump(mode="json"),
         ACCESS_KEY: {
             **site.data.get(ACCESS_KEY, {}),
+            "login_guard": guard.model_dump(),
+            "login_guard_epoch": guard_epoch + int(guard.enabled != previous_guard.enabled),
             "mail_profile_id": (
                 (str(sender) if sender else None)
                 if updates_sender

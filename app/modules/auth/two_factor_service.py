@@ -26,7 +26,7 @@ from app.modules.auth.models import (
     User,
 )
 from app.modules.auth.security import token_digest
-from app.modules.auth.service import AuthFailure, AuthService, SessionResult
+from app.modules.auth.service import AuthFailure, AuthService, InvalidLoginCredential, SessionResult
 from app.modules.auth.two_factor_schemas import TwoFactorActivated, TwoFactorSetup, TwoFactorState
 from app.modules.notifications.catalog import (
     TWO_FACTOR_DISABLED,
@@ -252,7 +252,7 @@ class TwoFactorService:
         codes_remaining = len(credential.recovery_hashes)
         if not self._verify(credential, code, allow_recovery=True):
             await self.session.commit()
-            raise AuthFailure(401, 40177, "验证码或恢复码不正确")
+            raise InvalidLoginCredential(401, 40177, "验证码或恢复码不正确")
         await self.session.delete(row)
         await self.session.flush()
         await self.session.delete(record)

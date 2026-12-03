@@ -11,7 +11,7 @@ from app.modules.auth.accounts_schemas import AccountContract
 def build_schema() -> dict[str, Any]:
     schema = AccountContract.model_json_schema()
     schema["$schema"] = "http://json-schema.org/draft-07/schema#"
-    schema["x-everunfold-contract-version"] = "1.13.0"
+    schema["x-everunfold-contract-version"] = "1.14.0"
     schema["x-everunfold-csrf-header"] = "X-CSRF-Token"
     schema["x-everunfold-credentials"] = "include"
     operations: list[dict[str, Any]] = []
@@ -122,6 +122,14 @@ def build_schema() -> dict[str, Any]:
         ("readAccountProfile", "/v1/account/profile", "GET", "profile", None),
         ("saveAccountProfile", "/v1/account/profile", "PATCH", "profile", "profile_save"),
         ("readAccessSettings", "/v1/admin/access/settings", "GET", "access_settings", None),
+        ("listLoginBans", "/v1/admin/access/login-bans", "GET", "login_bans", "login_ban_query"),
+        (
+            "releaseLoginBan",
+            "/v1/admin/access/login-bans/release",
+            "POST",
+            "login_bans",
+            "release_login_ban",
+        ),
         ("listInvitations", "/v1/admin/access/invitations", "GET", "invitation_list", None),
         (
             "createInvitation",

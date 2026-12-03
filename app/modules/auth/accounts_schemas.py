@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, field_validator
+from pydantic import Field, IPvAnyAddress, field_validator
 
 from app.core.schemas import PublicModel, PublicResponse
 from app.modules.auth.avatar_schemas import (
@@ -203,9 +203,37 @@ class EmailVerificationState(PublicModel):
     retry_after_seconds: int = Field(ge=0)
 
 
+class LoginGuardPolicy(PublicModel):
+    enabled: bool
+    max_failures: int = Field(ge=2, le=50)
+    window_minutes: int = Field(ge=1, le=1440)
+    ban_minutes: int = Field(ge=1, le=10080)
+
+
+class LoginBan(PublicModel):
+    address: str
+    expires_at: datetime
+
+
+class LoginBanList(PublicModel):
+    items: list[LoginBan]
+    total: int
+    page: int
+    page_size: int
+
+
+class LoginBanQuery(PublicModel):
+    page: int = Field(default=1, ge=1, le=100000)
+
+
+class ReleaseLoginBan(PublicModel):
+    address: IPvAnyAddress
+
+
 class AccessSettingsInput(PublicModel):
     expected_revision: int = Field(ge=1)
     login_captcha: bool | None = None
+    login_guard: LoginGuardPolicy | None = None
     registration_mode: RegistrationMode | None = None
     password_recovery_enabled: bool | None = None
     registration_captcha: bool | None = None
@@ -221,6 +249,7 @@ class AccessSenderOption(PublicModel):
 class AccessSettingsState(PublicModel):
     revision: int
     login_captcha: bool
+    login_guard: LoginGuardPolicy
     registration_mode: RegistrationMode
     password_recovery_enabled: bool
     registration_captcha: bool
@@ -299,6 +328,9 @@ class AccountContract(PublicModel):
     password_change: PasswordChange
     password_reset: PasswordReset
     session_revoke: SessionRevoke
+    login_bans: PublicResponse[LoginBanList]
+    login_ban_query: LoginBanQuery
+    release_login_ban: ReleaseLoginBan
     access_settings: PublicResponse[AccessSettingsState]
     save_access_settings: AccessSettingsInput
     invitation_create: InvitationCreate

@@ -43,6 +43,10 @@ class AuthFailure(Exception):
         self.retry_after = retry_after
 
 
+class InvalidLoginCredential(AuthFailure):
+    """The password or an active second-factor challenge rejected the supplied proof."""
+
+
 @dataclass(frozen=True)
 class SessionResult:
     state: AuthSessionState
@@ -242,7 +246,7 @@ class AuthService:
                 )
             )
             await self.session.commit()
-            raise AuthFailure(401, 40110, "账号或密码不正确")
+            raise InvalidLoginCredential(401, 40110, "账号或密码不正确")
         factor = await self.session.get(TwoFactorCredential, user.id)
         if factor is not None and factor.enabled_at is not None:
             from app.modules.auth.two_factor_service import CHALLENGE_TTL, cipher

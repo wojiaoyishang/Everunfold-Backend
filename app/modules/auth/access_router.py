@@ -2,12 +2,19 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 
+from app.core.request_ip import normalized_ip
 from app.core.responses import JSONResponseSuccess
 from app.core.schemas import ErrorResponse, PublicResponse
 from app.modules.auth.accounts_router import AccountAccess, Authorized
-from app.modules.auth.accounts_schemas import AccessSettingsInput, AccessSettingsState
+from app.modules.auth.accounts_schemas import (
+    AccessSettingsInput,
+    AccessSettingsState,
+    LoginBanList,
+    ReleaseLoginBan,
+)
+from app.modules.auth.login_guard import LoginBans, guard_state
 from app.modules.auth.permissions import user_permissions
 from app.modules.auth.registration_schemas import (
     InvitationBatchCreate,
@@ -55,6 +62,27 @@ async def set_settings(
             ctx.service.session, auth_runtime(request), ctx.actor.id, payload
         )
     )
+
+
+@router.get("/login-bans", response_model=PublicResponse[LoginBanList])
+async def list_login_bans(
+    request: Request, ctx: Manager, page: Annotated[int, Query(ge=1, le=100000)] = 1
+) -> JSONResponseSuccess:
+    _, epoch, _ = await guard_state(ctx.service.session)
+    return JSONResponseSuccess(data=await LoginBans(auth_runtime(request), epoch).listing(page))
+
+
+@router.post("/login-bans/release", response_model=PublicResponse[LoginBanList])
+async def release_login_ban(
+    payload: ReleaseLoginBan, request: Request, ctx: Manager
+) -> JSONResponseSuccess:
+    _, epoch, _ = await guard_state(ctx.service.session)
+    bans = LoginBans(auth_runtime(request), epoch)
+    address = normalized_ip(str(payload.address))
+    if not address:
+        raise AuthFailure(422, 42279, "无效的登录来源")
+    await bans.release(address)
+    return JSONResponseSuccess(data=await bans.listing())
 
 
 @router.get("/invitations", response_model=PublicResponse[InvitationList])

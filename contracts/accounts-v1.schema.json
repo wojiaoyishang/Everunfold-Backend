@@ -40,6 +40,17 @@
           "default": null,
           "title": "Login Captcha"
         },
+        "login_guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LoginGuardPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "registration_mode": {
           "anyOf": [
             {
@@ -124,6 +135,9 @@
           "title": "Login Captcha",
           "type": "boolean"
         },
+        "login_guard": {
+          "$ref": "#/$defs/LoginGuardPolicy"
+        },
         "registration_mode": {
           "enum": [
             "closed",
@@ -172,6 +186,7 @@
       "required": [
         "revision",
         "login_captcha",
+        "login_guard",
         "registration_mode",
         "password_recovery_enabled",
         "registration_captcha",
@@ -2005,6 +2020,107 @@
       "title": "LanguageDefinition",
       "type": "object"
     },
+    "LoginBan": {
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "title": "Address",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "address",
+        "expires_at"
+      ],
+      "title": "LoginBan",
+      "type": "object"
+    },
+    "LoginBanList": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/LoginBan"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        },
+        "page": {
+          "title": "Page",
+          "type": "integer"
+        },
+        "page_size": {
+          "title": "Page Size",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total",
+        "page",
+        "page_size"
+      ],
+      "title": "LoginBanList",
+      "type": "object"
+    },
+    "LoginBanQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "page": {
+          "default": 1,
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        }
+      },
+      "title": "LoginBanQuery",
+      "type": "object"
+    },
+    "LoginGuardPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "max_failures": {
+          "maximum": 50,
+          "minimum": 2,
+          "title": "Max Failures",
+          "type": "integer"
+        },
+        "window_minutes": {
+          "maximum": 1440,
+          "minimum": 1,
+          "title": "Window Minutes",
+          "type": "integer"
+        },
+        "ban_minutes": {
+          "maximum": 10080,
+          "minimum": 1,
+          "title": "Ban Minutes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "enabled",
+        "max_failures",
+        "window_minutes",
+        "ban_minutes"
+      ],
+      "title": "LoginGuardPolicy",
+      "type": "object"
+    },
     "PasswordChange": {
       "additionalProperties": false,
       "properties": {
@@ -2750,6 +2866,34 @@
       "title": "PublicResponse[LanguageCatalog]",
       "type": "object"
     },
+    "PublicResponse_LoginBanList_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/LoginBanList"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[LoginBanList]",
+      "type": "object"
+    },
     "PublicResponse_PermissionCatalog_": {
       "additionalProperties": false,
       "properties": {
@@ -2860,6 +3004,21 @@
         "data"
       ],
       "title": "PublicResponse[UserPreset]",
+      "type": "object"
+    },
+    "ReleaseLoginBan": {
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "format": "ipvanyaddress",
+          "title": "Address",
+          "type": "string"
+        }
+      },
+      "required": [
+        "address"
+      ],
+      "title": "ReleaseLoginBan",
       "type": "object"
     },
     "ReviewAccountEmail": {
@@ -3584,6 +3743,15 @@
     "session_revoke": {
       "$ref": "#/$defs/SessionRevoke"
     },
+    "login_bans": {
+      "$ref": "#/$defs/PublicResponse_LoginBanList_"
+    },
+    "login_ban_query": {
+      "$ref": "#/$defs/LoginBanQuery"
+    },
+    "release_login_ban": {
+      "$ref": "#/$defs/ReleaseLoginBan"
+    },
     "access_settings": {
       "$ref": "#/$defs/PublicResponse_AccessSettingsState_"
     },
@@ -3672,6 +3840,9 @@
     "password_change",
     "password_reset",
     "session_revoke",
+    "login_bans",
+    "login_ban_query",
+    "release_login_ban",
     "access_settings",
     "save_access_settings",
     "invitation_create",
@@ -3693,7 +3864,7 @@
   "title": "AccountContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.13.0",
+  "x-everunfold-contract-version": "1.14.0",
   "x-everunfold-csrf-header": "X-CSRF-Token",
   "x-everunfold-credentials": "include",
   "x-everunfold-operations": [
@@ -3912,6 +4083,20 @@
       "path": "/v1/admin/access/settings",
       "method": "GET",
       "response": "access_settings"
+    },
+    {
+      "name": "listLoginBans",
+      "path": "/v1/admin/access/login-bans",
+      "method": "GET",
+      "response": "login_bans",
+      "input": "login_ban_query"
+    },
+    {
+      "name": "releaseLoginBan",
+      "path": "/v1/admin/access/login-bans/release",
+      "method": "POST",
+      "response": "login_bans",
+      "input": "release_login_ban"
     },
     {
       "name": "listInvitations",
