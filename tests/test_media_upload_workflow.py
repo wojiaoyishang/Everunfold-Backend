@@ -46,6 +46,13 @@ def test_reuse_receipt_tracks_only_opted_in_steps_and_preserves_published_asset(
     receipt = MediaUploadReceipt(id=uuid4(), asset_id=asset.id, reused=True)
 
     async def exercise() -> None:
+        preview = await upload_workflow.registered_step_labels(session)
+        assert [(step.id, step.label) for step in preview] == [
+            ("test.new", "New uploads"),
+            ("test.copy", "Mirror"),
+        ]
+        start.assert_not_awaited()
+        reuse.assert_not_awaited()
         workflow = await upload_workflow.plan(session, test_settings, reused=True)
         assert [step.id for step in workflow.steps] == ["test.copy"]
         await upload_workflow.advance(session, receipt, asset, test_settings, workflow)
@@ -135,6 +142,11 @@ def test_cleanup_retry_precedes_next_upload_step(
         assert context.steps[0].status == "failed"
         assert context.message == "正在清理失败的上传步骤"
         assert context.steps[1].status == "pending"
+        _, projected, _ = upload_workflow.upload_progress(asset, context)
+        assert [(step.id, step.status) for step in projected[1:-1]] == [
+            (context.steps[0].id, "failed"),
+            (context.steps[1].id, "pending"),
+        ]
         assert asset.status == "processing" and receipt.retry_at is not None
         enqueue.assert_not_awaited()
 

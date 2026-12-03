@@ -27,7 +27,12 @@ from app.modules.media.locking import lock_references, media_operation
 from app.modules.media.models import MediaAsset, MediaUploadReceipt
 from app.modules.media.publishing import publish
 from app.modules.media.service import MediaService
-from app.modules.media.upload_workflow import await_upload, read_upload, upload_progress
+from app.modules.media.upload_workflow import (
+    await_upload,
+    read_upload,
+    registered_step_labels,
+    upload_progress,
+)
 
 if TYPE_CHECKING:
     from app.modules.auth.accounts_service import AccountsService
@@ -144,6 +149,7 @@ class AvatarService:
         return AvatarCatalog(
             items=rows,
             policy=await self.policy(),
+            plugin_steps=await registered_step_labels(self.session),
             uploaded_today=today or 0,
             retained=len(rows),
             resets_at=start + timedelta(days=1),

@@ -875,6 +875,13 @@
         "policy": {
           "$ref": "#/$defs/AvatarPolicyState"
         },
+        "plugin_steps": {
+          "items": {
+            "$ref": "#/$defs/UploadStepLabel"
+          },
+          "title": "Plugin Steps",
+          "type": "array"
+        },
         "uploaded_today": {
           "title": "Uploaded Today",
           "type": "integer"
@@ -3055,6 +3062,25 @@
       "title": "UploadStatusQuery",
       "type": "object"
     },
+    "UploadStepLabel": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "UploadStepLabel",
+      "type": "object"
+    },
     "UploadStepState": {
       "enum": [
         "pending",
@@ -3667,7 +3693,7 @@
   "title": "AccountContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.12.0",
+  "x-everunfold-contract-version": "1.13.0",
   "x-everunfold-csrf-header": "X-CSRF-Token",
   "x-everunfold-credentials": "include",
   "x-everunfold-operations": [

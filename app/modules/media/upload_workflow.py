@@ -23,7 +23,12 @@ from app.modules.content.models import SiteSettings
 from app.modules.media.locking import media_operation
 from app.modules.media.models import MediaAsset, MediaUploadReceipt
 from app.modules.media.storage import LocalObjectStorage
-from app.modules.media.upload_schemas import UploadProgressStep, UploadState, UploadStepState
+from app.modules.media.upload_schemas import (
+    UploadProgressStep,
+    UploadState,
+    UploadStepLabel,
+    UploadStepState,
+)
 from app.modules.settings.models import SettingsAudit
 
 logger = logging.getLogger(__name__)
@@ -55,6 +60,11 @@ async def active_steps(session: AsyncSession) -> dict[str, MediaUploadStep]:
         for step in plugin.media_upload_steps
     }
     return dict(sorted(steps.items(), key=lambda item: (item[1].order, item[0])))
+
+
+async def registered_step_labels(session: AsyncSession) -> list[UploadStepLabel]:
+    definitions = await active_steps(session)
+    return [UploadStepLabel(id=key, label=step.label) for key, step in definitions.items()]
 
 
 async def plan(session: AsyncSession, settings: Settings, *, reused: bool = False) -> Workflow:
@@ -395,11 +405,14 @@ def upload_progress(
                 step.model_dump(include=set(UploadProgressStep.model_fields))
             )
             for step in workflow.steps
-            if step.status not in {"pending", "skipped"}
         ]
         if workflow
         else []
     )
+    if state == "failed" or waiting_for_rollback:
+        for public_step in steps:
+            if public_step.status == "pending":
+                public_step.status = "skipped"
     return (
         state,
         [store, *steps, UploadProgressStep(id="link", label="生成资源链接", status=link_status)],

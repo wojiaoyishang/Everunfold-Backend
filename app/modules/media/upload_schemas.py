@@ -40,9 +40,16 @@ class UploadStatusQuery(PublicModel):
     upload_id: UUID
 
 
-class UploadProgressStep(PublicModel):
+class UploadStepLabel(PublicModel):
     id: str
     label: str
+
+
+class MediaUploadOptions(MediaUploadLimits):
+    plugin_steps: list[UploadStepLabel] = Field(default_factory=list)
+
+
+class UploadProgressStep(UploadStepLabel):
     status: UploadStepState
     failure_policy: Literal["continue", "rollback"] | None = None
     completed: int | None = Field(default=None, ge=0)

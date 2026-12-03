@@ -4,6 +4,8 @@
 
 ## 从哪里开始
 
+- [x] 媒体上传前可读取已启用插件注册的步骤；逐文件回执保留等待和跳过的状态。
+
 - [x] **登记与扩展后台通用设置。** 发布受节点、构建、会话和修订约束的目录与字段接口，媒体同步发送端已接入。[作者指南](../development/general-settings.md) · [隔离事务回归](../../tests/test_general_settings.py)。
 
 - [x] **媒体同步免单独配置。** 按[ADR 0197](../decisions/0197-paired-media-sync.md)复用节点配对、报告真实接收状态，并对所选节点提供手动补扫；[跨端回归](../../tests/test_paired_media_flow.py)使用临时 PostgreSQL 和实际前端接收器验证落盘、事务与租约。此项不替代下方其他待办。

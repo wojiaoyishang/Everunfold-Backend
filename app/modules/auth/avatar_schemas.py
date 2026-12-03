@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.core.schemas import PublicModel
-from app.modules.media.upload_schemas import UploadStatus
+from app.modules.media.upload_schemas import UploadStatus, UploadStepLabel
 
 
 class AvatarLimits(PublicModel):
@@ -45,6 +45,7 @@ class AvatarItem(PublicModel):
 class AvatarCatalog(PublicModel):
     items: list[AvatarItem]
     policy: AvatarPolicyState
+    plugin_steps: list[UploadStepLabel] = Field(default_factory=list)
     uploaded_today: int
     retained: int
     resets_at: datetime

@@ -39,7 +39,8 @@ from app.modules.media.schemas import (
 from app.modules.media.service import MediaService
 from app.modules.media.storage import LocalObjectStorage
 from app.modules.media.upload_limits import require_upload_size
-from app.modules.media.upload_schemas import MediaUploadLimits, UploadStatusQuery
+from app.modules.media.upload_schemas import MediaUploadOptions, UploadStatusQuery
+from app.modules.media.upload_workflow import registered_step_labels
 from app.modules.settings.cdn_schemas import MANAGED_KEY, STORE_KEY, effective_cdn
 from app.modules.settings.extensions_schemas import ExtensionPreferences
 from app.modules.settings.router import Authorized
@@ -96,10 +97,14 @@ async def media_catalog(query: MediaQuery, ctx: Authorized) -> JSONResponseSucce
     )
 
 
-@router.get("/v1/admin/media/upload-limits", response_model=PublicResponse[MediaUploadLimits])
+@router.get("/v1/admin/media/upload-limits", response_model=PublicResponse[MediaUploadOptions])
 async def media_upload_limits(ctx: Authorized) -> JSONResponseSuccess:
+    session = ctx.service.session
+    limits = await MediaService(session, ctx.service.config).upload_limits()
     return JSONResponseSuccess(
-        data=await MediaService(ctx.service.session, ctx.service.config).upload_limits(),
+        data=MediaUploadOptions(
+            **limits.model_dump(), plugin_steps=await registered_step_labels(session)
+        ),
         headers={"Cache-Control": "private, no-store"},
     )
 

@@ -43,6 +43,7 @@ from app.modules.media.schemas import (
 from app.modules.media.upload_schemas import (
     DEFAULT_UPLOAD_LIMITS,
     MediaUploadLimits,
+    MediaUploadOptions,
     UploadStatusQuery,
 )
 from app.modules.settings.cache_event_schema import CacheEvent
@@ -688,7 +689,7 @@ class SettingsContract(PublicModel):
     media_edit: MediaEdit
     media_details: PublicResponse[MediaDetails]
     media_query: MediaQuery
-    media_upload_limits: PublicResponse[MediaUploadLimits]
+    media_upload_limits: PublicResponse[MediaUploadOptions]
     media_upload: MediaUpload
     media_upload_start: MediaUploadStart
     upload_status_query: UploadStatusQuery

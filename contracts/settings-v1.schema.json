@@ -4463,6 +4463,62 @@
       "title": "MediaUploadLimits",
       "type": "object"
     },
+    "MediaUploadOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "file_mb": {
+          "default": 128,
+          "maximum": 128,
+          "minimum": 1,
+          "title": "File Mb",
+          "type": "integer"
+        },
+        "video_mb": {
+          "default": 128,
+          "maximum": 128,
+          "minimum": 1,
+          "title": "Video Mb",
+          "type": "integer"
+        },
+        "image_mb": {
+          "default": 20,
+          "maximum": 128,
+          "minimum": 1,
+          "title": "Image Mb",
+          "type": "integer"
+        },
+        "font_mb": {
+          "default": 20,
+          "maximum": 128,
+          "minimum": 1,
+          "title": "Font Mb",
+          "type": "integer"
+        },
+        "svg_mb": {
+          "default": 1,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Svg Mb",
+          "type": "integer"
+        },
+        "icon_mb": {
+          "default": 1,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Icon Mb",
+          "type": "integer"
+        },
+        "plugin_steps": {
+          "items": {
+            "$ref": "#/$defs/UploadStepLabel"
+          },
+          "title": "Plugin Steps",
+          "type": "array"
+        }
+      },
+      "title": "MediaUploadOptions",
+      "type": "object"
+    },
     "MediaUploadStart": {
       "additionalProperties": false,
       "properties": {
@@ -6741,7 +6797,7 @@
       "title": "PublicResponse[MediaRemoval]",
       "type": "object"
     },
-    "PublicResponse_MediaUploadLimits_": {
+    "PublicResponse_MediaUploadOptions_": {
       "additionalProperties": false,
       "properties": {
         "success": {
@@ -6760,13 +6816,13 @@
           "type": "string"
         },
         "data": {
-          "$ref": "#/$defs/MediaUploadLimits"
+          "$ref": "#/$defs/MediaUploadOptions"
         }
       },
       "required": [
         "data"
       ],
-      "title": "PublicResponse[MediaUploadLimits]",
+      "title": "PublicResponse[MediaUploadOptions]",
       "type": "object"
     },
     "PublicResponse_MediaUploadStatus_": {
@@ -10848,6 +10904,25 @@
       "title": "UploadStatusQuery",
       "type": "object"
     },
+    "UploadStepLabel": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "UploadStepLabel",
+      "type": "object"
+    },
     "UploadStepState": {
       "enum": [
         "pending",
@@ -11357,7 +11432,7 @@
       "$ref": "#/$defs/MediaQuery"
     },
     "media_upload_limits": {
-      "$ref": "#/$defs/PublicResponse_MediaUploadLimits_"
+      "$ref": "#/$defs/PublicResponse_MediaUploadOptions_"
     },
     "media_upload": {
       "$ref": "#/$defs/MediaUpload"
@@ -11628,7 +11703,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.75.0",
+  "x-everunfold-contract-version": "1.76.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",
