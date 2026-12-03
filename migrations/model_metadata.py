@@ -24,5 +24,7 @@ from app.modules.settings import models as settings_models  # noqa: F401
 from app.modules.shortcodes import models as shortcode_models  # noqa: F401
 from app.modules.shortcodes import regions as shortcode_regions  # noqa: F401
 from app.plugins.ai_writing import models as ai_writing_models  # noqa: F401
+from app.plugins.git_blog_sync import bindings as git_blog_sync_bindings  # noqa: F401
+from app.plugins.git_blog_sync import models as git_blog_sync_models  # noqa: F401
 from app.plugins.glossary import models as glossary_models  # noqa: F401
 from app.plugins.media_mirror_sender import models as media_mirror_models  # noqa: F401

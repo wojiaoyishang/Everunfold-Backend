@@ -3,7 +3,7 @@
 ===/<repository>/===
 .editorconfig[FQ4T]: F:约定文本为 UTF-8 和 LF，代码默认四空格，常见文档及配置用两空格 | R:code:.gitattributes | A:- | S:接收的设计基线不得因编辑器去尾空白或补末尾换行而改变字节
 .gitattributes[FV4T]: F:规定 Git 检出的文本换行为 LF，并标记常见图片为二进制 | R:code:.editorconfig | A:- | S:两份接收的原始基线文档不参与文本换行转换
-.gitignore[FS6T]: F:阻止本地实例配置、凭据、备份、运行数据及构建缓存误入 Git | R:code:AGENTS.md | A:- | S:插件目录缺省忽略，只有已明确放行的内置插件源码可直接被 Git 跟踪；AOCI 的本机 MCP 配置也不提交
+.gitignore[FS6T]: F:限制实例配置、凭据、备份、运行缓存和私有插件进入仓库 | R:code:AGENTS.md | A:- | S:内置插件按目录逐项放行，仓库文章同步已纳入白名单，Python 缓存继续忽略。
 .python-version[FV4T]: F:为仓库工具链选择 Python 3.12 | R:code:pyproject.toml,code:uv.lock | A:- | S:-
 AGENTS.md[SG8S]: F:定义后端协作、跨仓契约职责、验收与索引维护边界 | R:code:docs/handoff/STATUS.md,code:docs/handoff/optimization-todo.md,code:docs/development/protocol.md,code:docs/architecture/constraints.md | A:- | S:接口变更由后端模型和导出器先发布；Scheduler 只调度，业务审计与 Outbox 共享事务；不索引运行私密数据，不越权推送
 README.md[SG6T]: F:介绍后端业务、公开快照降级与开发部署入口 | R:code:deploy/README.md,code:docker/README.md,code:docs/README.md,code:docs/handoff/STATUS.md | A:- | S:前端离线阅读要求本地已有完整有效的公开快照，账号及实时写入仍需后端；不同部署向导不得管理同一实例
@@ -26,7 +26,7 @@ plugin_sdk.py[LE8T]: F:向插件代码导出注册、生命周期、任务、媒
 __init__.py[CG2T]: F:标记共享运行基础包，与业务模块的装配相分离 | R:- | A:- | S:-
 access_diagnostics.py[CO6S]: F:产生脱敏、去重的节点控制台和内部请求访问诊断 | R:code:app/core/request_ip.py | A:log_access,access_reason,peer_ip,safe_node_id | S:保留真实直连来源与可用的同步请求标识；日志走 Uvicorn 错误处理器，不含凭据或请求正文，即使关闭普通访问日志仍可排查
 config.py[FC9L]: F:校验多进程后端的部署配置、内部节点信任与资源位置，装载上传镜像的失败策略 | R:code:app/core/context.py,code:app/plugins/media_mirror_sender/sender.py,code:app/modules/media/upload_workflow.py | A:Settings, load_settings, configuration_path, MediaMirrorConfig | S:媒体同步默认 continue，允许显式 rollback。旧 targets 在载入时丢弃，目的节点由配对登记决定。退役的演示配置读入时丢弃，其他未知设置仍报错。查询缓存不得复用业务 Redis 实例。
-database.py[PD9T]: F:提供异步 PostgreSQL 引擎、每操作会话及精确的迁移版本探测 | R:code:app/core/query_cache_metrics.py,code:migrations/versions/0071_media_upload_workflow.py | A:Database.ping, Database.schema_is_current, Database.session, Base, SCHEMA_REVISION | S:就绪要求 Alembic 当前版本集合恰好等于 {0071_media_upload_workflow}；启动不做 DDL，会话由用例持有提交边界。
+database.py[PD9T]: F:建立异步数据库会话并检查 PostgreSQL 连通性与迁移版本 | R:code:app/core/query_cache_metrics.py,code:migrations/versions/0072_git_blog_sync.py | A:Database,Base,SCHEMA_REVISION | S:就绪要求 Alembic 版本集合恰好等于 {0072_git_blog_sync}，数据库结构须显式迁移。
 deployment_config.py[FC6T]: F:通过拒绝重复键的安全 YAML 读取器验证后端部署文档 | R:code:app/core/config.py | A:read_deployment,DeploymentConfigError | S:只接受声明为后端且 JSON 可表示的受限文档；解析异常不得带回原始私有输入
 http_errors.py[MN6T]: F:为 HTTP 非 JSON 错误输出统一失败信封 | R:code:app/core/responses.py | A:http_error_response,ErrorResponseMiddleware | S:只替换错误正文；保留协议头及重复 Set-Cookie，不缓冲成功文件或流，不介入 WebSocket
 i18n.py[CL7S]: F:装载宿主及活动插件的语言词典，解析请求语言、翻译覆盖及静态消息来源 | R:code:app/core/locales.py,code:app/core/plugins/api_lifecycle.py,code:app/core/responses.py | A:I18n,I18n.source_key,i18n,LocaleMiddleware | S:启用集合变化时从宿主词典重建活动映射。只有登记的原始词条能作为 HTTP 失败原因公开记录，动态文本和站点覆盖值不会加入源键表。
@@ -99,9 +99,9 @@ __init__.py[AG2T]: F:标记遵守版本清单与路由登记约定的业务模�
 
 ===/<repository>/app/modules/auth/===
 __init__.py[AI6T]: F:组合会话、账号、头像、凭据、预设、注册与找回路由供核心装配 | R:code:app/core/modules.py,code:app/modules/auth/accounts_router.py,code:app/modules/auth/router.py | A:router_init | S:路由在装配入口内导入并返回，包导入不初始化 FastAPI 实例
-access_router.py[EI7T]: F:提供浏览器授权的站点访问设置、邀请创建和撤销管理接口 | R:code:app/modules/auth/accounts_router.py,code:app/modules/auth/security_settings.py,code:app/modules/auth/registration_service.py | A:router,require_access_manager | S:必须用登录会话，并具有全站访问管理能力；用户管理能力本身不能替代它
+access_router.py[EI7S]: F:通过浏览器会话管理站点访问策略、邀请及临时登录 IP 封禁 | R:code:app/modules/auth/login_guard.py,code:app/modules/auth/security_settings.py,code:app/modules/auth/registration_service.py | A:router,require_access_manager,list_login_bans,release_login_ban | S:读封禁列表和解除特定来源都校验全站访问管理权限。
 accounts_router.py[EI8M]: F:暴露个人资料、安全、会话与管理员账号操作，并为其他账号路由提供依赖 | R:code:app/modules/auth/accounts_service.py,code:app/modules/auth/accounts_schemas.py,code:app/modules/auth/service.py,code:app/modules/auth/permissions.py | A:router,AccountAccess,Authorized,Manager,account_access | S:带机器 Authorization 直接拒绝；会话写入先取账号变更事务锁再鉴权，头像上传走自己的限额与媒体锁流程
-accounts_schemas.py[EI7M]: F:定义个人资料、会话、安全设置、凭据与头像操作的公开账户契约 | R:code:app/modules/auth/avatar_schemas.py,code:app/modules/media/upload_schemas.py,code:app/modules/auth/accounts_router.py | A:AccountContract, AccountProfile, ProfileSave, AccessSettingsState | S:头像导出同时保留旧立即响应和 defer=true 启动参数，并通过通用 UploadStatusQuery 查询账户专有上传状态。
+accounts_schemas.py[EI7M]: F:规定个人资料、头像、会话及站点访问安全的请求与响应 | R:code:app/modules/auth/accounts_router.py,code:app/modules/auth/security_settings.py,code:app/modules/auth/avatar_schemas.py | A:AccountContract,AccessSettingsState,LoginGuardPolicy,LoginBanList,ReleaseLoginBan | S:登录防护约束失败次数和封禁时长，解除封禁接受标准 IPv4 或 IPv6 地址。
 accounts_service.py[AI9L]: F:处理资料、授权、改密和会话管理，复核个人图库的头像就绪状态 | R:code:app/modules/auth/accounts_schemas.py,code:app/modules/auth/operations.py,code:app/modules/auth/service.py,code:app/modules/auth/callback_events.py,code:app/modules/auth/avatar_models.py | A:AccountsService,account_mutation_lock,profile | S:账号事务锁先于鉴权和会话锁。改密撤销旧会话和轮换本机令牌，记住登录时沿用原登录时间和截止时间。
 application_service.py[AI8M]: F:管理接入应用登记、权限与回调配置、分向凭据轮换和显式投递命令 | R:code:app/modules/auth/accounts_service.py,code:app/modules/auth/application_signatures.py,code:app/modules/auth/callback_events.py,code:app/modules/auth/credentials_models.py | A:ApplicationService,callback_origin,callback_url | S:应用锁和期望修订防止覆盖他人改动；新查询或回调凭据只在对应成功写入时一次返回，幂等记录和待投递事件不含凭据原文
 application_signatures.py[LI8S]: F:派生版本及方向绑定的应用签名凭据，并生成或验证 HMAC 请求信封 | R:code:app/core/config.py,code:app/modules/auth/credentials_models.py,code:app/modules/auth/application_service.py | A:application_secret,key_id,signed_headers,verify_signature,signing_available | S:查询与回调分域，签名绑定请求方法、目标与正文摘要；验证返回 nonce，不代表该 nonce 已在持久层消费
@@ -122,6 +122,7 @@ email_verification_delivery.py[IW7S]: F:领取未过期的邮箱验证码并通�
 email_verification_models.py[PI6T]: F:映射邮箱验证请求、投递租约、尝试次数和账号及配置修订 | R:code:app/core/database.py,code:app/modules/auth/email_verification_service.py,code:app/modules/auth/email_verification_delivery.py | A:EmailVerification | S:短期投递码与验证摘要有不同生命周期，不把请求状态作为账号邮箱已验证的标志
 email_verification_service.py[AI8M]: F:发起和确认一次性邮箱验证，管理私有回执、频率与账号变更 | R:code:app/modules/auth/email_verification_models.py,code:app/modules/auth/accounts_service.py,code:app/modules/auth/security_settings.py,code:app/modules/auth/email_verification_delivery.py | A:EmailVerificationService,code_digest,is_verified_address,invalidate_email_requests | S:请求身份绑定用户和邮箱；确认需已发送且资料修订未变，回执不可跨用户读取；邮箱唯一性、审计及通知在提交内处理
 key_service.py[AI8M]: F:创建、列出、撤销及内省不透明用户密钥，基于实时权限得到可用状态 | R:code:app/modules/auth/credentials_models.py,code:app/modules/auth/credential_policy.py,code:app/modules/auth/callback_events.py,code:app/modules/auth/operations.py | A:KeyService,KeyIdentity,identity_by_token,identity_by_digest,introspect_key | S:只保存摘要，原始密钥成功创建才返且不进幂等回执；内省限定应用，写入模式不授权缓存
+login_guard.py[AI8S]: F:在密码及第二因素校验前检查来源 IP 封禁，按实际凭据失败累计滑动窗口 | R:code:app/core/request_ip.py,code:app/modules/auth/router.py,code:app/modules/auth/security_settings.py | A:LoginBans,guard_state | S:以可信代理策略解析来源，Redis 按策略世代原子维护计数和定期封禁；被封禁后的重复请求不延长时限。
 manifest.toml[FE5T]: F:声明认证模块身份、兼容版本及宿主路由工厂 | R:code:app/modules/auth/__init__.py,code:app/core/modules.py | A:router_entrypoint | S:清单只声明装配，不运行模块业务
 middleware.py[MS8M]: F:执行 HTTP 请求来源、跨域、体积与私有缓存边界 | R:code:app/entrypoints/api.py,code:app/core/plugins/routes.py,code:app/modules/settings/browser_origins.py,code:app/core/responses.py | A:JSONCORSMiddleware,BusinessCORSMiddleware,AuthBoundaryMiddleware | S:图标 JSON 的读入上限按最大允许文件的 base64 长度加元数据余量计算。原始媒体字节由专用上传路由流式限额；跨域预检本身不授予访问权。
 models.py[PI8S]: F:映射用户、可撤销浏览器会话、认证限额、审计、两步验证和幂等回执 | R:code:app/core/database.py,code:app/modules/auth/repository.py,code:app/modules/auth/two_factor_service.py,code:app/modules/auth/operations.py | A:User,BrowserSession,AuthRateLimit,AuthAuditEvent,TwoFactorCredential,AccountOperation | S:授权预设仅记录来源，生效权限读账号实际角色与授权；非空邮箱按规范化值唯一，会话及恢复码不持久化原文
@@ -144,14 +145,14 @@ registration_schemas.py[EI6T]: F:定义公开注册模式、验证码请求和�
 registration_service.py[AI8M]: F:管理浏览器绑定的验证申请、注册确认及邀请码签发和撤销 | R:code:app/modules/auth/registration_models.py,code:app/modules/auth/registration_delivery.py,code:app/modules/auth/security_settings.py,code:app/modules/auth/service.py | A:RegistrationService,available,state | S:确认时重新核对注册策略、邀请有效性和邮箱用户名唯一性；邀请消费、新账号与新会话共事务，不能在申请发信时提前消耗邀请
 repository.py[PI7T]: F:为认证用例读取会话及账号，在 PostgreSQL 原子消费限额并小批回收过期记录 | R:code:app/modules/auth/models.py,code:app/modules/auth/service.py,code:app/modules/auth/security.py | A:AuthRepository | S:不提交调用者事务；邮箱检索只匹配本人验证邮箱，会话只匹配未过期摘要，限额使用不可逆键
 resource_access.py[DI8T]: F:按持久草稿和翻译组边界校验本人内容授权 | R:code:app/modules/auth/permissions.py,code:app/modules/auth/business_auth.py,code:app/modules/content/draft_models.py | A:require_content_access | S:本人权限要求目标归本人，且同组不能包含其他所有者，避免组操作超出范围
-router.py[EI8S]: F:将匿名及认证会话、登录、退出与第二因素确认绑定到浏览器 Cookie | R:code:app/modules/auth/service.py,code:app/modules/auth/two_factor_service.py,code:app/modules/captcha/service.py,code:app/core/runtime.py | A:router,auth_runtime,auth_service,cookie_response,cookie,peer | S:拒绝机器 Authorization，登录先执行验证码准入。两步登录在最终认证请求传入当次选择，Cookie Max-Age 取已提交会话的剩余时间。
+router.py[EI8S]: F:为匿名、登录和登出请求管理浏览器会话，并对密码及第二因素请求执行来源防护 | R:code:app/modules/auth/login_guard.py,code:app/modules/auth/service.py,code:app/modules/auth/two_factor_service.py,code:app/modules/captcha/service.py | A:router,auth_runtime,auth_service,cookie_response | S:密码及二步登录用可信来源执行限流。最终认证请求决定记住期限，Cookie 随已提交会话到期。
 schemas.py[EI7T]: F:定义浏览器身份、登录和会话状态并组合注册、找回及第二因素契约 | R:code:app/modules/auth/router.py,code:app/modules/auth/recovery_schemas.py,code:app/modules/auth/registration_schemas.py,code:app/modules/auth/two_factor_schemas.py | A:LoginInput,AuthUser,AuthSessionState,AuthContract | S:密码登录可选 remember_me，默认关闭；待第二因素验证仍属于未登录状态。身份输出只投影授权所需字段。
 security.py[LS7T]: F:提供密码哈希、透明度受限的会话令牌及独立 CSRF 值的派生与校验 | R:code:app/modules/auth/service.py,code:app/modules/auth/repository.py,code:app/modules/auth/operations.py | A:hash_password,verify_password,token_digest,valid_session_token,new_session_token,valid_csrf | S:无用户路径也可使用昂贵的占位验证；可发给浏览器脚本的 CSRF 值不能反推 HttpOnly 会话原文
 security_delivery.py[IM7S]: F:为账号安全邮件渲染模板、限时投递并分发业务观察事件 | R:code:app/modules/notifications/email_context.py,code:app/modules/notifications/observability.py,code:app/modules/settings/mail_transport.py | A:security_message,verification_message,send_security_mail,observe_security_mail | S:实际 SMTP 尝试带耗时和尝试序号；发送前抑制的事件不记尝试次数，超时保留未知结果。
-security_settings.py[FI7S]: F:读取和事务保存私有注册、验证码、找回和发信选择设置 | R:code:app/modules/auth/access_router.py,code:app/modules/captcha/service.py,code:app/modules/settings/service.py,code:app/modules/settings/mail_service.py | A:registration_mode,recovery_policy,configured_sender,read_access_settings,save_access_settings | S:找回启停改变挑战世代；复用验证码修订防覆盖，邮件凭据和验证码提供器权威仍在所属模块
-service.py[AI9M]: F:建立限时匿名与已认证会话，执行登录、权限检查、挑战分流及退出 | R:code:app/modules/auth/repository.py,code:app/modules/auth/security.py,code:app/modules/auth/models.py,code:app/modules/auth/two_factor_service.py | A:AuthService,AuthFailure,SessionResult,REMEMBERED_SESSION_LIFETIME | S:匿名会话沿用短期限，成功登录可选择固定三十天；读请求不会续期。锁定账号核验凭据后持久提交，权限检查不提交调用者事务。
+security_settings.py[FI7S]: F:持久保存私有注册、找回、验证码、发件选择和来源登录防护配置 | R:code:app/modules/auth/access_router.py,code:app/modules/auth/login_guard.py,code:app/modules/captcha/service.py | A:login_guard_settings,registration_mode,recovery_policy,read_access_settings,save_access_settings | S:修改防护策略会推进独立世代；存量配置缺省关闭来源封禁，继续复用设置修订防止覆盖。
+service.py[AI9M]: F:建立匿名和登录会话、验证账号凭据并分流双因素挑战，执行权限检查及退出 | R:code:app/modules/auth/repository.py,code:app/modules/auth/security.py,code:app/modules/auth/login_guard.py,code:app/modules/auth/two_factor_service.py | A:AuthService,AuthFailure,InvalidLoginCredential,SessionResult,REMEMBERED_SESSION_LIFETIME | S:凭据错误用独立异常交给来源限流；成功可签发固定三十天会话，普通读请求不会续期。
 two_factor_schemas.py[EI5T]: F:声明 TOTP 设置、激活和登录挑战的不同输入与恢复码回执 | R:code:app/modules/auth/two_factor_service.py,code:app/modules/auth/schemas.py | A:TwoFactorState,TwoFactorSetup,TwoFactorCode,TwoFactorLogin,TwoFactorChange,TwoFactorActivated | S:只有登录确认接收 remember_me，绑定激活只提交验证码。密码、种子、设置链接及恢复码不进入调试表示。
-two_factor_service.py[AI8M]: F:加密保管 TOTP 种子、管理恢复码并完成绑定匿名会话的登录挑战 | R:code:app/modules/auth/models.py,code:app/modules/auth/service.py,code:app/modules/auth/accounts_service.py,code:app/modules/notifications/events.py | A:TwoFactorService,cipher,totp,new_recovery_codes | S:挑战须匹配账号授权版本且未过期；锁定凭据后消费一次性验证，成功时按完成请求选择的期限签发新会话。缺解密配置时拒绝相应登录。
+two_factor_service.py[AI8M]: F:管理 TOTP 种子、恢复码与绑定匿名会话的第二因素登录 | R:code:app/modules/auth/models.py,code:app/modules/auth/service.py,code:app/modules/notifications/events.py | A:TwoFactorService,cipher,totp,new_recovery_codes | S:挑战必须匹配授权版本，锁定凭据后一次性消费；错误验证码采用可计数的凭据异常，成功后按选择签发会话。
 
 ===/<repository>/app/modules/auth/locales/===
 en.json[FL4T]: F:为认证、账号、凭据和头像入口提供英文程序文案 | R:code:app/core/i18n.py,code:app/modules/auth/locales/zh-CN.json | A:- | S:文案不是授权依据，客户端分支使用稳定业务码
@@ -507,8 +508,8 @@ plugin.py[FE5T]: F:在插件启用时登记参数化有限任务及由 Scheduler
 subscription.py[LW5T]: F:演示由宿主管理的 Redis 订阅、连接状态和可恢复消息计数 | R:code:app/plugins/runtime_example/plugin.py,code:app/core/jobs/execution.py | A:listen | S:只订阅项目命名空间示例频道；退出时关闭客户端，检查点只存计数
 
 ===/<repository>/contracts/===
-README.md[SN6T]: F:列出后端发布的业务契约版本、离线导出入口和身份边界 | R:code:tools/export_auth_contract.py,code:tools/export_contracts.py,code:tools/export_settings_contract.py | A:- | S:认证协议 0.8.0 支持选择记住登录，公开 OpenAPI 0.1.13 描述该输入。前端从锁定提交获取契约。
-accounts-v1.schema.json[EV8L]: F:发布私有资料、会话、身份预设、头像、邀请和应用凭据的 JSON Schema 与客户端操作目录 | R:code:tools/export_accounts_contract.py,code:app/modules/auth/accounts_schemas.py,code:app/modules/auth/avatar_schemas.py,code:app/modules/auth/credentials_schemas.py | A:AccountContract,AvatarCatalog,UploadStepLabel,AvatarUploadStatus,startAccountAvatarUpload,readAccountAvatarUpload | S:1.13.0 的 AvatarCatalog 包含有序 plugin_steps，供普通账号预览。上传状态仍使用同一上传标识查询。
+README.md[SN6T]: F:列出后端发布的契约、版本、导出入口与前端锁定方式 | R:code:tools/export_auth_contract.py,code:tools/export_accounts_contract.py,code:tools/export_contracts.py | A:- | S:账户 1.14.0 和公开 OpenAPI 0.1.14 纳入登录失败地址封禁管理；认证 0.8.0 描述记住会话。
+accounts-v1.schema.json[EV8L]: F:发布资料、会话、头像、应用凭据及私有访问安全管理的类型和 HTTP 操作 | R:code:tools/export_accounts_contract.py,code:app/modules/auth/accounts_schemas.py,code:app/modules/auth/access_router.py | A:AccountContract,LoginGuardPolicy,LoginBanList,ReleaseLoginBan,AvatarCatalog | S:1.14.0 增加登录防护配置、分页读取与解除地址封禁，接受标准 IPv4/IPv6；头像上传目录保留插件步骤预告。
 auth-v0.1.schema.json[EV8L]: F:发布浏览器登录会话、注册找回与两步验证的请求响应和操作元数据 | R:code:tools/export_auth_contract.py,code:app/modules/auth/schemas.py,code:app/modules/auth/two_factor_schemas.py | A:AuthContract,AuthSessionState,TwoFactorLogin,TwoFactorCode | S:密码登录及第二因素完成均支持可选 remember_me，普通登录与激活第二因素的输入各自约束；挑战响应不会提前建立身份。
 captcha-v1.schema.json[EV7L]: F:发布挑战、受限页面读取、评论和讨论配置的验证码 JSON Schema | R:code:tools/export_captcha_contract.py,code:app/modules/captcha/contract.py,code:app/modules/captcha/schemas.py | A:CaptchaAPIContract,PublicProviderSettings,CommentReceipt,UnlockedManagedPage | S:仅保存模型可输入密钥，公开提供者配置只给是否设置；评论回执状态与可能缺席的公开评论分开
 collaboration-v1.schema.json[EV8L]: F:发布内容协同票据、WebSocket 帧、提交截点、源码租约、离线分支与合并 Schema | R:code:tools/export_collaboration_contract.py,code:app/modules/content/collaboration/schemas.py,code:app/modules/content/version_schemas.py | A:CollaborationContract,ClientAuth,ClientUpdate,CommitDraft,ServerFrame | S:提交必须携带世代和已提交序号；认证帧携带票据、客户端身份及状态向量，不等同提交回执
@@ -811,7 +812,7 @@ admin-reference-research.md[SU4T]: F:收集后台侧栏和工作区的公开设�
 settings-reference-inventory.md[SC4T]: F:只读盘点历史主题、讨论、阅读及 SEO 设置并提出归属建议 | R:code:docs/architecture/settings-design.md,code:docs/architecture/frontend-extensions.md | A:- | S:区分在线检查与静态来源，调研不是契约或已导入设置；不索引实例、原配置或备份
 
 ===/<repository>/docs/development/===
-accounts.md[SI8S]: F:说明账号中心、会话策略、个人头像、成员预设与管理授权 | R:code:app/modules/auth/accounts_service.py,code:app/modules/auth/service.py,code:app/modules/auth/avatar_service.py,code:docs/decisions/0124-account-mail-and-password-recovery.md | A:- | S:最终验证步骤提交浏览器当前的记住选择。会话读取不续期，改密保留已记住的原截止时间，登出或撤销使旧凭证失效。
+accounts.md[SI8S]: F:说明账号、会话和头像的授权与私有设置，以及如何配置登录失败地址封禁 | R:code:app/modules/auth/accounts_service.py,code:app/modules/auth/login_guard.py,code:app/modules/auth/security_settings.py,code:docs/decisions/0124-account-mail-and-password-recovery.md | A:- | S:临时封禁只拦新登录，密码和二步凭据错误共享计数；采用可信客户端来源，受保护请求无法确认来源或 Redis 状态时返回 503。
 admin-workspace.md[SU5T]: F:说明后台工作区壳、导航、主题样式隔离及浏览器验证 | R:code:docs/architecture/admin-ui.md,code:docs/architecture/admin-navigation.md | A:- | S:后台 Portal 留在主题上下文，公开根样式须排除后台；历史壳测试不覆盖业务授权、上传或事务竞争
 api-key-applications.md[SI9T]: F:指导接入应用的 Key 内省、分向回调签名与授权缓存失效 | R:code:app/modules/auth/application_signatures.py,code:app/modules/auth/credentials_router.py,code:app/modules/auth/callback_delivery.py | A:- | S:内省仅限目标应用及受众，写授权不靠缓存；回调验签及请求绑定后才承认已应用，缓存期限不可被命中或迟到应答延长
 backend-plugin-routes.md[SE8S]: F:说明后端插件如何以原生 FastAPI 路由注册策略、标记工作区转发并生成 OpenAPI | R:code:app/core/plugins/routes.py,code:app/core/plugins/route_runtime.py,code:tools/export_plugin_routes.py | A:- | S:JSON 安装元数据不记录方法或路径。启用后才有实际路由表，离线导出会显式加载指定插件。
@@ -869,7 +870,7 @@ render.py[XV6S]: F:把手册 JSON 步骤、分支和并列泳道确定性渲染�
 
 ===/<repository>/docs/handoff/===
 AGENTS.md[SG7T]: F:保留跨仓协作的接手顺序、既有决定与检查及交付边界 | R:code:AGENTS.md,code:docs/development/protocol.md,code:docs/architecture/constraints.md | A:- | S:以后端根规则作为执行入口，前端内容是协作约束而非仓库所有权；历史资料不新增远程推送或迁移授权
-STATUS.md[SG6L]: F:记录认证、站点设置、节点同步和插件交付的进展与边界 | R:code:tests/test_auth.py,code:tests/test_settings_contract.py,code:docs/handoff/optimization-todo.md | A:- | S:认证契约 0.8.0 区分普通与三十天会话，后台节点展示最近一天认证同步的直连地址。
+STATUS.md[SG6L]: F:按交付批次记录账户、插件、媒体和节点能力的兼容边界与验证证据 | R:code:docs/handoff/optimization-todo.md,code:docs/source/usage/extensions.rst,code:app/plugins/git_blog_sync/sync.py | A:- | S:仓库文章同步交接记录实际 Gitee 读取及隔离媒体与草稿事务验证，注明所需 0072 迁移。
 accounts-verification.md[SI7T]: F:记录账号、头像、授权与应用密钥的隔离数据库和浏览器验收 | R:code:docs/development/accounts.md,code:docs/development/api-key-applications.md | A:- | S:已执行双进程等临场场景不代表全浏览器和容量矩阵；身份、会话与凭据不得由公开页面缓存提供
 admin-cloud-manual-verification.md[SQ6T]: F:记录后台标签词云、菜单与手动 Worker 排队的专项验收 | R:code:docs/decisions/0094-manual-worker-dispatch.md,code:docs/development/runtime-tasks.md | A:- | S:词数按包围盒实际放置而非固定命中，任务只限登记且启用的有限周期项；最终局部改样式未重跑全构建
 admin-glossary-menu-verification.md[SI5T]: F:记录后台术语菜单可见性修复与权限及注册回归 | R:code:docs/development/glossary.md,code:app/plugins/glossary/api.py | A:- | S:目录入口可见性属于 UI，不替代插件 API 的现有授权
@@ -942,7 +943,7 @@ notification-html-template-verification.md[SM7T]: F:记录邮件 HTML 模板编�
 notification-policy-user-picker-verification.md[SI6T]: F:记录通知策略中的账号选择器、手工降级和管理员导航检查 | R:code:docs/decisions/0118-account-user-picker-and-policy-navigation.md | A:- | S:仅保存稳定账号 ID，通知权限不会扩展账号目录读取权限
 notifications-verification.md[SM7T]: F:记录首版通知投递、站内收件、模板与过期租约验证 | R:code:docs/development/notifications.md,code:app/modules/notifications/service.py | A:- | S:外部副作用由 Worker 执行，未知结果不盲重发；缺目标作抑制，不当成成功
 operations-search-verification.md[SB7T]: F:记录评论审核、独立工作台、SEO 与订阅首期多进程验收 | R:code:docs/development/operations-and-search.md,code:docs/decisions/0088-operations-workflows-and-search-discovery.md | A:- | S:验证跨进程幂等、版本和混合批次全退；只覆盖已执行阶段，不能推断后续所有运营能力
-optimization-todo.md[SQ5T]: F:跟踪各责任仓的优化项、验证与交付情况 | R:code:docs/handoff/STATUS.md,code:tests/test_auth.py,code:docs/development/backend-plugins.md | A:- | S:登录与第二因素完成均可签发三十天会话，浏览器 Cookie 遵循同一截止时间。
+optimization-todo.md[SQ5T]: F:跟踪三仓优化项、负责边界和完成证据 | R:code:docs/handoff/STATUS.md,code:docs/source/usage/extensions.rst | A:- | S:仓库同步项以保留人工编辑和公开修订的草稿回归验收。
 original-site-ui-audit.md[SU5T]: F:记录原站公开页面的历史只读外观与交互差异调研 | R:code:docs/handoff/frontend-fidelity-verification.md,code:docs/architecture/frontend-ui.md | A:- | S:只读观察不是功能交付或用户代码来源，滚动手感不能凭静态截图证明
 page-comments-verification.md[SE7T]: F:记录页面评论准入、阅读回执、SDK 放置及无副作用预览的验收 | R:code:docs/development/page-comments.md,code:app/modules/captcha/page_comments.py | A:- | S:关闭新写不删除已批准历史，幂等重试仍验证目前规则；目标、对端或时效不符拒绝，预览不发互动请求
 page-languages-preview-verification.md[SB7T]: F:记录页面语言、稳定导航绑定、独立启停及实时预览的多进程回归 | R:code:docs/decisions/0074-page-languages-linked-navigation-and-live-preview.md,code:app/modules/pages/translations.py | A:- | S:应用前改址不生效，停用隐藏关联，不回退旧路径；首次契约或夹具故障单列，修正后的结果才计为通过
@@ -1034,7 +1035,7 @@ upgrade.rst[SR5T]: F:说明隔离演练升级、单端回退和备份恢复的�
 ===/<repository>/docs/source/usage/===
 accounts.rst[SI4T]: F:向站点管理员说明注册、找回、两步验证和评论审核 | R:code:docs/source/backend/accounts.rst,code:docs/source/usage/notifications.rst | A:- | S:管理员人工通过和邮箱本人验证的来源含义不同，重复评论通知不改变当前审核状态。
 ai-writing.rst[SA4T]: F:说明配置模型服务商、选择生成范围及采用结果 | R:code:docs/source/backend/ai-writing.rst | A:- | S:生成和采用分开，采用只回填编辑字段；受限内容先核对可发送素材。
-extensions.rst[SE3T]: F:说明后台启停插件、主题及重查部署清单 | R:code:docs/source/backend/plugins.rst,code:docs/source/operations/nodes.rst | A:- | S:只能使用已登记并在当前节点可用的扩展。
+extensions.rst[SE5T]: F:指导后台启用插件、切换主题，并配置 GitHub 或 Gitee 的文章导入规则 | R:code:app/plugins/git_blog_sync/config.py,code:app/plugins/git_blog_sync/sync.py,code:docs/source/operations/nodes.rst | A:- | S:实例填写后端域名、Push 事件和规则密钥，仓库相对图片进入媒体库，发布仍由编辑确认。
 index.rst[SU3T]: F:组织管理员登录后常用操作入口及任务分组 | R:code:docs/source/usage/writing.rst,code:docs/source/usage/site.rst | A:- | S:菜单按权限、站点配置和启用插件显示。
 notifications.rst[SM5T]: F:按评论审核演示通知策略、模板与邮件投递验收 | R:code:docs/source/backend/notification-delivery.rst | A:- | S:验证码变量留在正文，发信平台接受不等于最终入箱；普通通知与验证码各自查状态。
 pages.rst[SU4T]: F:介绍页面类型选择、实时编辑、版本恢复与应用 | R:code:docs/source/backend/managed-pages.rst | A:- | S:页面类型可用于多个实例，恢复只形成草稿；应用模板前核对受影响页面。
@@ -1056,7 +1057,7 @@ api-key-client.mjs[LI5S]: F:演示 Node API Key 请求、签名校验、身份�
 README.md[SV5T]: F:说明显式历史迁移、结构对比时使用的模型、初始化和测试库边界 | R:code:migrations/alembic.ini,code:migrations/env.py,code:migrations/model_metadata.py | A:- | S:仅做数据库结构比较或生成迁移时需要包含内置插件的完整源码，发行版升级使用历史迁移。
 alembic.ini[FD4T]: F:指定 Alembic 的脚本目录和扫描配置 | R:code:migrations/env.py | A:- | S:连接由项目配置加载，不把凭据放入 ini。
 env.py[PD7T]: F:以显式版本脚本执行 PostgreSQL 迁移，在开发者进行结构比较时登记 ORM 模型 | R:code:migrations/model_metadata.py,code:app/core/config.py,code:app/core/database.py | A:run_migrations_offline,run_with_connection,run_migrations_online | S:普通升级可在未安装插件包的发行中运行，自动生成与检查使用完整元数据。在线迁移受会话级锁串行约束。
-model_metadata.py[PD6T]: F:登记 Alembic 开发时比较所用的宿主和内置插件 ORM 模型，包括短代码区域与区域密码 | R:code:migrations/env.py,code:app/core/database.py,code:app/modules/shortcodes/regions.py,code:app/plugins/ai_writing/models.py | A:- | S:仅在自动生成或比较数据库结构时加载。完整开发源码的模型清单包含已迁移的短代码区域表，普通升级只使用版本脚本。
+model_metadata.py[PD6T]: F:为 Alembic 自动比较加载宿主和内置扩展的完整 ORM 映射 | R:code:migrations/env.py,code:app/plugins/git_blog_sync/bindings.py,code:app/plugins/git_blog_sync/models.py,code:app/modules/shortcodes/regions.py | A:- | S:显式登记 Git 规则与草稿归属模型；普通数据库升级只执行版本脚本。
 script.py.mako[XD3T]: F:为新迁移生成版本标识、依赖和升降级入口 | R:code:migrations/env.py | A:- | S:-
 
 ===/<repository>/migrations/versions/===
@@ -1131,11 +1132,12 @@ script.py.mako[XD3T]: F:为新迁移生成版本标识、依赖和升降级入�
 0069_workspace_relay.py[PC4T]: F:移除废弃的工作台域名设置键 | R:code:migrations/versions/0068_media_mirror.py | A:- | S:不触碰节点配对；降级采用旧版默认值，不凭空恢复已删除值。
 0070_media_mirror_full_sync.py[PW7T]: F:增加节点全量任务、对象快照状态和请求幂等记录表 | R:code:migrations/versions/0069_workspace_relay.py,code:app/plugins/media_mirror_sender/models.py,code:app/core/database.py | A:upgrade,downgrade | S:部分唯一索引将未结束任务限制为每节点每来源世代一个；快照明细和请求别名从属任务。不改既有投递数据，降级只删除新增全量记录及其表。
 0071_media_upload_workflow.py[PD7T]: F:扩展媒体原件状态并持久化逐文件上传的工作流快照和重试时刻 | R:code:migrations/versions/0070_media_mirror_full_sync.py,code:app/modules/media/models.py,code:app/modules/media/upload_workflow.py | A:upgrade,downgrade | S:新增的工作流和重试列可空，保留既有就绪记录；降级先把 processing 和 failed 变回暂存并补软删除时间，再丢弃回执中的工作流和重试索引，不能视为恢复继续发布。
+0072_git_blog_sync.py[PD7T]: F:迁移仓库同步规则与导入草稿归属，提供回退时的逆向删表 | R:code:app/plugins/git_blog_sync/models.py,code:app/plugins/git_blog_sync/bindings.py,code:app/core/database.py | A:upgrade,downgrade | S:三元仓库分支唯一，单个草稿仅绑定一个路径，待执行时间有索引；模型变更不依赖插件启用状态。
 
 ===/<repository>/tools/===
 __init__.py[XG2T]: F:标记显式运维命令命名空间 | R:- | A:- | S:导入包不自动执行任何运维动作。
 build_plugin_indexes.py[XV6T]: F:为开发和 CI 提供只读的后端插件安装元数据校验命令 | R:code:app/core/plugins/package_build.py,code:app/core/plugins/packages.py | A:--check | S:命令保留原名，运行时只检查静态目录，既不执行入口也不写回 JSON；配置或文件错误会以失败状态返回。
-export_accounts_contract.py[XI5M]: F:从后端账号模型离线发布私有账号管理的 DTO 与稳定 HTTP 操作 | R:code:app/modules/auth/accounts_schemas.py,code:app/modules/auth/avatar_router.py,code:contracts/accounts-v1.schema.json | A:build_schema,main | S:1.13.0 导出包含 plugin_steps 的头像目录及原有私有上传回执。预告只需两个公开字段。
+export_accounts_contract.py[XI5M]: F:从账户模型生成私有账号管理类型及客户端操作映射 | R:code:app/modules/auth/accounts_schemas.py,code:app/modules/auth/access_router.py,code:contracts/accounts-v1.schema.json | A:build_schema,main | S:1.14.0 包含来源封禁查询与解除操作，继续发布头像目录及上传状态。
 export_api_key_protocol.py[XN5T]: F:发布独立 API Key 签名协议和时间窗口元数据 | R:code:app/modules/auth/application_signatures.py,code:contracts/api-key-protocol-v1.schema.json | A:- | S:服务签名协议独立于浏览器账号操作契约。
 export_auth_contract.py[XI6S]: F:把认证类型、路由操作与错误编码导出为前端可锁定的认证契约 | R:code:app/modules/auth/schemas.py,code:contracts/auth-v0.1.schema.json | A:build_schema,main | S:离线输出 0.8.0；第二因素登录和账号侧激活使用不同输入，后者无需会话有效期选项。
 export_captcha_contract.py[XS5T]: F:发布不绑定具体提供方的 CAPTCHA 操作契约 | R:code:app/modules/captcha/contract.py,code:contracts/captcha-v1.schema.json | A:- | S:契约公开操作形态，不导出部署的提供方凭据。
@@ -1143,7 +1145,7 @@ export_collaboration_contract.py[XN6T]: F:生成协同 HTTP 动作、可信类�
 export_comment_likes_contract.py[XB4T]: F:生成评论点赞操作和固定反应类型的浏览器契约 | R:code:app/modules/content/comment_likes_schema.py,code:contracts/comment-likes-v0.1.schema.json | A:- | S:-
 export_content_access_contract.py[XS5T]: F:发布读者解锁操作、凭据头名称和过期语义 | R:code:app/modules/content/access_router.py,code:contracts/content-access-v1.schema.json | A:- | S:解锁响应禁止共享缓存。
 export_content_admin_contract.py[XB6S]: F:从草稿模型及内容类型注册表导出管理端契约 | R:code:app/modules/content/draft_schemas.py,code:contracts/content-admin-v1.schema.json | A:- | S:可信类型由后端注册表确定，前端不能自造后端类型。
-export_contracts.py[XV6T]: F:从应用路由及模型导出带版本号的公开 OpenAPI 快照 | R:code:app/entrypoints/api.py,code:app/core/plugins/route_runtime.py,code:contracts/public-openapi-v0.1.json | A:export_openapi,main | S:0.1.13 描述登录及第二因素验证的会话期限选择。仅导出 /v1/ 路径，写入临时文件后替换目标快照。
+export_contracts.py[XV6T]: F:从应用 HTTP 路由生成带版本号的公开 OpenAPI 快照 | R:code:app/entrypoints/api.py,code:app/core/plugins/route_runtime.py,code:contracts/public-openapi-v0.1.json | A:export_openapi,main | S:0.1.14 包含临时登录地址封禁管理，仅纳入 /v1/ 并以临时文件原子替换现有快照。
 export_glossary_contract.py[XE5S]: F:发布内置术语插件的读者与管理契约 | R:code:app/plugins/glossary/schemas.py,code:contracts/glossary-v1.schema.json | A:- | S:离线发布无需插件处于运行中的已启用状态。
 export_maintenance_contract.py[XB5T]: F:离线发布维护包、预览应用和健康管理契约 | R:code:app/modules/maintenance/schemas.py,code:contracts/maintenance-v1.schema.json | A:- | S:契约形状来自模型，生成不读实时导出包。
 export_notifications_contract.py[XM5T]: F:发布通知管理、投递查询及收件箱操作契约 | R:code:app/modules/notifications/schemas.py,code:contracts/notifications-v1.schema.json | A:- | S:输出模型与操作定义，不调用实际发送平台。
@@ -1175,3 +1177,18 @@ media.py[XS5S]: F:只复制实际被公开数据引用的被动媒体 | R:code:t
 mysql_dump.py[XS5M]: F:只读解释允许表的 mysqldump 元组与限定 PHP 序列化值 | R:code:tools/wordpress_import/prepare.py | A:- | S:不执行 SQL，不反序列化对象，也不扫描私有身份表的数据。
 prepare.py[XR6L]: F:从原备份白名单生成公开内容、关系、媒体和差异报告 | R:code:tools/wordpress_import/mysql_dump.py,code:tools/wordpress_import/media.py,code:tools/wordpress_import/text.py | A:- | S:拒绝冲突和越界路径；dry-run 不写文件，账号、密码保护内容和原备份不进产物。
 text.py[XB5M]: F:支持 HTML 文本投影和 Markdown、HTML 资源引用改写 | R:code:tools/wordpress_import/prepare.py,code:tools/wordpress_import/links.py | A:- | S:跳过代码段，仅改实际链接目的地；不是前端 HTML 安全过滤器。
+
+===/<repository>/app/plugins/git_blog_sync/===
+api.py[EE7S]: F:向有权浏览器提供仓库规则与草稿关联管理，向 Git 平台接收签名推送 | R:code:app/plugins/git_blog_sync/rules.py,code:app/plugins/git_blog_sync/webhooks.py,code:app/plugins/git_blog_sync/config.py | A:admin,hooks,webhook | S:公共端点只接收有界 JSON，经验签、来源及规则修订复核后持久排队；管理接口单独鉴权。
+bindings.py[PD7T]: F:记录仓库文件归属的原生文章草稿及最近导入的修订和指纹 | R:code:app/plugins/git_blog_sync/sync.py,code:migrations/versions/0072_git_blog_sync.py | A:GitBlogSyncBinding | S:平台、仓库、分支和完整文件路径联合唯一；单个草稿只对应一个文件。
+config.py[FE7S]: F:验证同步规则、声明管理端 DTO 并加解密规则级仓库凭据 | R:code:app/plugins/git_blog_sync/rules.py,code:app/plugins/git_blog_sync/patterns.py,code:app/plugins/git_blog_sync/worker.py | A:SyncSource,SaveRule,RuleView,cipher,read_secret | S:密钥按规则 UUID 和用途从应用主密钥派生，管理响应只说明是否已配置；访问令牌不进入对象 repr。
+markdown.py[KB7M]: F:在原生 Markdown 中定位文章标题与需要转换的仓库图片，按原字符区间写回链接 | R:code:app/plugins/git_blog_sync/sync.py | A:parse_markdown,MarkdownArticle | S:识别内联、引用式与 HTML img，保留普通链接、代码和外部地址；仓库路径禁止越过根目录。
+models.py[PD7T]: F:持久保存仓库同步规则、加密凭据及可恢复的任务世代与投递状态 | R:code:app/plugins/git_blog_sync/rules.py,code:app/plugins/git_blog_sync/worker.py,code:migrations/versions/0072_git_blog_sync.py | A:SyncRule | S:同一平台仓库分支仅允许一条规则，多文件匹配和排除条目合并保存。
+patterns.py[KB6T]: F:校验用户配置的仓库相对路径规则，确定可导入的 Markdown 文件 | R:code:app/plugins/git_blog_sync/config.py,code:app/plugins/git_blog_sync/sync.py | A:validate_patterns,matches_markdown | S:单星不跨目录，独立双星可匹配零层，叹号排除优先。
+plugin-index.json[FE6T]: F:记录 Git 仓库文章同步插件的安装身份、名称、版本与用途 | R:code:app/plugins/git_blog_sync/plugin.py,code:app/core/plugins/packages.py | A:core.git-blog-sync | S:格式 3 只保存展示资料；路由与后台任务在启用时由代码注册。
+plugin.py[FE6T]: F:注册 Git 博客同步的管理路由、Webhook 入口和周期性对账任务 | R:code:app/plugins/git_blog_sync/api.py,code:app/plugins/git_blog_sync/worker.py,code:app/plugin_sdk.py | A:plugin,setup | S:仅管理路由允许工作区转发；Webhook 直达后端并由平台签名鉴权。
+rules.py[AE7S]: F:持久管理仓库规则、凭据替换、入队世代及当前账号可见的草稿关联 | R:code:app/plugins/git_blog_sync/models.py,code:app/plugins/git_blog_sync/bindings.py,code:app/plugins/git_blog_sync/config.py | A:save,enqueue,find,view,files | S:更新需要匹配配置修订；已有导入记录时禁止原地更换仓库或分支，同一来源合用一组路径规则。
+sync.py[AE8M]: F:对照固定提交的 Markdown 和图片，为每个来源文件建立或更新归属明确的文章草稿 | R:code:app/plugins/git_blog_sync/transport.py,code:app/plugins/git_blog_sync/markdown.py,code:app/modules/content/draft_service.py,code:app/modules/media/service.py | A:synchronize,SyncResult | S:图片先走独立媒体事务并复用当次入队的回执。草稿仅在标题、正文及协作状态允许时更新，不清理源中消失的内容。
+transport.py[IN7S]: F:从 GitHub 或 Gitee 官方 API 解析分支头，按该提交的对象标识读取目录及文件 | R:code:app/plugins/git_blog_sync/config.py,code:app/plugins/git_blog_sync/sync.py | A:RepositoryReader,Snapshot,Blob,SyncError | S:令牌仅送往固定平台，不跟随重定向；不完整目录、符号链接和超过传输上限的数据不可作为导入输入。
+webhooks.py[IN7S]: F:验证两种平台的 Webhook 消息，并提取匹配仓库与分支的推送通知 | R:code:app/plugins/git_blog_sync/api.py,code:app/plugins/git_blog_sync/config.py | A:verify,accepts,Notification | S:GitHub 验证原始请求字节，Gitee 支持共享密码或限时签名；忽略分支删除，投递号仅保留摘要。
+worker.py[AW8S]: F:从持久队列认领仓库分支，以当前配置和所有者权限对账并记录结果或安排重试 | R:code:app/plugins/git_blog_sync/sync.py,code:app/plugins/git_blog_sync/rules.py,code:app/core/jobs/service.py | A:deliver,reconcile_one | S:事务锁串行化同一分支。提交前再核插件启用、规则修订与账号权限，处理期间新到的推送保留待办。

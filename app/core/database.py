@@ -6,7 +6,7 @@ from sqlalchemy.orm import DeclarativeBase
 
 from app.core.query_cache_metrics import count_cursor_execute
 
-SCHEMA_REVISION = "0071_media_upload_workflow"
+SCHEMA_REVISION = "0072_git_blog_sync"
 
 
 class Base(DeclarativeBase):

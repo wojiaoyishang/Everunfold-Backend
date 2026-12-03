@@ -1,5 +1,9 @@
 # 后端交接状态
 
+## 2026-12-03 Git 仓库文章同步
+
+`core.git-blog-sync` 接收 GitHub、Gitee 的 Push 事件，按仓库、分支和文件路径维护 Markdown 草稿。迁移 `0072_git_blog_sync` 建立规则与草稿关联表。Worker 在独立的媒体上传流程完成后写入草稿，并复核规则权限和版本。隔离 PostgreSQL 回归覆盖发布后更新、人工编辑冲突和媒体回执重试，公开 Gitee 仓库已验证分支、目录与文件读取。[使用说明](../source/usage/extensions.rst) · [引擎回归](../../tests/test_git_blog_sync_engine.py) · [Webhook 回归](../../tests/test_git_blog_webhooks.py)
+
 ## 2026-12-03 记住登录
 
 认证契约 0.8.0 支持密码和二步验证登录时选择固定 30 天的会话。普通会话仍使用部署配置的时长，轮换已记住的本机凭证保留原到期时间。
