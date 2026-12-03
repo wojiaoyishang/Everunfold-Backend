@@ -522,7 +522,8 @@ async def exercise_new_upload(
         confirmed_at = prior.delivered_at
         ready = await MediaService(session, config).start_upload_media(reused, payload, actor)
         assert ready.status == "ready" and ready.item is not None and ready.item.reused
-        assert not any(step.id == MIRROR_SENDER + ".mirror" for step in ready.steps)
+        mirror = next(step for step in ready.steps if step.id == MIRROR_SENDER + ".mirror")
+        assert mirror.status == "skipped"
     async with runtime.database.session() as session, session.begin():
         row = await session.get(MediaMirrorDelivery, (NODE, epoch, key))
         assert row is not None and row.delivered_at == confirmed_at
