@@ -2,10 +2,11 @@
 
 import re
 from datetime import datetime
+from ipaddress import IPv4Address, IPv6Address
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, IPvAnyAddress, field_validator
+from pydantic import Field, field_validator
 
 from app.core.schemas import PublicModel, PublicResponse
 from app.modules.auth.avatar_schemas import (
@@ -227,7 +228,7 @@ class LoginBanQuery(PublicModel):
 
 
 class ReleaseLoginBan(PublicModel):
-    address: IPvAnyAddress
+    address: IPv4Address | IPv6Address
 
 
 class AccessSettingsInput(PublicModel):

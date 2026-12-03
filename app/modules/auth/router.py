@@ -81,7 +81,7 @@ async def login(payload: LoginInput, request: Request, service: Service) -> JSON
     from app.modules.captcha.service import CaptchaService, guard
 
     mark_login_identifier(payload.username)
-    async with guard_login(request, service.session, auth_runtime(request)):
+    async with guard_login(request, service.session, auth_runtime(request)) as client_ip:
         permit = await CaptchaService(auth_runtime(request), peer(request)).enforce(
             "login", None, payload.captcha
         )
@@ -91,7 +91,7 @@ async def login(payload: LoginInput, request: Request, service: Service) -> JSON
             request.headers.get("X-CSRF-Token"),
             payload.username,
             payload.password,
-            peer(request),
+            client_ip or peer(request),
             remember_me=payload.remember_me,
         )
     if result.state.mfa_required:

@@ -3010,9 +3010,17 @@
       "additionalProperties": false,
       "properties": {
         "address": {
-          "format": "ipvanyaddress",
-          "title": "Address",
-          "type": "string"
+          "anyOf": [
+            {
+              "format": "ipv4",
+              "type": "string"
+            },
+            {
+              "format": "ipv6",
+              "type": "string"
+            }
+          ],
+          "title": "Address"
         }
       },
       "required": [

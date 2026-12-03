@@ -849,3 +849,43 @@ def test_login_guard_counts_active_second_factor_failures_only(
             assert visitor.post(step, json={"code": recovery}, headers=headers).status_code == 200
     finally:
         save(False)
+
+
+def test_login_guard_shares_proxy_resolution_with_existing_ip_throttle(
+    auth_client: tuple[TestClient, Settings, str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.request_ip import SavedRequestIPPolicy
+    from app.modules.auth import login_guard
+    from app.modules.auth.accounts_schemas import LoginGuardPolicy
+
+    _, settings, _, _ = auth_client
+    settings = settings.model_copy(
+        update={"auth": settings.auth.model_copy(update={"login_attempts_per_ip": 1})}
+    )
+    proxy = "192.0.2.42"
+    epoch = uuid4().int
+
+    async def policy(_: AsyncSession) -> tuple[LoginGuardPolicy, int, SavedRequestIPPolicy]:
+        return (
+            LoginGuardPolicy(enabled=True, max_failures=5, window_minutes=10, ban_minutes=15),
+            epoch,
+            SavedRequestIPPolicy(source="x-forwarded-for", trusted_proxies=[proxy]),
+        )
+
+    monkeypatch.setattr(login_guard, "guard_state", policy)
+    with TestClient(create_app(settings), client=(proxy, 40000)) as visitor:
+        guest = visitor.get("/v1/auth/session").json()["data"]
+        headers = {"Origin": ORIGIN, "X-CSRF-Token": guest["csrf_token"]}
+
+        def fail() -> Any:
+            return visitor.post(
+                "/v1/auth/login",
+                json={"username": "absent_" + uuid4().hex, "password": "incorrect"},
+                headers=headers,
+            )
+
+        assert fail().status_code == 503
+        for _ in range(2):
+            headers["X-Forwarded-For"] = f"2001:db8::{int(uuid4().hex[:4], 16):x}"
+            assert fail().status_code == 401
+            assert fail().json()["code"] == 42901

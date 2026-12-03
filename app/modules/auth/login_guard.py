@@ -121,10 +121,10 @@ class LoginBans:
 @asynccontextmanager
 async def guard_login(
     request: Request, session: AsyncSession, runtime: Runtime
-) -> AsyncIterator[None]:
+) -> AsyncIterator[str | None]:
     policy, epoch, ip_policy = await guard_state(session)
     if not policy.enabled:
-        yield
+        yield None
         return
     origin = ip_report(request.scope, ip_policy, True)
     address = origin["client_ip"]
@@ -134,7 +134,7 @@ async def guard_login(
     bans = LoginBans(runtime, epoch)
     await bans.check(address)
     try:
-        yield
+        yield address
     except InvalidLoginCredential:
         await bans.failed(address, policy)
         raise

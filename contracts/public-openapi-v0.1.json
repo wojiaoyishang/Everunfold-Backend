@@ -65994,8 +65994,16 @@
       "ReleaseLoginBan": {
         "properties": {
           "address": {
-            "type": "string",
-            "format": "ipvanyaddress",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "ipv4"
+              },
+              {
+                "type": "string",
+                "format": "ipv6"
+              }
+            ],
             "title": "Address"
           }
         },
