@@ -1,4 +1,4 @@
-"""Resolve browser origins from the deployment-managed node registry."""
+"""Resolve additional browser origins from site settings and enabled, bound nodes."""
 
 from urllib.parse import urlsplit
 
@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.core.plugins.routes import plugin_route_policy
 from app.core.runtime import Runtime
 from app.modules.content.models import SiteSettings
 from app.modules.settings.cors_settings import STORE_KEY
@@ -22,7 +23,14 @@ class ManagedBrowserOrigins:
         origin = (
             Headers(scope=scope).get("origin") if scope["type"] in {"http", "websocket"} else None
         )
-        if origin and str(scope.get("path", "")).startswith(("/v1/", "/ws/", "/media/")):
+        if origin and origin.startswith(("https://", "http://")):
+            path = str(scope.get("path", ""))
+            if not path.startswith(("/v1/", "/ws/", "/media/")):
+                method = scope.get("method", "")
+                if method == "OPTIONS":
+                    method = Headers(scope=scope).get("access-control-request-method", method)
+                if scope["type"] != "http" or plugin_route_policy(scope, method) is None:
+                    return await self.app(scope, receive, send)
             runtime: Runtime | None = getattr(scope["app"].state, "runtime", None)
             if runtime:
                 settings = runtime.settings
