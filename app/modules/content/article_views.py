@@ -14,7 +14,7 @@ from app.modules.auth.router import peer
 from app.modules.auth.service import AuthFailure
 from app.modules.comments.workspace_models import ArticleViewDay
 from app.modules.content.models import Content, SiteSettings
-from app.modules.content.reader_preview_schema import (
+from app.modules.content.reader_metrics_schema import (
     ArticleMetrics,
     ArticleViewInput,
     ArticleViewMetric,

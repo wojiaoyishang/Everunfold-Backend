@@ -334,12 +334,6 @@ class CORSConfig(ConfigModel):
         return [validate_http_base(value) for value in values]
 
 
-class ReaderPreviewConfig(ConfigModel):
-    """Opt-in synthetic reader data; never an authentication or counting service."""
-
-    enabled: bool = False
-
-
 class AuthConfig(ConfigModel):
     cookie_name: str = "everunfold_session"
     cookie_domain: str | None = None
@@ -438,7 +432,6 @@ class Settings(ConfigModel):
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
     outbox: OutboxConfig = Field(default_factory=OutboxConfig)
     cors: CORSConfig = Field(default_factory=CORSConfig)
-    reader_preview: ReaderPreviewConfig = Field(default_factory=ReaderPreviewConfig)
     auth: AuthConfig = Field(default_factory=AuthConfig)
     media: MediaConfig = Field(default_factory=MediaConfig)
     media_mirror: MediaMirrorConfig = Field(default_factory=MediaMirrorConfig)
@@ -447,9 +440,10 @@ class Settings(ConfigModel):
 
     @model_validator(mode="before")
     @classmethod
-    def discard_retired_workspace_setting(cls, value: object) -> object:
-        if isinstance(value, dict) and "admin_workspace_origin" in value:
-            return {k: v for k, v in value.items() if k != "admin_workspace_origin"}
+    def discard_retired_settings(cls, value: object) -> object:
+        if isinstance(value, dict):
+            retired = {"admin_workspace_origin", "reader_preview"}
+            return {key: item for key, item in value.items() if key not in retired}
         return value
 
     @property

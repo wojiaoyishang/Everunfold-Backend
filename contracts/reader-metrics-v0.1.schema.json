@@ -1,0 +1,189 @@
+{
+  "$defs": {
+    "ArticleMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ArticleViewMetric"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "ArticleMetrics",
+      "type": "object"
+    },
+    "ArticleViewInput": {
+      "additionalProperties": false,
+      "properties": {
+        "content_id": {
+          "format": "uuid",
+          "title": "Content Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "content_id"
+      ],
+      "title": "ArticleViewInput",
+      "type": "object"
+    },
+    "ArticleViewMetric": {
+      "additionalProperties": false,
+      "properties": {
+        "content_id": {
+          "format": "uuid",
+          "title": "Content Id",
+          "type": "string"
+        },
+        "views": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Views",
+          "type": "integer"
+        },
+        "historical_likes": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Historical Likes"
+        }
+      },
+      "required": [
+        "content_id",
+        "views"
+      ],
+      "title": "ArticleViewMetric",
+      "type": "object"
+    },
+    "PublicResponse_ArticleMetrics_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ArticleMetrics"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[ArticleMetrics]",
+      "type": "object"
+    },
+    "PublicResponse_ArticleViewMetric_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ArticleViewMetric"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[ArticleViewMetric]",
+      "type": "object"
+    },
+    "ReaderMetricsQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "title": "ReaderMetricsQuery",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "metrics_query": {
+      "$ref": "#/$defs/ReaderMetricsQuery"
+    },
+    "article_metrics": {
+      "$ref": "#/$defs/PublicResponse_ArticleMetrics_"
+    },
+    "article_view_input": {
+      "$ref": "#/$defs/ArticleViewInput"
+    },
+    "article_view": {
+      "$ref": "#/$defs/PublicResponse_ArticleViewMetric_"
+    }
+  },
+  "required": [
+    "metrics_query",
+    "article_metrics",
+    "article_view_input",
+    "article_view"
+  ],
+  "title": "ReaderMetricsContract",
+  "type": "object",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "x-everunfold-contract-version": "0.4.0",
+  "description": "Content views and imported moment like counts.",
+  "x-everunfold-operations": [
+    {
+      "name": "readArticleMetrics",
+      "path": "/v1/reader/metrics",
+      "query": "metrics_query",
+      "response": "article_metrics"
+    },
+    {
+      "name": "recordArticleView",
+      "path": "/v1/reader/views",
+      "method": "POST",
+      "input": "article_view_input",
+      "response": "article_view"
+    }
+  ]
+}

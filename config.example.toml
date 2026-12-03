@@ -31,11 +31,6 @@ session_seconds = 1800
 [project]
 key = "lovepikachu"            # 唯一项目标识，前缀根为 lovepikachu:
 
-[reader_preview]
-# 显式启用后提供 /v1/reader-preview/* 假身份和假浏览量；不创建会话、不记账。
-# 仅用于当前前台联调，默认关闭；生产真实身份/统计不能使用这些值。
-enabled = false
-
 [auth]
 # Session 存 PostgreSQL，Cookie 不保存身份/密码；初始化管理员另运行 init.database.py。
 cookie_name = "everunfold_session"

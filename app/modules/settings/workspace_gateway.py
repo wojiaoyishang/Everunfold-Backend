@@ -236,7 +236,6 @@ class WorkspaceGateway:
             (
                 "/v1/admin/",
                 "/v1/reader/",
-                "/v1/reader-preview/",
                 "/v1/public/",
                 "/media/",
             )
@@ -252,7 +251,6 @@ class WorkspaceGateway:
                 "comments",
                 "taxonomies",
                 "fonts.css",
-                "reader-preview",
             }
         ):
             api = True

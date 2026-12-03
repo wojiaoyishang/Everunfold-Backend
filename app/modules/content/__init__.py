@@ -14,7 +14,6 @@ def router_init(ctx: object) -> dict[str, Any]:
     from app.modules.content.comment_likes import router as likes_router
     from app.modules.content.draft_router import router as drafts_router
     from app.modules.content.management_router import router as management_router
-    from app.modules.content.reader_preview import router as preview_router
     from app.modules.content.router import router
     from app.modules.content.translation_router import router as translation_router
     from app.modules.content.version_router import router as version_router
@@ -22,7 +21,6 @@ def router_init(ctx: object) -> dict[str, Any]:
     assembled = APIRouter()
     assembled.include_router(comments_admin_router)
     assembled.include_router(router)
-    assembled.include_router(preview_router)
     assembled.include_router(views_router)
     assembled.include_router(likes_router)
     assembled.include_router(drafts_router)
