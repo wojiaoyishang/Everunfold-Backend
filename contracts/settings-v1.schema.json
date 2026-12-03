@@ -5421,6 +5421,18 @@
           ],
           "default": null,
           "title": "Reported At"
+        },
+        "connection_ip": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Connection Ip"
         }
       },
       "required": [
@@ -11849,7 +11861,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.78.0",
+  "x-everunfold-contract-version": "1.79.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",

@@ -256,6 +256,8 @@ def test_sync_requires_current_node_credentials(
     async def sessions():  # type: ignore[no-untyped-def]
         yield session
 
+    # This fixture isolates authorization and queuing from the presence cache.
+    monkeypatch.setattr("app.modules.settings.sync_access.record", AsyncMock())
     stage = AsyncMock()
     recover = AsyncMock(return_value=False)
     targets = AsyncMock(return_value=configured.frontends)

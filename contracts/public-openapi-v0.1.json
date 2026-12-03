@@ -56769,6 +56769,17 @@
               }
             ],
             "title": "Reported At"
+          },
+          "connection_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection Ip"
           }
         },
         "additionalProperties": false,
@@ -72630,5 +72641,5 @@
       }
     }
   },
-  "x-everunfold-contract-version": "0.1.11"
+  "x-everunfold-contract-version": "0.1.12"
 }

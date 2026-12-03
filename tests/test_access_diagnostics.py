@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 from secrets import token_urlsafe
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock
 from uuid import uuid4
 
 import pytest
@@ -188,3 +188,31 @@ def test_sync_visit_group_keeps_latest_id_across_mixed_worker_versions(
         assert report.request_count == report.accepted_count == 3
         assert report.group_count == 1 and report.groups[0].count == 3
         assert report.groups[0].latest_sync_request_id == latest
+
+
+@pytest.mark.anyio
+async def test_node_presence_keeps_only_successful_authenticated_socket_peers(test_settings):
+    runtime = Mock(settings=test_settings)
+    runtime.settings.nodes_monitor.enabled = False
+    pipe = MagicMock()
+    pipe.execute = AsyncMock()
+    runtime.redis.pipeline.return_value = MagicMock()
+    runtime.redis.pipeline.return_value.__aenter__ = AsyncMock(return_value=pipe)
+    runtime.redis.pipeline.return_value.__aexit__ = AsyncMock(return_value=False)
+    visit = sync_access.SyncVisit(
+        operation="internal_extensions",
+        node_id="web",
+        peer_ip="2001:db8::25",
+        token_check="matched",
+    )
+    await sync_access.record(runtime, visit)
+    key = sync_access.peer_key(runtime, "web")
+    pipe.set.assert_called_once_with(key, "2001:db8::25", ex=sync_access.RETENTION_SECONDS)
+    pipe.zadd.assert_not_called()
+    await sync_access.record(runtime, visit.model_copy(update={"status": 403}))
+    await sync_access.record(runtime, visit.model_copy(update={"token_check": "mismatch"}))
+    assert pipe.set.call_count == 1
+    runtime.redis.mget = AsyncMock(return_value=[b"2001:db8::25", None])
+    assert await sync_access.recent_peer_ips(runtime, ["web", "other"]) == {"web": "2001:db8::25"}
+    runtime.redis.mget.side_effect = TimeoutError
+    assert await sync_access.recent_peer_ips(runtime, ["web"]) == {}

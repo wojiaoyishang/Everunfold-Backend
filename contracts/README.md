@@ -18,10 +18,10 @@
 | operations-v1.schema.json | 1.2.0 | 评论查询、审核与评论格式 |
 | pages-v1.schema.json | 1.16.0 | 页面与模板版本历史、恢复草稿、模板应用影响确认、隐藏页面标题 |
 | presentation-v0.2.schema.json | 0.2.0-preview.10 | 内容展示（草案），含文章卡片摘要设置 |
-| public-openapi-v0.1.json | 0.1.11 | 当前 HTTP 业务路由、统一错误响应及启用插件贡献统计 |
+| public-openapi-v0.1.json | 0.1.12 | 当前 HTTP 业务路由、统一错误响应及启用插件贡献统计 |
 | public-v0.1.schema.json | 0.21.0 | 公开快照，含文章卡片摘要设置 |
 | reader-metrics-v0.1.schema.json | 0.4.0 | 阅读浏览量与导入的说说历史点赞数 |
-| settings-v1.schema.json | 1.72.0 | 站点、主题、媒体及节点设置，支持按实际启用状态查询插件贡献 |
+| settings-v1.schema.json | 1.79.0 | 站点、主题、媒体及节点设置，支持按实际启用状态查询插件贡献及读取节点最近的同步连接 IP |
 
 权威导出入口为`tools/export_*_contract.py`；例如`uv run --locked python -m tools.export_accounts_contract`。协议Schema与独立Node参考对应，见[接入指南](../docs/development/api-key-applications.md)。`presentation-v0.2.schema.json`仍标记为预览契约。`public-openapi-v0.1.json`由现有FastAPI公开业务路由导出，完整应用另含诊断路由。运行服务的 `/docs`、`/redoc`、`/openapi.json` 已关闭；离线导出不依赖这些 HTTP 入口。
 

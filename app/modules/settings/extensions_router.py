@@ -87,8 +87,10 @@ async def read_extensions(ctx: Authorized) -> JSONResponseSuccess:
 
 @router.get("/v1/admin/frontend-nodes/presence", response_model=PublicResponse[list[NodePresence]])
 async def presence(request: Request, ctx: Authorized) -> JSONResponseSuccess:
+    include_ip = "connection-ip=1" in request.headers.get("accept", "")
+    rows = await node_presence(ctx.service, request, include_ip=include_ip)
     return JSONResponseSuccess(
-        data=await node_presence(ctx.service, request),
+        data=rows if include_ip else [row.model_dump(exclude={"connection_ip"}) for row in rows],
         headers={"Cache-Control": "private, no-store"},
     )
 

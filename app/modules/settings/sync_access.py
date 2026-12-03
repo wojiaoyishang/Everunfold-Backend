@@ -83,27 +83,48 @@ def key(runtime: Runtime) -> str:
     return runtime.settings.redis_prefix + "nodes:sync-access:v1"
 
 
+def peer_key(runtime: Runtime, node: str) -> str:
+    return runtime.settings.redis_prefix + "nodes:last-sync-peer:" + node
+
+
+async def recent_peer_ips(runtime: Runtime, nodes: list[str]) -> dict[str, str]:
+    if not nodes:
+        return {}
+    try:
+        async with asyncio.timeout(0.25):
+            values = await runtime.redis.mget([peer_key(runtime, node) for node in nodes])
+    except (RedisError, TimeoutError):
+        return {}
+    return {node: value.decode("ascii") for node, value in zip(nodes, values, strict=True) if value}
+
+
 async def record(runtime: Runtime, visit: SyncVisit, sync_id: str | None = None) -> None:
-    if not runtime.settings.nodes_monitor.enabled:
+    accepted = (
+        visit.token_check == "matched" and 200 <= visit.status < 300 and visit.peer_ip != "unknown"
+    )
+    monitor = runtime.settings.nodes_monitor.enabled
+    if not accepted and not monitor:
         return
-    now = time.time()
-    # Keep the grouping payload readable by older workers. The server nonce counts retries
-    # independently even when a caller reuses its diagnostic ID.
-    nonce = uuid4().hex
-    if sync_id is not None:
-        nonce += "/" + sync_id
-    member = nonce + ":" + visit.model_dump_json()
-    name = key(runtime)
     try:
         async with asyncio.timeout(0.25), runtime.redis.pipeline(transaction=True) as pipe:
-            pipe.zadd(name, {member: now})
-            pipe.zremrangebyscore(name, "-inf", now - RETENTION_SECONDS)
-            pipe.zremrangebyrank(name, 0, -MAX_VISITS - 1)
-            pipe.expire(name, RETENTION_SECONDS)
+            if accepted:
+                pipe.set(peer_key(runtime, visit.node_id), visit.peer_ip, ex=RETENTION_SECONDS)
+            if monitor:
+                now = time.time()
+                # A fresh nonce counts retries independently of any diagnostic ID.
+                nonce = uuid4().hex
+                if sync_id is not None:
+                    nonce += "/" + sync_id
+                member = nonce + ":" + visit.model_dump_json()
+                name = key(runtime)
+                pipe.zadd(name, {member: now})
+                pipe.zremrangebyscore(name, "-inf", now - RETENTION_SECONDS)
+                pipe.zremrangebyrank(name, 0, -MAX_VISITS - 1)
+                pipe.expire(name, RETENTION_SECONDS)
             await pipe.execute()
     except (RedisError, TimeoutError):
-        # Diagnostics must not block or change the outcome of a sync.
-        return
+        # A diagnostic failure must not change the result of the original request.
+        pass
 
 
 @asynccontextmanager

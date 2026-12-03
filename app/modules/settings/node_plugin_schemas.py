@@ -162,6 +162,7 @@ class NodePresence(PublicModel):
     state: Literal["online", "stale", "offline", "rejected", "disabled", "unknown", "unconfigured"]
     checked_at: datetime
     reported_at: datetime | None = None
+    connection_ip: str | None = None
 
 
 class WorkspaceTicket(PublicModel):

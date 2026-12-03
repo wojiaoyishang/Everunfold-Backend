@@ -34,6 +34,7 @@ from app.modules.settings.node_plugin_schemas import (
 from app.modules.settings.node_registry import NodeBinding, read_targets
 from app.modules.settings.schemas import PolicyState, SavePolicy
 from app.modules.settings.service import SettingsService
+from app.modules.settings.sync_access import recent_peer_ips
 
 
 async def update_injection_projection(service: SettingsService, site: SiteSettings) -> None:
@@ -251,7 +252,9 @@ async def read_workspace(
     )
 
 
-async def node_presence(service: SettingsService, request: Request) -> list[NodePresence]:
+async def node_presence(
+    service: SettingsService, request: Request, *, include_ip: bool = False
+) -> list[NodePresence]:
     from app.modules.auth.router import auth_runtime
     from app.modules.settings.cache_router import ReceiverFailure, receiver_request
     from app.modules.settings.cache_schemas import CacheReceiverStatus, CacheReceiverTarget
@@ -269,6 +272,7 @@ async def node_presence(service: SettingsService, request: Request) -> list[Node
     epoch = str(site.source_epoch)
     # Probing slow receivers must not hold a database connection.
     await service.session.commit()
+    peer_ips = await recent_peer_ips(runtime, list(targets)) if include_ip else {}
     limit = asyncio.Semaphore(6)
 
     async def check(node: str, target: NodeBinding) -> NodePresence:
@@ -277,6 +281,7 @@ async def node_presence(service: SettingsService, request: Request) -> list[Node
             node_id=node,
             base_url=target.base_url,
             reported_at=recent,
+            connection_ip=peer_ips.get(node),
             checked_at=datetime.now(UTC),
             state="unknown",
         )
