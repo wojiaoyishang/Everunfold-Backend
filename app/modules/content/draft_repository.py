@@ -2,11 +2,14 @@
 
 from uuid import UUID
 
-from sqlalchemy import Text, cast, func, or_, select, true
+from sqlalchemy import Text, cast, func, literal, or_, select, true
 from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.config import Settings
+from app.modules.auth.permissions import Actor
 from app.modules.content.component_document import ComponentDocument
 from app.modules.content.draft_models import ContentDraft, TranslationGroup
 from app.modules.content.draft_schemas import (
@@ -15,6 +18,7 @@ from app.modules.content.draft_schemas import (
     DraftDetail,
     DraftListItem,
     DraftQuery,
+    DraftStatus,
     DraftSummary,
     TranslationMember,
 )
@@ -69,6 +73,68 @@ def detail(row: ContentDraft) -> DraftDetail:
     )
 
 
+def owned_draft(owner_id: UUID) -> ColumnElement[bool]:
+    member = aliased(ContentDraft)
+    foreign_member = (
+        select(member.id)
+        .where(
+            member.translation_group_id == ContentDraft.translation_group_id,
+            member.created_by != owner_id,
+        )
+        .correlate(ContentDraft)
+        .exists()
+    )
+    return (ContentDraft.created_by == owner_id) & ~foreign_member
+
+
+def editable_draft(actor: Actor) -> ColumnElement[bool]:
+    scope = actor.permissions.get("content:write")
+    return owned_draft(actor.id) if scope == "own" else literal(scope == "all")
+
+
+def draft_workspace_path(type_id: str, identity: UUID, editable: bool) -> str:
+    return f"/admin/content/{type_id}/{identity}/{'edit' if editable else 'preview'}"
+
+
+def draft_status_filter(status: DraftStatus) -> ColumnElement[bool]:
+    if status == "published":
+        return ContentDraft.published_revision.is_not(None)
+    if status == "draft":
+        return ContentDraft.published_revision.is_(None)
+    if status == "scheduled":
+        return ContentDraft.scheduled_for.is_not(None)
+    if status == "failed":
+        return ContentDraft.schedule_error.is_not(None)
+    if status == "translations_to_review":
+        source = aliased(ContentDraft)
+        return (
+            select(TranslationGroup.id)
+            .join(source, source.id == TranslationGroup.source_id)
+            .where(
+                TranslationGroup.id == ContentDraft.translation_group_id,
+                ContentDraft.id != source.id,
+                ContentDraft.translated_from_revision
+                < func.coalesce(source.published_revision, source.revision),
+            )
+            .correlate(ContentDraft)
+            .exists()
+        )
+    return true()
+
+
+def translation_member(
+    row: ContentDraft, source: ContentDraft | None, seq: int | None = None
+) -> TranslationMember:
+    return TranslationMember(
+        **{**summary(row).model_dump(), "collaboration_seq": seq},
+        is_original=source is not None and row.id == source.id,
+        needs_review=source is not None
+        and row.id != source.id
+        and row.translated_from_revision is not None
+        and row.translated_from_revision < (source.published_revision or source.revision),
+    )
+
+
 class DraftRepository:
     def __init__(
         self, session: AsyncSession, config: Settings | None = None, *, owner_id: UUID | None = None
@@ -84,33 +150,16 @@ class DraftRepository:
         return await self.session.scalar(query)
 
     async def catalog(self, query: DraftQuery) -> DraftCatalog:
-        filters = [ContentDraft.type_id == query.type_id]
-        if self.owner_id is not None:
-            from sqlalchemy.orm import aliased
-
-            ownership_member = aliased(ContentDraft)
-            foreign_member = (
-                select(ownership_member.id)
-                .where(
-                    ownership_member.translation_group_id == ContentDraft.translation_group_id,
-                    ownership_member.created_by != self.owner_id,
-                )
-                .exists()
-            )
-            filters.extend([ContentDraft.created_by == self.owner_id, ~foreign_member])
-        filters.append(
+        filters = [
             ContentDraft.deleted_at.is_not(None)
             if query.status == "trash"
-            else ContentDraft.deleted_at.is_(None)
-        )
-        if query.status == "published":
-            filters.append(ContentDraft.published_revision.is_not(None))
-        elif query.status == "draft":
-            filters.append(ContentDraft.published_revision.is_(None))
-        elif query.status == "scheduled":
-            filters.append(ContentDraft.scheduled_for.is_not(None))
-        elif query.status == "failed":
-            filters.append(ContentDraft.schedule_error.is_not(None))
+            else ContentDraft.deleted_at.is_(None),
+            draft_status_filter(query.status),
+        ]
+        if query.type_id is not None:
+            filters.append(ContentDraft.type_id == query.type_id)
+        if self.owner_id is not None:
+            filters.append(owned_draft(self.owner_id))
         if query.author_id:
             filters.append(ContentDraft.created_by == query.author_id)
         if query.category:
@@ -191,12 +240,16 @@ class DraftRepository:
             )
         }
         members: dict[UUID, list[ContentDraft]] = {key: [] for key in group_ids}
+        sources: dict[UUID, ContentDraft] = {}
         for member in await self.session.scalars(
             select(ContentDraft)
             .where(ContentDraft.translation_group_id.in_(group_ids))
             .order_by(ContentDraft.created_at, ContentDraft.id)
         ):
             members[member.translation_group_id].append(member)
+            group = groups.get(member.translation_group_id)
+            if group is not None and member.id == group.source_id:
+                sources[group.id] = member
         settings = [EditorSettings.model_validate(row.editor_settings or {}) for row in rows]
         from app.modules.content.collaboration.models import CollaborationDocument
 
@@ -215,14 +268,13 @@ class DraftRepository:
         )
         author_query = (
             select(ContentDraft.created_by, ContentDraft.author)
-            .where(
-                ContentDraft.type_id == query.type_id,
-            )
             .distinct()
             .order_by(ContentDraft.author)
         )
-        if self.owner_id:
-            author_query = author_query.where(ContentDraft.created_by == self.owner_id)
+        if query.type_id is not None:
+            author_query = author_query.where(ContentDraft.type_id == query.type_id)
+        if self.owner_id is not None:
+            author_query = author_query.where(owned_draft(self.owner_id))
         authors = {
             identity: name for identity, name in (await self.session.execute(author_query)).all()
         }
@@ -250,20 +302,14 @@ class DraftRepository:
                     comment_count=counts.get(row.id, 0),
                     group_revision=groups[row.translation_group_id].revision,
                     translations=[
-                        TranslationMember(
-                            **{
-                                **summary(member).model_dump(),
-                                "collaboration_seq": sequences.get(member.id),
-                            },
-                            is_original=member.id == groups[row.translation_group_id].source_id,
-                            needs_review=member.translated_from_revision is not None
-                            and member.translated_from_revision
-                            < (row.published_revision or row.revision),
+                        translation_member(
+                            member, sources.get(row.translation_group_id), sequences.get(member.id)
                         )
                         for member in members[row.translation_group_id]
                     ],
                 )
                 for row, meta in zip(rows, settings, strict=True)
+                if row.translation_group_id in groups
             ],
             total=total or 0,
             page=query.page,

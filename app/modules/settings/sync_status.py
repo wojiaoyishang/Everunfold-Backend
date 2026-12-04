@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import case, func, select
+from sqlalchemy import Select, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.content.models import SiteSettings
@@ -34,6 +34,27 @@ def display_error(error: str | None) -> str | None:
         if len(suffix) == 3 and suffix.isascii() and suffix.isdecimal():
             return error
     return "delivery_failed" if error else None
+
+
+def current_deliveries(
+    epoch: UUID, settings_rev: int, content_rev: int, nodes: list[str]
+) -> Select[SettingsDeliveryEvent]:
+    event = SettingsDeliveryEvent
+    return (
+        select(event)
+        .outerjoin(NodePolicy, NodePolicy.node_id == event.node_id)
+        .where(
+            event.source_epoch == epoch,
+            event.node_id.in_(nodes),
+            event.resource.in_(RESOURCES),
+            event.revision
+            == case(
+                (event.resource == "public-settings", settings_rev),
+                (event.resource == "public-content", content_rev),
+                else_=func.coalesce(NodePolicy.revision, 1),
+            ),
+        )
+    )
 
 
 async def read_history(
@@ -88,23 +109,13 @@ async def read_history(
         (node, resource): (attempts, retry_at, error, applied)
         for node, resource, attempts, retry_at, error, applied in (
             await session.execute(
-                select(
+                current_deliveries(epoch, settings_rev, content_rev, ids).with_only_columns(
                     event.node_id,
                     event.resource,
                     event.attempts,
                     event.next_attempt_at,
                     event.error,
                     event.applied_at.is_not(None),
-                )
-                .outerjoin(NodePolicy, NodePolicy.node_id == event.node_id)
-                .where(
-                    *scope,
-                    event.revision
-                    == case(
-                        (event.resource == "public-settings", settings_rev),
-                        (event.resource == "public-content", content_rev),
-                        else_=func.coalesce(NodePolicy.revision, 1),
-                    ),
                 )
             )
         ).all()

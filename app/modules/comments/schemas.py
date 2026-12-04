@@ -8,6 +8,7 @@ from pydantic import Field, field_validator
 
 from app.core.schemas import PublicModel, PublicResponse
 from app.modules.content.schemas import CommentFormat
+from app.modules.settings.nodes_schemas import Resource
 
 CommentStatus = Literal["pending", "approved", "rejected", "spam", "trash", "hidden"]
 
@@ -153,6 +154,14 @@ class WorkspaceAnalytics(PublicModel):
     settings: WorkspaceAudit | None = None
 
 
+class WorkspaceFailedDelivery(PublicModel):
+    node_id: str
+    resource: Resource
+    revision: int
+    attempts: int
+    error: str
+
+
 class WorkspaceSummary(PublicModel):
     layout: WorkspaceLayoutValue = Field(default_factory=WorkspaceLayoutValue)
     pending_comments: int | None = None
@@ -161,6 +170,7 @@ class WorkspaceSummary(PublicModel):
     failed_schedules: int | None = None
     translations_to_review: int | None = None
     failed_deliveries: int | None = None
+    failed_delivery_items: list[WorkspaceFailedDelivery] = Field(default_factory=list)
     recent: list[WorkspaceItem] = Field(default_factory=list)
     upcoming: list[WorkspaceItem] = Field(default_factory=list)
 

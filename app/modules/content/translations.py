@@ -19,13 +19,12 @@ from app.modules.content.draft_models import (
     DraftRevision,
     TranslationGroup,
 )
-from app.modules.content.draft_repository import summary
+from app.modules.content.draft_repository import summary, translation_member
 from app.modules.content.draft_schemas import (
     TranslationCatalog,
     TranslationCreate,
     TranslationGroupMutation,
     TranslationLink,
-    TranslationMember,
     TranslationMutation,
 )
 from app.modules.content.editor_schema import EditorSettings
@@ -63,16 +62,7 @@ class Translations:
             source_id=source.id,
             type_id=group.type_id,
             revision=group.revision,
-            members=[
-                TranslationMember(
-                    **summary(item).model_dump(),
-                    is_original=item.id == source.id,
-                    needs_review=item.translated_from_revision is not None
-                    and item.translated_from_revision
-                    < (source.published_revision or source.revision),
-                )
-                for item in members
-            ],
+            members=[translation_member(member, source) for member in members],
         )
 
     async def mutate(

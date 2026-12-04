@@ -71,7 +71,8 @@ async def new_category(payload: EditorTermCreate, ctx: Authorized) -> JSONRespon
 
 @router.post("/query", response_model=PublicResponse[DraftCatalog])
 async def query(payload: DraftQuery, ctx: Authorized) -> JSONResponseSuccess:
-    require_type(payload.type_id)
+    if payload.type_id is not None:
+        require_type(payload.type_id)
     return JSONResponseSuccess(
         data=await DraftRepository(
             ctx.service.session,

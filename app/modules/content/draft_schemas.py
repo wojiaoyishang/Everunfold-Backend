@@ -70,10 +70,15 @@ class DraftFields(PublicModel):
         return self
 
 
+DraftStatus = Literal[
+    "all", "draft", "published", "scheduled", "failed", "translations_to_review", "trash"
+]
+
+
 class DraftQuery(PublicModel):
-    type_id: str = Field(min_length=1, max_length=64)
+    type_id: str | None = Field(min_length=1, max_length=64)
     search: str = Field(default="", max_length=200)
-    status: Literal["all", "draft", "published", "scheduled", "failed", "trash"] = "all"
+    status: DraftStatus = "all"
     page: int = Field(default=1, ge=1, le=100_000)
     page_size: int = Field(default=15, ge=1, le=50)
     language: LanguageCode | None = None

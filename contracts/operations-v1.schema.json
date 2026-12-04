@@ -712,6 +712,45 @@
       "title": "WorkspaceCardPlacement",
       "type": "object"
     },
+    "WorkspaceFailedDelivery": {
+      "additionalProperties": false,
+      "properties": {
+        "node_id": {
+          "title": "Node Id",
+          "type": "string"
+        },
+        "resource": {
+          "enum": [
+            "public-settings",
+            "cache-policy",
+            "public-content"
+          ],
+          "title": "Resource",
+          "type": "string"
+        },
+        "revision": {
+          "title": "Revision",
+          "type": "integer"
+        },
+        "attempts": {
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "error": {
+          "title": "Error",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_id",
+        "resource",
+        "revision",
+        "attempts",
+        "error"
+      ],
+      "title": "WorkspaceFailedDelivery",
+      "type": "object"
+    },
     "WorkspaceItem": {
       "additionalProperties": false,
       "properties": {
@@ -905,6 +944,13 @@
           "default": null,
           "title": "Failed Deliveries"
         },
+        "failed_delivery_items": {
+          "items": {
+            "$ref": "#/$defs/WorkspaceFailedDelivery"
+          },
+          "title": "Failed Delivery Items",
+          "type": "array"
+        },
         "recent": {
           "items": {
             "$ref": "#/$defs/WorkspaceItem"
@@ -991,7 +1037,7 @@
   "title": "OperationsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.3.0",
+  "x-everunfold-contract-version": "1.4.0",
   "x-everunfold-operations": [
     {
       "name": "readWorkspace",

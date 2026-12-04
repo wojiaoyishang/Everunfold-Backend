@@ -48858,9 +48858,16 @@
       "DraftQuery": {
         "properties": {
           "type_id": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Type Id"
           },
           "search": {
@@ -48877,6 +48884,7 @@
               "published",
               "scheduled",
               "failed",
+              "translations_to_review",
               "trash"
             ],
             "title": "Status",
@@ -72708,6 +72716,45 @@
         ],
         "title": "WorkspaceCardPlacement"
       },
+      "WorkspaceFailedDelivery": {
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "resource": {
+            "type": "string",
+            "enum": [
+              "public-settings",
+              "cache-policy",
+              "public-content"
+            ],
+            "title": "Resource"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "node_id",
+          "resource",
+          "revision",
+          "attempts",
+          "error"
+        ],
+        "title": "WorkspaceFailedDelivery"
+      },
       "WorkspaceGroup": {
         "properties": {
           "id": {
@@ -73019,6 +73066,13 @@
               }
             ],
             "title": "Failed Deliveries"
+          },
+          "failed_delivery_items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceFailedDelivery"
+            },
+            "type": "array",
+            "title": "Failed Delivery Items"
           },
           "recent": {
             "items": {

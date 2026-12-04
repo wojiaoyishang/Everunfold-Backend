@@ -1786,10 +1786,17 @@
       "additionalProperties": false,
       "properties": {
         "type_id": {
-          "maxLength": 64,
-          "minLength": 1,
-          "title": "Type Id",
-          "type": "string"
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Type Id"
         },
         "search": {
           "default": "",
@@ -1805,6 +1812,7 @@
             "published",
             "scheduled",
             "failed",
+            "translations_to_review",
             "trash"
           ],
           "title": "Status",
@@ -4675,7 +4683,7 @@
   "title": "ContentAdminContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.28.0",
+  "x-everunfold-contract-version": "1.29.0",
   "x-everunfold-content-types": [
     {
       "id": "article",

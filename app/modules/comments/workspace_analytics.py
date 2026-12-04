@@ -1,6 +1,7 @@
 """Bounded, permission-filtered reports. Never return audit payloads or visitor identities."""
 
 from datetime import UTC, datetime, time, timedelta
+from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +17,7 @@ from app.modules.comments.schemas import (
 )
 from app.modules.comments.workspace_models import ArticleViewDay, WorkspaceAnalyticsEpoch
 from app.modules.content.draft_models import ContentDraft
+from app.modules.content.draft_repository import draft_workspace_path, editable_draft, owned_draft
 from app.modules.content.models import Content
 from app.modules.settings.models import SettingsAudit
 
@@ -36,25 +38,21 @@ async def analytics(session: AsyncSession, actor: Actor, days: int) -> Workspace
             conditions.append(
                 Content.id.in_(
                     select(ContentDraft.id).where(
-                        ContentDraft.created_by == actor.id, ContentDraft.deleted_at.is_(None)
+                        owned_draft(actor.id), ContentDraft.deleted_at.is_(None)
                     )
                 )
             )
         result.total_views = int(
             await session.scalar(select(func.sum(Content.view_count)).where(*conditions)) or 0
         )
-        all_time = await session.execute(
-            select(Content.id, Content.title, Content.view_count)
-            .where(*conditions, Content.view_count > 0)
-            .order_by(Content.view_count.desc(), Content.id)
-            .limit(8)
-        )
-        result.all_time = [
-            WorkspacePopularArticle(
-                id=id_, title=title, href=f"/admin/content/article/{id_}/edit", views=int(views)
+        all_time = (
+            await session.execute(
+                select(Content.id, Content.title, Content.path, Content.view_count)
+                .where(*conditions, Content.view_count > 0)
+                .order_by(Content.view_count.desc(), Content.id)
+                .limit(8)
             )
-            for id_, title, views in all_time
-        ]
+        ).all()
         period = [ArticleViewDay.day >= start.date(), ArticleViewDay.day <= now.date()]
         series = dict(
             (
@@ -76,19 +74,37 @@ async def analytics(session: AsyncSession, actor: Actor, days: int) -> Workspace
         ]
         result.period_views = sum(int(count) for count in series.values())
         total = func.sum(ArticleViewDay.views)
-        ranked = await session.execute(
-            select(Content.id, Content.title, total)
-            .join(ArticleViewDay, ArticleViewDay.content_id == Content.id)
-            .where(*conditions, *period)
-            .group_by(Content.id, Content.title)
-            .order_by(total.desc(), Content.id)
-            .limit(8)
-        )
-        result.popular = [
-            WorkspacePopularArticle(
-                id=id_, title=title, href=f"/admin/content/article/{id_}/edit", views=int(views)
+        ranked = (
+            await session.execute(
+                select(Content.id, Content.title, Content.path, total)
+                .join(ArticleViewDay, ArticleViewDay.content_id == Content.id)
+                .where(*conditions, *period)
+                .group_by(Content.id)
+                .order_by(total.desc(), Content.id)
+                .limit(8)
             )
-            for id_, title, views in ranked
+        ).all()
+        ranked_ids = {row.id for row in [*all_time, *ranked]}
+        drafts = {
+            identity: draft_workspace_path("article", identity, editable)
+            for identity, editable in await session.execute(
+                select(ContentDraft.id, editable_draft(actor)).where(
+                    ContentDraft.id.in_(ranked_ids),
+                    ContentDraft.deleted_at.is_(None),
+                )
+            )
+        }
+
+        def article(identity: UUID, title: str, path: str, views: int) -> WorkspacePopularArticle:
+            return WorkspacePopularArticle(
+                id=identity, title=title, href=drafts.get(identity, path), views=views
+            )
+
+        result.all_time = [
+            article(identity, title, path, views) for identity, title, path, views in all_time
+        ]
+        result.popular = [
+            article(identity, title, path, views) for identity, title, path, views in ranked
         ]
     if actor.has("users:manage"):
         count = int(
