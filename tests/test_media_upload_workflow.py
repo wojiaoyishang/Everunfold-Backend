@@ -2,18 +2,25 @@
 
 import asyncio
 import json
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Literal
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.database import Base, Database
 from app.core.plugins.registry import PluginRegistry
 from app.core.process_logging import RuntimeLogFormatter
+from app.modules.auth.models import User
 from app.modules.media import upload_workflow
 from app.modules.media.models import MediaAsset, MediaUploadReceipt
+from app.modules.media.schemas import MediaUpload, MediaUploadStatus
+from app.modules.media.service import MediaService
 from app.plugin_sdk import MediaUploadStep, UploadStepResult, UploadStepStart
 from tests.plugin_fixtures import collect_plugins, define_plugin
 
@@ -214,3 +221,49 @@ def test_disabled_upload_step_waits_for_reactivation_before_cleanup(
         assert restored.steps[0].status == "warning" and asset.status == "ready"
 
     asyncio.run(exercise())
+
+
+@pytest.mark.anyio
+async def test_same_upload_retried_concurrently_has_one_receipt_and_asset(
+    disposable_postgres: str, test_settings: Settings, tmp_path: Path
+) -> None:
+    from migrations import model_metadata  # noqa: F401
+
+    db = Database(disposable_postgres)
+    test_settings.media.uploads_path = str(tmp_path / "uploads")
+    actor = uuid4()
+    upload = MediaUpload(upload_id=str(uuid4()), filename="sample.bin")
+    original = b"sample attachment"
+
+    async def submit() -> MediaUploadStatus:
+        async with db.session() as session:
+            return await MediaService(session, test_settings).start_upload_media(
+                upload, original, actor
+            )
+
+    try:
+        async with db.engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        async with db.session() as session, session.begin():
+            session.add(
+                User(
+                    id=actor,
+                    username="editor",
+                    display_name="Editor",
+                    role="admin",
+                    password_hash="fixture",
+                    created_at=datetime.now(UTC),
+                )
+            )
+
+        first, replay = await asyncio.gather(submit(), submit())
+        async with db.session() as session:
+            receipt = await MediaService(session, test_settings).upload_status(
+                upload.upload_id, actor
+            )
+            assert first == replay == receipt and receipt.status == "ready"
+            assert await session.scalar(select(func.count()).select_from(MediaUploadReceipt)) == 1
+            assert await session.scalar(select(func.count()).select_from(MediaAsset)) == 1
+        assert [f.read_bytes() for f in tmp_path.rglob("original.*")] == [original]
+    finally:
+        await db.close()

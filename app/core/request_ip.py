@@ -7,7 +7,7 @@ from dataclasses import asdict
 from functools import lru_cache
 from time import monotonic, perf_counter
 from typing import Literal, TypedDict
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.datastructures import Headers, MutableHeaders
@@ -259,7 +259,14 @@ class HTTPAccessMiddleware:
             if len(values) == 1 and SYNC_ID_PATTERN.fullmatch(values[0]):
                 sync_id = values[0]
                 scope.setdefault("state", {})["sync_request_id"] = sync_id
-        if not log_access and business_token is None and sync_id is None:
+        media_upload = scope["path"] in {
+            "/v1/admin/media/upload",
+            "/__workspace/request/v1/admin/media/upload",
+        } and scope["method"] in {"GET", "POST"}
+        if media_upload:
+            # The workspace gateway copies the scope but shares request state with the inner route.
+            scope.setdefault("state", {})
+        if not log_access and business_token is None and sync_id is None and not media_upload:
             await self.app(scope, receive, send)
             return
         started = perf_counter()
@@ -271,13 +278,15 @@ class HTTPAccessMiddleware:
             nonlocal status, outcome
             if message["type"] == "http.response.start":
                 status = message["status"]
+                if media_upload:
+                    MutableHeaders(scope=message)["X-Request-ID"] = request_id
                 if sync_id is not None:
                     MutableHeaders(scope=message)[SYNC_ID_HEADER] = sync_id
             await send(message)
             if message["type"] in {"http.response.body", "http.response.pathsend"} and not (
                 message.get("more_body", False)
             ):
-                outcome = "completed"
+                outcome = "aborted" if status == 499 else "completed"
 
         try:
             await self.app(scope, receive, observe)
@@ -336,11 +345,7 @@ class HTTPAccessMiddleware:
                             "http_version": scope.get("http_version"),
                             "status": status,
                             "outcome": outcome,
-                            **(
-                                {"receipt_id": str(receipt_id)}
-                                if isinstance(receipt_id := state.get("media_receipt_id"), UUID)
-                                else {}
-                            ),
+                            **state.get("media_upload_fields", {}),
                             **({"error_code": code} if isinstance(code, int) else {}),
                             **(
                                 {"error_reason": state["http_error_reason"]}

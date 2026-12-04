@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-29T14:44:14Z",
-  "updated_at": "2026-12-04T02:36:32Z",
+  "updated_at": "2026-12-04T12:03:31Z",
   "files": {
     ".editorconfig": {
       "role": "index",
@@ -53,9 +53,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "471a9e554ef583bd99411842e6996c336e67d6fa99098cb4745642dfdabf6a42",
-      "size": 384917,
-      "normalized_sha256": "471a9e554ef583bd99411842e6996c336e67d6fa99098cb4745642dfdabf6a42"
+      "sha256": "90f5cc2f41bb0483453b2e4db1d73381bf877e308f703864b33f9e1df501c501",
+      "size": 385259,
+      "normalized_sha256": "90f5cc2f41bb0483453b2e4db1d73381bf877e308f703864b33f9e1df501c501"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -383,9 +383,9 @@
     },
     "app/core/request_ip.py": {
       "role": "index",
-      "sha256": "a025ba6eed3f132970e3b6e872157fe4bc7daed075a4d391ba50130a025731bb",
-      "size": 13788,
-      "normalized_sha256": "a025ba6eed3f132970e3b6e872157fe4bc7daed075a4d391ba50130a025731bb"
+      "sha256": "a13a9e4f6bbd29209540073254b208855aec41c1b21040f452cdf0058dc4307b",
+      "size": 14105,
+      "normalized_sha256": "a13a9e4f6bbd29209540073254b208855aec41c1b21040f452cdf0058dc4307b"
     },
     "app/core/responses.py": {
       "role": "index",
@@ -635,9 +635,9 @@
     },
     "app/modules/auth/middleware.py": {
       "role": "index",
-      "sha256": "e1eb832a9e012e70cc5d1f2d0c33530046888830956f173540fe50b92ee7f7ab",
-      "size": 9457,
-      "normalized_sha256": "e1eb832a9e012e70cc5d1f2d0c33530046888830956f173540fe50b92ee7f7ab"
+      "sha256": "d34028ed59a490a6c5e9ff6e10a9edca27df63afb35feabdd59e761e1aeb3667",
+      "size": 9602,
+      "normalized_sha256": "d34028ed59a490a6c5e9ff6e10a9edca27df63afb35feabdd59e761e1aeb3667"
     },
     "app/modules/auth/models.py": {
       "role": "index",
@@ -1511,9 +1511,9 @@
     },
     "app/modules/media/router.py": {
       "role": "index",
-      "sha256": "2238fa9d12b1c066e1df8c8253b3e7cbba340061e92b3ae8f63e0be00f552d4e",
-      "size": 10775,
-      "normalized_sha256": "2238fa9d12b1c066e1df8c8253b3e7cbba340061e92b3ae8f63e0be00f552d4e"
+      "sha256": "041b9989bc21d9fedf72cf71337112ad2b536cbc12d9a7b69850b02369636b1f",
+      "size": 12061,
+      "normalized_sha256": "041b9989bc21d9fedf72cf71337112ad2b536cbc12d9a7b69850b02369636b1f"
     },
     "app/modules/media/schemas.py": {
       "role": "index",
@@ -3014,9 +3014,9 @@
     },
     "deploy/nginx.container.conf.template": {
       "role": "index",
-      "sha256": "afef958c1ba691e8d2319b60102646a50febca386e9937a2aea29b51bea80df3",
-      "size": 2546,
-      "normalized_sha256": "afef958c1ba691e8d2319b60102646a50febca386e9937a2aea29b51bea80df3"
+      "sha256": "0df5d071744390218298e82d6b93e592eb5a18b1788cb102f3688cef55752d2a",
+      "size": 2780,
+      "normalized_sha256": "0df5d071744390218298e82d6b93e592eb5a18b1788cb102f3688cef55752d2a"
     },
     "deploy/node_bundle.py": {
       "role": "index",
@@ -5687,9 +5687,9 @@
     },
     "docs/handoff/STATUS.md": {
       "role": "index",
-      "sha256": "d3d78be50855d71050e1cb9ff901bf4749120eec376f15a43493744cb1aa9df9",
-      "size": 328810,
-      "normalized_sha256": "d3d78be50855d71050e1cb9ff901bf4749120eec376f15a43493744cb1aa9df9"
+      "sha256": "661b1ed7f7c00ba29883ca63e6d771a7e6db79b9577e99632169d2f449d977b4",
+      "size": 329210,
+      "normalized_sha256": "661b1ed7f7c00ba29883ca63e6d771a7e6db79b9577e99632169d2f449d977b4"
     },
     "docs/handoff/accounts-verification.md": {
       "role": "index",
@@ -7696,6 +7696,12 @@
       "size": 19545,
       "normalized_sha256": "3122762201a68375181263bf469e843c1fc85cac0641badc5674901b917d68cf"
     },
+    "tests/test_media_upload_access.py": {
+      "role": "observe",
+      "sha256": "e2e3bce18cf6b47a833e21de6edc6930f28d122aafdc52b980e49a50cd15edfa",
+      "size": 4675,
+      "normalized_sha256": "e2e3bce18cf6b47a833e21de6edc6930f28d122aafdc52b980e49a50cd15edfa"
+    },
     "tests/test_media_upload_limits.py": {
       "role": "observe",
       "sha256": "2f8b6abe6898ffc0768c17f4ec7dcf509c1cde608055a048cf81c355f1205684",
@@ -7704,9 +7710,9 @@
     },
     "tests/test_media_upload_workflow.py": {
       "role": "observe",
-      "sha256": "0ad8a347a2f108f3d7804ef47a807a92b64b698b1cc4ddb9f87babcd6b5575c7",
-      "size": 9372,
-      "normalized_sha256": "0ad8a347a2f108f3d7804ef47a807a92b64b698b1cc4ddb9f87babcd6b5575c7"
+      "sha256": "0d40ddb65682c909f28c88f2ddea1166634d5f28140f6d0e455577e44728603b",
+      "size": 11505,
+      "normalized_sha256": "0d40ddb65682c909f28c88f2ddea1166634d5f28140f6d0e455577e44728603b"
     },
     "tests/test_media_validation.py": {
       "role": "observe",

@@ -1,5 +1,9 @@
 # 后端交接状态
 
+## 2026-12-04 媒体上传诊断
+
+排查上传中断时，用上传编号关联 POST 和回执 GET，再用请求编号对照入口和应用日志。请求体读取中断、写入原件、入库和媒体同步属于不同阶段。回执暂时不可见时，客户端可以用同一账号、同一上传编号和原文件恢复。开发反向代理对直连和工作区上传都启用流式转发。
+
 ## 2026-12-03 Git 仓库文章同步
 
 `core.git-blog-sync` 接收 GitHub、Gitee 的 Push 事件，按仓库、分支和文件路径维护 Markdown 草稿。迁移 `0072_git_blog_sync` 建立规则与草稿关联表。Worker 在独立的媒体上传流程完成后写入草稿，并复核规则权限和版本。隔离 PostgreSQL 回归覆盖发布后更新、人工编辑冲突和媒体回执重试，公开 Gitee 仓库已验证分支、目录与文件读取。[使用说明](../source/usage/extensions.rst) · [引擎回归](../../tests/test_git_blog_sync_engine.py) · [Webhook 回归](../../tests/test_git_blog_webhooks.py)

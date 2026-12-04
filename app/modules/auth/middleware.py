@@ -59,7 +59,7 @@ class BusinessCORSMiddleware:
                 "X-Site-Locale",
                 "X-Site-UI-Locale",
             ],
-            expose_headers=["Retry-After"],
+            expose_headers=["Retry-After", "X-Request-ID"],
         )
         self.public = JSONCORSMiddleware(
             app,
@@ -105,7 +105,11 @@ class BusinessCORSMiddleware:
                 allow_credentials=target.allow_credentials,
                 allow_methods=target.allow_methods,
                 allow_headers=["*"] if target.allow_all_headers else target.allow_headers,
-                expose_headers=["Retry-After"] if target is not self.public else [],
+                expose_headers=target.simple_headers.get("Access-Control-Expose-Headers", "").split(
+                    ", "
+                )
+                if target is not self.public
+                else [],
             )
         await target(scope, receive, send)
 
