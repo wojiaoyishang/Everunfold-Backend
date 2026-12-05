@@ -1,13 +1,10 @@
 """Authenticated management and read-only serving of committed public icon originals."""
 
-from time import perf_counter
 from typing import Annotated
 from urllib.parse import quote
-from uuid import UUID, uuid5
 
 from fastapi import APIRouter, Query, Request
 from sqlalchemy import func, null, select
-from starlette.requests import ClientDisconnect
 from starlette.responses import FileResponse, RedirectResponse, Response
 
 from app.core.responses import JSONResponseSuccess
@@ -40,6 +37,11 @@ from app.modules.media.schemas import (
 )
 from app.modules.media.service import MediaService
 from app.modules.media.storage import LocalObjectStorage
+from app.modules.media.upload_access import (
+    receipt_access_fields,
+    upload_access_fields,
+    upload_chunks,
+)
 from app.modules.media.upload_limits import require_upload_size
 from app.modules.media.upload_schemas import MediaUploadOptions, UploadStatusQuery
 from app.modules.media.upload_workflow import registered_step_labels
@@ -111,32 +113,11 @@ async def media_upload_limits(ctx: Authorized) -> JSONResponseSuccess:
     )
 
 
-def upload_access_fields(
-    request: Request, actor: UUID, upload_id: str, phase: str
-) -> dict[str, str | int | float | None]:
-    fields: dict[str, str | int | float | None] = {
-        "upload_id": upload_id,
-        "receipt_id": str(uuid5(actor, upload_id)),
-        "upload_phase": phase,
-    }
-    request.state.media_upload_fields = fields
-    return fields
-
-
 @router.post("/v1/admin/media/upload", response_model=PublicResponse[MediaItem | MediaUploadStatus])
 async def media_upload(
     request: Request, metadata: Annotated[MediaUploadRequest, Query()], ctx: Authorized
 ) -> JSONResponseSuccess:
-    started = perf_counter()
     fields = upload_access_fields(request, ctx.actor.id, metadata.upload_id, "receiving")
-    length = request.headers.get("content-length", "")
-    fields.update(
-        declared_bytes=int(length)
-        if len(length) <= 20 and length.isascii() and length.isdigit()
-        else None,
-        received_bytes=0,
-        last_progress_ms=None,
-    )
     if (
         request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         != "application/octet-stream"
@@ -147,16 +128,10 @@ async def media_upload(
     limit = (await service.upload_limits()).stream_max_mb(metadata.purpose)
     chunks = []
     size = 0
-    try:
-        async for chunk in request.stream():
-            if chunk:
-                size += len(chunk)
-                fields["received_bytes"] = size
-                fields["last_progress_ms"] = round((perf_counter() - started) * 1000, 3)
-                require_upload_size(size, limit)
-                chunks.append(chunk)
-    except ClientDisconnect as exc:
-        raise AuthFailure(499, 499, "上传连接已中断") from exc
+    async for chunk in upload_chunks(request, fields):
+        size += len(chunk)
+        require_upload_size(size, limit)
+        chunks.append(chunk)
 
     fields["upload_phase"] = "storing"
     data = b"".join(chunks)
@@ -176,7 +151,7 @@ async def media_upload(
 async def media_upload_status(
     request: Request, query: Annotated[UploadStatusQuery, Query()], ctx: Authorized
 ) -> JSONResponseSuccess:
-    fields = upload_access_fields(request, ctx.actor.id, str(query.upload_id), "receipt")
+    fields = receipt_access_fields(request, ctx.actor.id, query)
     status = await MediaService(ctx.service.session, ctx.service.config).upload_status(
         str(query.upload_id), ctx.actor.id
     )

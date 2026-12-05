@@ -38,6 +38,11 @@ type UploadStepState = Literal["pending", "running", "succeeded", "failed", "war
 
 class UploadStatusQuery(PublicModel):
     upload_id: UUID
+    client_file_read: Literal["ready", "unreadable"] | None = None
+    client_upload_phase: Literal["file_read", "transfer", "awaiting_receipt"] | None = None
+    client_sent_bytes: int | None = Field(default=None, ge=0, le=MAX_UPLOAD_MB * MIB)
+    client_file_bytes: int | None = Field(default=None, ge=0, le=MAX_UPLOAD_MB * MIB)
+    client_read_error: Literal["not_readable", "not_found", "other"] | None = None
 
 
 class UploadStepLabel(PublicModel):

@@ -11046,6 +11046,84 @@
           "format": "uuid",
           "title": "Upload Id",
           "type": "string"
+        },
+        "client_file_read": {
+          "anyOf": [
+            {
+              "enum": [
+                "ready",
+                "unreadable"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client File Read"
+        },
+        "client_upload_phase": {
+          "anyOf": [
+            {
+              "enum": [
+                "file_read",
+                "transfer",
+                "awaiting_receipt"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Upload Phase"
+        },
+        "client_sent_bytes": {
+          "anyOf": [
+            {
+              "maximum": 134217728,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Sent Bytes"
+        },
+        "client_file_bytes": {
+          "anyOf": [
+            {
+              "maximum": 134217728,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client File Bytes"
+        },
+        "client_read_error": {
+          "anyOf": [
+            {
+              "enum": [
+                "not_readable",
+                "not_found",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Read Error"
         }
       },
       "required": [
@@ -11861,7 +11939,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.79.0",
+  "x-everunfold-contract-version": "1.80.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",

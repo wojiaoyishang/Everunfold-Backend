@@ -12093,6 +12093,104 @@
               "format": "uuid",
               "title": "Upload Id"
             }
+          },
+          {
+            "name": "client_file_read",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ready",
+                    "unreadable"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client File Read"
+            }
+          },
+          {
+            "name": "client_upload_phase",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "file_read",
+                    "transfer",
+                    "awaiting_receipt"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client Upload Phase"
+            }
+          },
+          {
+            "name": "client_sent_bytes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 134217728,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client Sent Bytes"
+            }
+          },
+          {
+            "name": "client_file_bytes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 134217728,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client File Bytes"
+            }
+          },
+          {
+            "name": "client_read_error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_readable",
+                    "not_found",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client Read Error"
+            }
           }
         ],
         "responses": {
@@ -36716,6 +36814,104 @@
               "type": "string",
               "format": "uuid",
               "title": "Upload Id"
+            }
+          },
+          {
+            "name": "client_file_read",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ready",
+                    "unreadable"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client File Read"
+            }
+          },
+          {
+            "name": "client_upload_phase",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "file_read",
+                    "transfer",
+                    "awaiting_receipt"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client Upload Phase"
+            }
+          },
+          {
+            "name": "client_sent_bytes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 134217728,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client Sent Bytes"
+            }
+          },
+          {
+            "name": "client_file_bytes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 134217728,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client File Bytes"
+            }
+          },
+          {
+            "name": "client_read_error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_readable",
+                    "not_found",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client Read Error"
             }
           }
         ],
@@ -73179,5 +73375,5 @@
       }
     }
   },
-  "x-everunfold-contract-version": "0.1.14"
+  "x-everunfold-contract-version": "0.1.15"
 }

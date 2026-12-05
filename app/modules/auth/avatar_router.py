@@ -20,6 +20,11 @@ from app.modules.auth.avatar_schemas import (
 from app.modules.auth.avatar_service import AvatarService
 from app.modules.auth.router import auth_runtime
 from app.modules.auth.service import AuthFailure
+from app.modules.media.upload_access import (
+    receipt_access_fields,
+    upload_access_fields,
+    upload_chunks,
+)
 from app.modules.media.upload_schemas import UploadStatusQuery
 
 router = APIRouter(
@@ -45,6 +50,7 @@ async def avatars(request: Request, ctx: Authorized) -> JSONResponseSuccess:
 async def upload(
     request: Request, metadata: Annotated[AvatarUploadRequest, Query()], ctx: Authorized
 ) -> JSONResponseSuccess:
+    fields = upload_access_fields(request, ctx.actor.id, str(metadata.upload_id), "receiving")
     if (
         request.headers.get("content-type", "").split(";", 1)[0].lower()
         != "application/octet-stream"
@@ -55,28 +61,36 @@ async def upload(
     # Authentication precedes a bounded stream; there is no media-management dependency here.
     await ctx.service.session.commit()
     chunks, size = [], 0
-    async for part in request.stream():
+    async for part in upload_chunks(request, fields):
         size += len(part)
         if size > limits.max_bytes:
             raise AuthFailure(413, 41365, "头像文件超过当前上传限制")
         chunks.append(part)
+    fields["upload_phase"] = "storing"
     data = b"".join(chunks)
     if metadata.defer:
+        status = await service.start_upload(ctx.actor, metadata, data)
+        fields["upload_phase"] = status.status
         return JSONResponseSuccess(
-            data=await service.start_upload(ctx.actor, metadata, data),
+            data=status,
             headers={"Cache-Control": "private, no-store"},
         )
-    return JSONResponseSuccess(data=await service.upload(ctx.actor, metadata, data))
+    item = await service.upload(ctx.actor, metadata, data)
+    fields["upload_phase"] = "ready"
+    return JSONResponseSuccess(data=item)
 
 
 @router.get("/account/avatars/upload", response_model=PublicResponse[AvatarUploadStatus])
 async def upload_status(
     request: Request, query: Annotated[UploadStatusQuery, Query()], ctx: Authorized
 ) -> JSONResponseSuccess:
+    fields = receipt_access_fields(request, ctx.actor.id, query)
+    status = await AvatarService(ctx.service, auth_runtime(request).settings).upload_status(
+        ctx.actor, query.upload_id
+    )
+    fields["upload_status"] = status.status
     return JSONResponseSuccess(
-        data=await AvatarService(ctx.service, auth_runtime(request).settings).upload_status(
-            ctx.actor, query.upload_id
-        ),
+        data=status,
         headers={"Cache-Control": "private, no-store"},
     )
 

@@ -8,16 +8,21 @@ from urllib.parse import urlencode
 from uuid import uuid4, uuid5
 
 import pytest
+from httpx2 import ASGITransport, AsyncClient
+from pydantic import ValidationError
 from starlette.datastructures import Headers
 from starlette.types import Message, Scope
 
 from app.core.config import Settings
 from app.core.process_logging import RuntimeLogFormatter
 from app.entrypoints.api import create_app
+from app.modules.auth import avatar_router
+from app.modules.auth.accounts_router import account_access
+from app.modules.auth.avatar_service import AvatarService
 from app.modules.auth.service import AuthFailure
 from app.modules.media.schemas import MediaUploadStatus
 from app.modules.media.service import MediaService
-from app.modules.media.upload_schemas import DEFAULT_UPLOAD_LIMITS
+from app.modules.media.upload_schemas import DEFAULT_UPLOAD_LIMITS, UploadStatusQuery
 from app.modules.settings.router import access
 
 
@@ -113,3 +118,71 @@ async def test_media_upload_request_log(
             assert fields["error_type"] == "OSError"
         else:
             assert fields["status"] == 200 and fields["upload_phase"] == "processing"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("avatar", [False, True])
+async def test_client_read_failure_only_marks_authenticated_receipt(
+    avatar: bool,
+    test_settings: Settings,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = create_app(test_settings)
+    actor, upload_id = uuid4(), uuid4()
+    monkeypatch.setattr(
+        avatar_router, "auth_runtime", lambda request: SimpleNamespace(settings=test_settings)
+    )
+    auth = account_access if avatar else access
+    app.dependency_overrides[auth] = lambda: SimpleNamespace(
+        actor=SimpleNamespace(id=actor),
+        service=SimpleNamespace(session=None, config=test_settings),
+    )
+    missing = AsyncMock(side_effect=AuthFailure(404, 40432, "未找到该上传记录"))
+    monkeypatch.setattr(AvatarService if avatar else MediaService, "upload_status", missing)
+    path = "/v1/account/avatars/upload" if avatar else "/v1/admin/media/upload"
+    diagnostic: dict[str, str | int] = {
+        "client_file_read": "unreadable",
+        "client_upload_phase": "file_read",
+        "client_read_error": "not_found",
+        "client_file_bytes": 524288,
+        "client_sent_bytes": 0,
+    }
+
+    def denied() -> None:
+        raise AuthFailure(401, 40100, "需要登录")
+
+    caplog.set_level(logging.INFO, logger="uvicorn.error.everunfold.http")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as client:
+        for data in (diagnostic, {}):
+            response = await client.get(path, params={"upload_id": str(upload_id), **data})
+            assert response.status_code == 404 and response.json()["code"] == 40432
+            fields = [r.http_access for r in caplog.records if hasattr(r, "http_access")][-1]
+            assert fields["upload_phase"] == "receipt" and "received_bytes" not in fields
+            assert fields["request_id"] == response.headers["X-Request-ID"]
+            assert fields["receipt_id"] == str(uuid5(actor, str(upload_id)))
+            assert fields["upload_id"] == str(upload_id)
+            assert {k: fields[k] for k in diagnostic if k in fields} == data
+
+        app.dependency_overrides[auth] = denied
+        response = await client.get(path, params={"upload_id": str(upload_id), **diagnostic})
+        assert response.status_code == 401 and missing.await_count == 2
+        fields = [r.http_access for r in caplog.records if hasattr(r, "http_access")][-1]
+        assert diagnostic.keys().isdisjoint(fields)
+        assert "upload_id" not in fields
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"client_read_error": "secret-file-name.jpg"},
+        {"client_upload_phase": "ready"},
+        {"client_file_read": "network"},
+        {"client_file_bytes": 134217729},
+        {"client_sent_bytes": -1},
+        {"upload_status": "ready"},
+    ],
+)
+def test_upload_diagnostics_are_bounded_and_allowlisted(bad: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        UploadStatusQuery.model_validate({"upload_id": uuid4(), **bad})

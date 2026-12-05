@@ -261,6 +261,8 @@ class HTTPAccessMiddleware:
                 scope.setdefault("state", {})["sync_request_id"] = sync_id
         media_upload = scope["path"] in {
             "/v1/admin/media/upload",
+            "/v1/account/avatars/upload",
+            "/__workspace/request/v1/account/avatars/upload",
             "/__workspace/request/v1/admin/media/upload",
         } and scope["method"] in {"GET", "POST"}
         if media_upload:
