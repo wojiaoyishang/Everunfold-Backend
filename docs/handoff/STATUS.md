@@ -1,5 +1,9 @@
 # 后端交接状态
 
+## 2026-12-05 工作区的插件文件
+
+浏览器工作区通过已有资源凭证读取目标前端的 `/plugin-assets/` 文件，管理插件样式表中的相对文件地址也映射到同一目录。网关使用配对节点的内部接收地址，并按文件响应保留下载或沙箱限制。[网关回归](../../tests/test_workspace_gateway.py)
+
 ## 2026-12-05 图片上传的客户端诊断
 
 后台媒体和账号头像通过各自受权的回执 GET 上报手机端观测。用 `upload_id` 关联请求。读取文件失败时，日志可在收到文件 POST 前记录 `client_file_read`、`client_read_error`、`client_file_bytes`、`client_sent_bytes` 和 `client_upload_phase`。查询仍返回该账号真实的回执状态。客户端字节数与服务端记录的 `received_bytes` 分开保存。普通查询省略这些诊断字段。

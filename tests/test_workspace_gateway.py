@@ -122,6 +122,14 @@ def test_private_relay_never_uses_the_browser_host_to_select_a_node(monkeypatch)
         )
         base = "/__workspace/assets/" + assets
         assert client.get(base + "/_next/static/chunks/b.js").text == "b:/_next/static/chunks/b.js"
+        plugin_file = "/plugin-assets/fixture.remote/preview.svg"
+        assert client.get(base + plugin_file).text == "b:" + plugin_file
+        assert client.get(base + "/__plugins/admin/files/fixture.remote/preview.svg").text == (
+            "b:" + plugin_file
+        )
+        assert client.head(base + plugin_file).status_code == 200
+        assert client.get("/__workspace/assets/" + session + plugin_file).status_code == 401
+        assert client.post(base + plugin_file).status_code == 401
         assert client.get(base + "/_next/image?url=https://invalid.test/").status_code == 400
         for path in ("/media/file", "/v1/fonts.css"):
             public = client.get(

@@ -43,9 +43,11 @@ STATIC = (
     "/_next/static/",
     "/themes/",
     "/content-features/",
+    "/plugin-assets/",
     "/__plugins/assets/",
     "/__plugins/admin/assets/",
 )
+ADMIN_FILES = "/__plugins/admin/files/"
 
 
 def check_image(scope: Scope) -> None:
@@ -163,7 +165,9 @@ class WorkspaceGateway:
             logical = "/" + tail
             public_media = logical.startswith("/media/") or logical == "/v1/fonts.css"
             if not safe_path(logical) or not (
-                logical.startswith(STATIC) or logical == "/_next/image" or public_media
+                logical.startswith((*STATIC, ADMIN_FILES))
+                or logical == "/_next/image"
+                or public_media
             ):
                 raise AuthFailure(404, 40420, "工作区资源不存在")
             assets = await load_grant(runtime, "assets", asset_id)
@@ -174,6 +178,12 @@ class WorkspaceGateway:
             if not scope["raw_path"].startswith(prefix + b"/"):
                 raise AuthFailure(400, 40001, "工作区地址无效")
             raw = scope["raw_path"][len(prefix) :]
+            if logical.startswith(ADMIN_FILES):
+                # Relative URLs in compiled admin CSS resolve inside its scoped asset tree.
+                if not raw.startswith(ADMIN_FILES.encode()):
+                    raise AuthFailure(400, 40001, "工作区地址无效")
+                logical = "/plugin-assets/" + logical[len(ADMIN_FILES) :]
+                raw = b"/plugin-assets/" + raw[len(ADMIN_FILES) :]
             if logical == "/_next/image":
                 check_image(scope)
             if public_media:

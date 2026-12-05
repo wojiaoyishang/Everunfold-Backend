@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-29T14:44:14Z",
-  "updated_at": "2026-12-05T05:34:18Z",
+  "updated_at": "2026-12-05T12:46:47Z",
   "files": {
     ".editorconfig": {
       "role": "index",
@@ -53,9 +53,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "74a8871001b80962789ca93355e06cee0df1663934ba51b451dcd5621e9b9627",
-      "size": 385462,
-      "normalized_sha256": "74a8871001b80962789ca93355e06cee0df1663934ba51b451dcd5621e9b9627"
+      "sha256": "6ab2582b465c2f48afc7f31a451e5dff5230fa25839606999d683ab5be8ba7fe",
+      "size": 385486,
+      "normalized_sha256": "6ab2582b465c2f48afc7f31a451e5dff5230fa25839606999d683ab5be8ba7fe"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -2153,9 +2153,9 @@
     },
     "app/modules/settings/workspace_gateway.py": {
       "role": "index",
-      "sha256": "5f9f8b28c5f5dd1506eec521dc36eed523f67707608871ff01e11bc127e46a1f",
-      "size": 13144,
-      "normalized_sha256": "5f9f8b28c5f5dd1506eec521dc36eed523f67707608871ff01e11bc127e46a1f"
+      "sha256": "d58e65d7923846fb7bc6f4532894919c747f54a70fceb8bac0cf152f60a1b42e",
+      "size": 13672,
+      "normalized_sha256": "d58e65d7923846fb7bc6f4532894919c747f54a70fceb8bac0cf152f60a1b42e"
     },
     "app/modules/settings/workspace_render.py": {
       "role": "index",
@@ -5693,9 +5693,9 @@
     },
     "docs/handoff/STATUS.md": {
       "role": "index",
-      "sha256": "662f6a5c767d3aad4957785d86e05d7e5d7e4c50d4db1d1fed390492c664fc6e",
-      "size": 329708,
-      "normalized_sha256": "662f6a5c767d3aad4957785d86e05d7e5d7e4c50d4db1d1fed390492c664fc6e"
+      "sha256": "52f97be45f9cb995f849889a4cd9093c0407ab8401cd02847595d35e6a4c9633",
+      "size": 330062,
+      "normalized_sha256": "52f97be45f9cb995f849889a4cd9093c0407ab8401cd02847595d35e6a4c9633"
     },
     "docs/handoff/accounts-verification.md": {
       "role": "index",
@@ -7968,9 +7968,9 @@
     },
     "tests/test_workspace_gateway.py": {
       "role": "observe",
-      "sha256": "6acfd4d0bc40d30a7ea8ffaeccbeebf8bee3af5a95c3313e82d66e1b7298bb18",
-      "size": 6975,
-      "normalized_sha256": "6acfd4d0bc40d30a7ea8ffaeccbeebf8bee3af5a95c3313e82d66e1b7298bb18"
+      "sha256": "63bc2e7a4b334c9b0f1bf1b1757e3df7761314caf32a8388c176f774b92f3e7e",
+      "size": 7476,
+      "normalized_sha256": "63bc2e7a4b334c9b0f1bf1b1757e3df7761314caf32a8388c176f774b92f3e7e"
     },
     "tests/test_workspace_integration.py": {
       "role": "observe",
