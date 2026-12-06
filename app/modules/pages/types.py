@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.modules.pages.availability import node_page_activation
+from app.modules.pages.availability import page_availability
 from app.modules.pages.models import FrontendPageRegistration, ManagedPage, PageTemplate
 from app.modules.pages.schemas import (
     CUSTOM_PAGE_TYPE,
@@ -41,20 +41,16 @@ async def registered_types(
         return {}
     targets = await read_targets(session, config)
     enabled = {node for node, target in targets.items() if target.enabled}
-    activation, managed = await node_page_activation(session)
+    availability = await page_availability(session)
     result = {}
     for type_id, rows in groups.items():
-        active = [
-            row
-            for row in rows
-            if row.node_id in enabled and activation.get(row.node_id, {}).get(type_id, True)
-        ]
+        active = [row for row in rows if row.node_id in enabled]
         definitions = [PageRegistration.model_validate(row.definition) for row in active or rows]
         first = definitions[0]
         available = (
             bool(enabled)
-            and bool(active)
-            and (enabled <= managed or len(active) == len(enabled))
+            and len(active) == len(enabled)
+            and availability.allows(type_id, first.version)
             and all(definition == first for definition in definitions)
         )
         result[type_id] = RegisteredPageType(first, available)

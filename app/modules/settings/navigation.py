@@ -1,12 +1,14 @@
 """Published navigation choices exclude bodies, drafts and internal metadata."""
 
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.content.models import Content
 from app.modules.content.repository import presentation_conditions
+from app.modules.pages.availability import page_availability
 from app.modules.pages.models import ManagedPage
 from app.modules.settings.schemas import NavigationCatalog, NavigationQuery, NavigationResource
 
@@ -17,7 +19,11 @@ async def navigation_resources(session: AsyncSession, query: NavigationQuery) ->
         title, path = ManagedPage.published["title"].astext, ManagedPage.published["path"].astext
         statement = select(
             ManagedPage.id, title.label("title"), path.label("path"), ManagedPage.language
-        ).where(ManagedPage.deleted_at.is_(None), ManagedPage.published.is_not(None))
+        ).where(
+            ManagedPage.deleted_at.is_(None),
+            ManagedPage.published.is_not(None),
+            (await page_availability(session)).published_condition(),
+        )
     else:
         title, path = Content.title, Content.path
         statement = select(Content.id, Content.title, Content.path, Content.language).where(
@@ -55,6 +61,8 @@ async def public_navigation(
     session: AsyncSession, navigation: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """Resolve the flat public API view as well as the frontend's richer settings tree."""
+    availability = await page_availability(session)
+    unavailable = set(await availability.unavailable_paths(session))
     result: list[dict[str, Any]] = []
     for item in navigation:
         reference = item.get("reference")
@@ -66,6 +74,7 @@ async def public_navigation(
                         ManagedPage.id == reference["id"],
                         ManagedPage.deleted_at.is_(None),
                         ManagedPage.published.is_not(None),
+                        availability.published_condition(),
                     )
                 )
             else:
@@ -78,6 +87,12 @@ async def public_navigation(
                 )
             if href is None:
                 continue
+        if (
+            href.startswith("/")
+            and not href.startswith("//")
+            and urlsplit(href).path in unavailable
+        ):
+            continue
         result.append(
             {
                 "label": item["label"],

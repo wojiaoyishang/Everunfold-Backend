@@ -65179,6 +65179,24 @@
           "extensions": {
             "$ref": "#/components/schemas/ExtensionPreferences"
           },
+          "shared_frontend_plugins": {
+            "anyOf": [
+              {
+                "patternProperties": {
+                  "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "type": "object",
+                "maxProperties": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Frontend Plugins"
+          },
           "site": {
             "$ref": "#/components/schemas/SitePreferences-Input"
           },
@@ -65247,6 +65265,24 @@
         "properties": {
           "extensions": {
             "$ref": "#/components/schemas/ExtensionPreferences"
+          },
+          "shared_frontend_plugins": {
+            "anyOf": [
+              {
+                "patternProperties": {
+                  "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "type": "object",
+                "maxProperties": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Frontend Plugins"
           },
           "site": {
             "$ref": "#/components/schemas/SitePreferences-Output"
@@ -73375,5 +73411,5 @@
       }
     }
   },
-  "x-everunfold-contract-version": "0.1.15"
+  "x-everunfold-contract-version": "0.1.16"
 }

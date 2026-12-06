@@ -14,7 +14,6 @@ from sqlalchemy import select
 from app.modules.auth.service import AuthFailure
 from app.modules.content.models import SiteSettings
 from app.modules.media.locking import lock_references
-from app.modules.pages.availability import disabled_page_ids
 from app.modules.settings.cdn_schemas import CdnFrontend, frontend_cdn
 from app.modules.settings.extensions_schemas import (
     ExtensionInventory,
@@ -158,8 +157,6 @@ async def change_plugin(
     if len(json.dumps(value.model_dump(mode="json"), ensure_ascii=False).encode()) > 55000:
         raise AuthFailure(413, 41320, "节点插件配置超过同步容量")
     visibility_changed = enabled != set(policy.enabled)
-    page_ids = set(plugin.page_ids) if visibility_changed else set()
-    disabled_before = page_ids & await disabled_page_ids(service.session) if page_ids else set()
     await service.stage_policy(
         node,
         SavePolicy(expected_revision=current.revision, value=value),
@@ -168,12 +165,6 @@ async def change_plugin(
     )
     if plugin_id == "core.page-injections" and visibility_changed:
         await update_injection_projection(service, site)
-    if page_ids:
-        await service.session.flush()
-    if page_ids and (page_ids & await disabled_page_ids(service.session)) != disabled_before:
-        from app.modules.content.publication import ContentPublication
-
-        await ContentPublication(service.session, service.config).stage()
     await service.session.commit()
     return await service.policy(node)
 

@@ -10,7 +10,7 @@ from app.modules.content.access_policy import publicly_readable
 from app.modules.content.models import Comment, Content
 from app.modules.notifications.catalog import COMMENT_REPLY_PUBLISHED
 from app.modules.notifications.events import publish_event
-from app.modules.pages.availability import disabled_page_ids
+from app.modules.pages.availability import page_availability
 from app.modules.pages.models import ManagedPage
 
 
@@ -44,7 +44,7 @@ async def reply_link(session: AsyncSession, reply: Comment) -> str | None:
             or not page.published.get("enabled")
             or (
                 page.implementation_id is not None
-                and page.implementation_id in await disabled_page_ids(session)
+                and not (await page_availability(session)).allows_published(page)
             )
             or required(await current_config(session), "read", "page", page.published)
         ):

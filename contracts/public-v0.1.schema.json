@@ -90,6 +90,13 @@
         }
       ],
       "default": null
+    },
+    "unavailable_plugin_page_paths": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unavailable Plugin Page Paths",
+      "type": "array"
     }
   },
   "definitions": {
@@ -1565,5 +1572,5 @@
       "type": "object"
     }
   },
-  "x-everunfold-contract-version": "0.21.0"
+  "x-everunfold-contract-version": "0.22.0"
 }

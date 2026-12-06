@@ -111,6 +111,7 @@ async def frontend_workspace(node_id: NodeId, ctx: Authorized) -> JSONResponseSu
 async def save_node_site_overrides(
     node_id: NodeId, payload: SaveNodeSiteOverrides, ctx: Authorized
 ) -> JSONResponseSuccess:
+    await lock_references(ctx.service.session)
     site = await ctx.service.site(locked=True)
     current = await ctx.service.policy(node_id)
     if not current.delivery.enabled or site.source_epoch != payload.source_epoch:

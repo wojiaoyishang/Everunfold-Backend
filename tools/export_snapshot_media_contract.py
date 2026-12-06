@@ -42,6 +42,9 @@ def main() -> None:
         "items": {"$ref": "#/definitions/PublicManagedPage"},
         "default": [],
     }
+    schema["properties"]["unavailable_plugin_page_paths"] = PublicSnapshot.model_json_schema()[
+        "properties"
+    ]["unavailable_plugin_page_paths"]
     schema["definitions"]["GlossaryDiscoveryEntry"] = GlossaryDiscoveryEntry.model_json_schema()
     schema["properties"]["glossary"] = {
         "anyOf": [
@@ -50,7 +53,7 @@ def main() -> None:
         ],
         "default": None,
     }
-    schema["x-everunfold-contract-version"] = "0.21.0"
+    schema["x-everunfold-contract-version"] = "0.22.0"
     schema["description"] = "公开阅读快照，包含内容 SEO、已发布术语与评论展示格式，兼容已有快照。"
     target.write_text(
         json.dumps(schema, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"

@@ -311,6 +311,7 @@ class SettingsService:
         )
         payload.value.cdn = public_cdn(record.data, payload.value.extensions)
         payload.value.comments_disabled = before.comments_disabled
+        payload.value.shared_frontend_plugins = before.shared_frontend_plugins
         payload.value = await self.resolve(payload.value)
         from app.core.plugins.state import public_shortcodes
 
@@ -502,6 +503,7 @@ class SettingsService:
         plugin_change: bool = False,
         site_overrides_change: bool = False,
     ) -> None:
+        await lock_references(self.session)
         site = await self.site(locked=True)
         policy = await self.policy(node)
         row = await self.session.get(NodePolicy, node)
@@ -560,6 +562,14 @@ class SettingsService:
                 )
         if policy.delivery.enabled:
             await self.enqueue(node, site.source_epoch, "cache-policy", row.revision, value)
+        if before.plugins is not None and value.plugins is not None:
+            from app.modules.pages.availability import (
+                record_plugin_activations,
+                stage_shared_frontend_plugins,
+            )
+
+            if record_plugin_activations(site, node, before.plugins, value.plugins, row.revision):
+                await stage_shared_frontend_plugins(self, site)
 
     async def retry(self, node: str, actor: uuid.UUID) -> NodeList:
         await self.stage_retry(node, actor)

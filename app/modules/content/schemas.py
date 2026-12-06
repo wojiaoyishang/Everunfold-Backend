@@ -182,6 +182,9 @@ class PublicSnapshot(PublicModel):
     comments: dict[str, list[PublicComment]]
     taxonomies: list[TaxonomyDTO]
     pages: list[PublicManagedPage] = Field(default_factory=list)
+    unavailable_plugin_page_paths: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     glossary: list[GlossaryDiscoveryEntry] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

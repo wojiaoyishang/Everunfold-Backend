@@ -2,6 +2,7 @@
 
 import asyncio
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -9,6 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.modules.auth.service import AuthFailure
+from app.modules.pages.availability import common_contributions, confirmed_contributions
 from app.modules.settings.extensions_schemas import ExtensionInventory, FrontendPluginInfo
 from app.modules.settings.node_plugin_schemas import (
     NodePluginForm,
@@ -19,14 +21,63 @@ from app.modules.settings.node_plugins import adopt_node, checked_options
 from app.modules.settings.schemas import CachePolicy
 
 
-def package(identity, **metadata):
+def package(identity: str, **metadata: Any) -> dict[str, Any]:
     return {"id": identity, "title": identity, "build": "a" * 64, **metadata}
 
 
-def inventory(plugins, **kwargs):
+def inventory(plugins: list[dict[str, Any]], **kwargs: Any) -> ExtensionInventory:
     return ExtensionInventory.model_validate(
         {"pages": {"protocol": "pages-1", "pages": []}, "plugins": plugins, **kwargs}
     )
+
+
+def test_shared_rendering_requires_compatible_builds_on_each_serving_node() -> None:
+    identity = "test.rendering"
+    epoch = uuid4()
+    build = "a" * 64
+    policy = NodePluginPolicy(enabled=[identity])
+    value = inventory(
+        [package(identity, shortcodes=["thing"], components=["test.rendering.card"])],
+        management={
+            "source_epoch": epoch,
+            "server_allowed": [],
+            "expected_workers": 2,
+            "workers": [
+                {
+                    "count": 2,
+                    "enabled": [identity],
+                    "services": [],
+                    "revision": 4,
+                    "builds": {identity: build},
+                }
+            ],
+        },
+    )
+    first = confirmed_contributions(value, policy, 4, epoch, {identity: 4})
+    assert first[identity].build == build
+    assert common_contributions([first, first]) == first
+    assert common_contributions([first, {}]) == {}
+    assert common_contributions([]) == {}
+    # An unrelated cache/appearance update does not retract the existing receipt.
+    assert confirmed_contributions(value, policy, 5, epoch, {identity: 4}) == first
+    # Re-enable needs a new receipt even if the same build remains installed.
+    assert not confirmed_contributions(value, policy, 5, epoch, {identity: 5})
+    assert not confirmed_contributions(value, policy, 4, uuid4(), {identity: 4})
+    assert not confirmed_contributions(value, NodePluginPolicy(), 5, epoch, {identity: 4})
+    assert value.management
+    value.management.workers[0].count = 1
+    assert not confirmed_contributions(value, policy, 4, epoch, {identity: 4})
+    value.management.workers[0].count = 2
+    value.management.workers[0].builds = {identity: "b" * 64}
+    assert not confirmed_contributions(value, policy, 4, epoch, {identity: 4})
+    value.plugins[0].build = "b" * 64
+    changed = confirmed_contributions(value, policy, 4, epoch, {identity: 4})
+    assert identity in changed and not common_contributions([first, changed])
+    value.plugins[0].build = build
+    value.management.workers[0].builds = {identity: build}
+    value.plugins[0].shortcodes = ["other"]
+    changed = confirmed_contributions(value, policy, 4, epoch, {identity: 4})
+    assert identity in changed and not common_contributions([first, changed])
 
 
 def test_upgrade_and_uninstall_preserve_activation_boundaries():

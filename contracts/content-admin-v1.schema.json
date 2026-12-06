@@ -3647,6 +3647,13 @@
           "title": "Pages",
           "type": "array"
         },
+        "unavailable_plugin_page_paths": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unavailable Plugin Page Paths",
+          "type": "array"
+        },
         "glossary": {
           "anyOf": [
             {
@@ -4683,7 +4690,7 @@
   "title": "ContentAdminContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.29.0",
+  "x-everunfold-contract-version": "1.30.0",
   "x-everunfold-content-types": [
     {
       "id": "article",

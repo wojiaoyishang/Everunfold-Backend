@@ -18,6 +18,7 @@ import asyncpg  # type: ignore[import-untyped]
 import pytest
 from fastapi.testclient import TestClient
 from redis.asyncio import Redis
+from sqlalchemy import select
 from sqlalchemy.engine import make_url
 
 from app.core.config import load_settings
@@ -28,13 +29,18 @@ from app.modules.auth.bootstrap import seed_admin
 from app.modules.auth.models import User
 from app.modules.captcha.comments import SubmitComment
 from app.modules.content.models import SiteSettings
-from app.modules.content.publication import ContentPublication
 from app.modules.content.repository import ContentRepository
 from app.modules.content.service import PublicContentService
 from app.modules.notifications.service import NotificationService
+from app.modules.pages.availability import stage_shared_frontend_plugins
 from app.modules.pages.schemas import PageManifest
 from app.modules.settings.extensions_schemas import ExtensionInventory
 from app.modules.settings.extensions_service import install_inventory
+from app.modules.settings.models import FrontendNodeRegistry, NodePolicy, SettingsDeliveryEvent
+from app.modules.settings.node_plugin_schemas import NodePluginPolicy
+from app.modules.settings.node_registry import deployment_directory
+from app.modules.settings.schemas import CachePolicy, NodeSiteOverrides, SavePolicy
+from app.modules.settings.service import SettingsService
 from tests.test_accounts import (
     ORIGIN,
     PASSWORD,
@@ -54,11 +60,12 @@ ROOT = Path(__file__).resolve().parents[1]
 def comments(tmp_path: Path) -> Iterator[AccountsTest]:
     if os.environ.get("RUN_DATABASE_TESTS") != "1":
         pytest.skip("Dedicated PostgreSQL test database required")
-    original = load_settings(ROOT / "config.test.local.toml")
+    fixture = Path(os.environ.get("TEST_CONFIG_FILE", ROOT / "config.test.local.toml"))
+    original = load_settings(fixture)
     original_url = make_url(original.database.url.get_secret_value())
     assert original_url.database == "everunfold_test"
     name = "everunfold_pagecomments_test_" + uuid4().hex[:12]
-    raw = tomllib.loads((ROOT / "config.test.local.toml").read_text())
+    raw = tomllib.loads(fixture.read_text())
     raw["database"]["url"] = original_url.set(database=name).render_as_string(hide_password=False)
     raw["redis"]["namespace_scope"] = "test-pagecomments-" + uuid4().hex
     raw["media"] = {"uploads_path": str(tmp_path / "uploads")}
@@ -158,20 +165,51 @@ def registered(
             ]
         }
     )
-    inventory = ExtensionInventory.model_validate(
-        {
-            "pages": manifest.model_dump(mode="json"),
-            "plugins": [
-                {"id": "test.people", "title": "People", "build": "a" * 64, "page_ids": [identity]}
-            ],
-        }
-    )
 
     async def install() -> None:
         database = Database(ctx.settings.database.url.get_secret_value())
         try:
             async with database.session_factory() as session:
+                site = await session.get(SiteSettings, 1)
+                assert site
                 for node in ctx.settings.frontends:
+                    policy = await session.get(NodePolicy, node)
+                    if policy is None:
+                        policy = NodePolicy(
+                            node_id=node,
+                            revision=2,
+                            data=CachePolicy(
+                                plugins=NodePluginPolicy(enabled=[identity])
+                            ).model_dump(mode="json"),
+                        )
+                        session.add(policy)
+                    inventory = ExtensionInventory.model_validate(
+                        {
+                            "pages": manifest.model_dump(mode="json"),
+                            "plugins": [
+                                {
+                                    "id": identity,
+                                    "title": "People",
+                                    "build": "a" * 64,
+                                    "page_ids": [identity],
+                                }
+                            ],
+                            "management": {
+                                "source_epoch": site.source_epoch,
+                                "server_allowed": [],
+                                "expected_workers": 1,
+                                "workers": [
+                                    {
+                                        "count": 1,
+                                        "revision": policy.revision,
+                                        "enabled": [identity],
+                                        "services": [],
+                                        "builds": {identity: "a" * 64},
+                                    }
+                                ],
+                            },
+                        }
+                    )
                     await install_inventory(session, ctx.settings, node, inventory)
         finally:
             await database.close()
@@ -180,15 +218,6 @@ def registered(
     if existing_id:
         response = ctx.root.get("/v1/admin/pages/" + existing_id)
     else:
-        settings = ctx.root.get("/v1/admin/settings").json()["data"]
-        value = settings["value"]
-        value["extensions"]["enabled_plugins"] = [identity]
-        enabled = ctx.root.patch(
-            "/v1/admin/settings",
-            json={"expected_revision": settings["revision"], "value": value},
-            headers=headers(ctx.root),
-        )
-        assert enabled.status_code == 200, enabled.text
         response = ctx.root.post(
             "/v1/admin/pages/save",
             json={
@@ -597,32 +626,210 @@ def test_disabled_page_plugin_hides_comments_and_blocks_submission_retries(
     assert ctx.root.post("/v1/reader/comments", json=request).status_code == 200
     approve(ctx, request["operation_id"])
 
-    async def disable() -> None:
-        database = Database(ctx.settings.database.url.get_secret_value())
-        try:
-            async with database.session_factory() as session:
-                site = await session.get(SiteSettings, 1)
-                assert site
-                site.data = {
-                    **site.data,
-                    "extensions": {
-                        **site.data.get("extensions", {}),
-                        "enabled_plugins": [],
-                    },
-                }
-                await session.flush()
-                await ContentPublication(session, ctx.settings).stage()
-                await session.commit()
-        finally:
-            await database.close()
-
-    asyncio.run(disable())
+    node = ctx.root.get("/v1/admin/extensions").json()["data"]["nodes"][0]
+    disabled = ctx.root.patch(
+        f"/v1/admin/frontend-nodes/{node['node_id']}/plugins/test.people",
+        headers=headers(ctx.root),
+        json={
+            "source_epoch": node["source_epoch"],
+            "expected_revision": node["revision"],
+            "expected_build": "a" * 64,
+            "enabled": False,
+        },
+    )
+    assert disabled.status_code == 200, disabled.text
     assert ctx.root.post("/v1/reader/comments", json=request).status_code == 404
     assert ctx.root.post("/v1/reader/comments", json=comment(row["id"])).status_code == 404
     assert ctx.root.get(f"/v1/contents/{row['id']}/comments").status_code == 404
     assert ctx.root.post("/v1/reader/page-comments", json={"id": row["id"]}).status_code == 404
-    assert row["id"] not in snapshot(ctx)["comments"]
+    current = snapshot(ctx)
+    assert row["id"] not in current["comments"]
+    assert all(page["id"] != row["id"] for page in current["pages"])
+    assert current["unavailable_plugin_page_paths"] == ["/people"]
+
+
+def test_shared_page_waits_for_all_configured_nodes_and_acknowledged_delivery(
+    comments: AccountsTest,
+) -> None:
+    ctx = comments
+    identity = "test.people"
+    build = "a" * 64
+    primary = next(iter(ctx.settings.frontends))
+    secondary = "required-peer"
+    definition = {"id": identity, "title": "People", "version": "1.0.0", "path": "/people"}
+
+    async def register_peer(
+        worker_revision: int | None = None, *, acknowledge: bool = True
+    ) -> None:
+        database = Database(ctx.settings.database.url.get_secret_value())
+        try:
+            async with database.session() as session:
+                site = await session.get(SiteSettings, 1)
+                assert site
+                policy = await session.get(NodePolicy, secondary)
+                if policy is None:
+                    directory = deployment_directory(ctx.settings)
+                    session.add(
+                        FrontendNodeRegistry(
+                            id=1,
+                            revision=1,
+                            nodes={
+                                key: directory.entries[primary].model_dump()
+                                for key in (primary, secondary)
+                            },
+                            bindings={
+                                key: directory.bindings[primary].model_dump()
+                                for key in (primary, secondary)
+                            },
+                        )
+                    )
+                    policy = NodePolicy(
+                        node_id=secondary,
+                        revision=2,
+                        data=CachePolicy(plugins=NodePluginPolicy(enabled=[identity])).model_dump(
+                            mode="json"
+                        ),
+                    )
+                    session.add(policy)
+                    await stage_shared_frontend_plugins(
+                        SettingsService(session, ctx.settings), site
+                    )
+                if not acknowledge:
+                    await session.commit()
+                    return
+                await install_inventory(
+                    session,
+                    ctx.settings,
+                    secondary,
+                    ExtensionInventory.model_validate(
+                        {
+                            "pages": {"pages": [definition]},
+                            "plugins": [
+                                {
+                                    "id": identity,
+                                    "title": "People",
+                                    "build": build,
+                                    "page_ids": [identity],
+                                }
+                            ],
+                            "management": {
+                                "source_epoch": site.source_epoch,
+                                "expected_workers": 1,
+                                "server_allowed": [],
+                                "workers": [
+                                    {
+                                        "count": 1,
+                                        "revision": worker_revision or policy.revision,
+                                        "enabled": [identity],
+                                        "services": [],
+                                        "builds": {identity: build},
+                                    }
+                                ],
+                            },
+                        }
+                    ),
+                )
+        finally:
+            await database.close()
+
+    async def receipts() -> tuple[dict[str, str], list[str], tuple[int, int]]:
+        database = Database(ctx.settings.database.url.get_secret_value())
+        try:
+            async with database.session() as session:
+                service = SettingsService(session, ctx.settings)
+                site = await service.site()
+                revisions = (site.generation, site.content_generation)
+                deliveries = {
+                    (event.resource, event.node_id): event
+                    for event in await session.scalars(
+                        select(SettingsDeliveryEvent)
+                        .where(
+                            SettingsDeliveryEvent.source_epoch == site.source_epoch,
+                            SettingsDeliveryEvent.resource.in_(
+                                ["public-settings", "public-content"]
+                            ),
+                            SettingsDeliveryEvent.revision.in_(revisions),
+                        )
+                        .order_by(SettingsDeliveryEvent.revision)
+                    )
+                }
+                deliveries_for = [
+                    deliveries[("public-settings", node)] for node in (primary, secondary)
+                ]
+                capabilities = [
+                    event.payload["value"]["shared_frontend_plugins"] for event in deliveries_for
+                ]
+                assert all(scope == capabilities[0] for scope in capabilities)
+                inactive = [
+                    deliveries[("public-content", node)]
+                    .payload["value"]
+                    .get("unavailable_plugin_page_paths", [])
+                    for node in (primary, secondary)
+                ]
+                assert inactive[0] == inactive[1]
+                return capabilities[0], inactive[0], revisions
+        finally:
+            await database.close()
+
+    # One node can publish a managed page while it is the only configured frontend.
+    row = save(ctx, registered(ctx, comments_open=True), enabled=True)
+    definition["title"] = "Code page"
+    asyncio.run(register_peer(acknowledge=False))
+    assert asyncio.run(receipts())[:2] == ({}, ["/people"])
     assert all(page["id"] != row["id"] for page in snapshot(ctx)["pages"])
+    # The peer reports the same registration and confirms the installed build.
+    asyncio.run(register_peer())
+    capabilities, paths, before = asyncio.run(receipts())
+    assert capabilities == {identity: build} and not paths
+    assert any(page["id"] == row["id"] for page in snapshot(ctx)["pages"])
+
+    async def change_unrelated_policy() -> None:
+        database = Database(ctx.settings.database.url.get_secret_value())
+        try:
+            async with database.session() as session:
+                service = SettingsService(session, ctx.settings)
+                state = await service.policy(secondary)
+                await service.stage_policy(
+                    secondary,
+                    SavePolicy(
+                        expected_revision=state.revision,
+                        value=state.value.model_copy(
+                            update={"site_overrides": NodeSiteOverrides(notice="unrelated")}
+                        ),
+                    ),
+                    None,
+                    site_overrides_change=True,
+                )
+                await session.commit()
+        finally:
+            await database.close()
+
+    asyncio.run(change_unrelated_policy())
+    asyncio.run(register_peer(worker_revision=2))
+    assert asyncio.run(receipts()) == (capabilities, [], before)
+
+    for enabled in (False, True):
+        nodes = ctx.root.get("/v1/admin/extensions").json()["data"]["nodes"]
+        peer = next(node for node in nodes if node["node_id"] == secondary)
+        result = ctx.root.patch(
+            f"/v1/admin/frontend-nodes/{secondary}/plugins/{identity}",
+            headers=headers(ctx.root),
+            json={
+                "source_epoch": peer["source_epoch"],
+                "expected_revision": peer["revision"],
+                "expected_build": build,
+                "enabled": enabled,
+            },
+        )
+        assert result.status_code == 200, result.text
+        assert all(page["id"] != row["id"] for page in snapshot(ctx)["pages"])
+    stale = asyncio.run(receipts())
+    assert stale[:2] == ({}, ["/people"])
+    asyncio.run(register_peer(worker_revision=2))
+    assert asyncio.run(receipts()) == stale
+    asyncio.run(register_peer())
+    assert asyncio.run(receipts())[:2] == ({identity: build}, [])
+    assert any(page["id"] == row["id"] for page in snapshot(ctx)["pages"])
 
 
 def test_global_comment_switch_preserves_history_and_blocks_every_submitter(

@@ -61,7 +61,7 @@ async def test_disabled_node_report_retains_page_and_shortcode_ownership(
     database_session: AsyncSession,
 ) -> None:
     from app.modules.content.models import SiteSettings
-    from app.modules.pages.availability import disabled_page_ids, remember_contributions
+    from app.modules.pages.availability import page_availability, remember_contributions
     from app.modules.settings.extension_usage import installed_plugins
     from app.modules.settings.extensions_schemas import ExtensionInventory
     from app.modules.settings.models import FrontendExtensionInventory
@@ -86,7 +86,7 @@ async def test_disabled_node_report_retains_page_and_shortcode_ownership(
     database_session.add(row)
     await database_session.flush()
 
-    assert page["id"] in await disabled_page_ids(database_session, {"fixture-node"})
+    assert not (await page_availability(database_session)).allows(page["id"], page["version"])
     history = next(p for p in await installed_plugins(database_session) if p.id == plugin["id"])
     assert history.page_ids == [page["id"]] and history.shortcodes == ["fixture:badge"]
     assert dormant.plugins[0].page_ids == [] and dormant.plugins[0].shortcodes == []
@@ -94,7 +94,8 @@ async def test_disabled_node_report_retains_page_and_shortcode_ownership(
     site.data = {**site.data, "extensions": {"enabled_plugins": [plugin["id"]]}}
     row.data = active.model_dump(mode="json")
     await database_session.flush()
-    assert page["id"] not in await disabled_page_ids(database_session, {"fixture-node"})
+    # A desired enable flag and installed manifest are not an applied worker report.
+    assert not (await page_availability(database_session)).allows(page["id"], page["version"])
 
 
 def test_usage_scans_applied_pages_and_frozen_schedules_once_per_content(

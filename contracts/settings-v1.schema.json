@@ -7673,6 +7673,25 @@
         "extensions": {
           "$ref": "#/$defs/ExtensionPreferences"
         },
+        "shared_frontend_plugins": {
+          "anyOf": [
+            {
+              "maxProperties": 100,
+              "patternProperties": {
+                "^[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shared Frontend Plugins"
+        },
         "site": {
           "$ref": "#/$defs/SitePreferences"
         },
@@ -11939,7 +11958,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.80.0",
+  "x-everunfold-contract-version": "1.81.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",

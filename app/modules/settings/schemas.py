@@ -64,6 +64,7 @@ from app.modules.settings.extensions_schemas import (
     ExtensionPreferences,
     ExtensionUsage,
     ExtensionUsageQuery,
+    PluginId,
 )
 from app.modules.settings.general_schemas import GeneralCatalog, GeneralSave, GeneralValues
 from app.modules.settings.languages import LanguageCatalog
@@ -520,6 +521,13 @@ class ThemePreferences(SettingsModel):
 
 class PublicSettings(SettingsModel):
     extensions: ExtensionPreferences = Field(default_factory=ExtensionPreferences)
+    shared_frontend_plugins: (
+        dict[
+            Annotated[str, Field(pattern=PluginId)],
+            Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")],
+        ]
+        | None
+    ) = Field(default=None, max_length=100, exclude_if=lambda value: value is None)
     site: SitePreferences
     theme: ThemePreferences
     theme_options: dict[str, ThemePreferences] = Field(default_factory=dict, max_length=20)

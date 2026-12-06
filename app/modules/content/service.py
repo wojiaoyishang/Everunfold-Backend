@@ -55,12 +55,19 @@ class PublicContentService:
         taxonomies = await self.taxonomies()
         from sqlalchemy import func, select
 
+        from app.modules.pages.availability import page_availability
         from app.modules.pages.models import ManagedPage
+
+        availability = await page_availability(self.repository.session)
 
         managed_count = await self.repository.session.scalar(
             select(func.count())
             .select_from(ManagedPage)
-            .where(ManagedPage.deleted_at.is_(None), ManagedPage.published.is_not(None))
+            .where(
+                ManagedPage.deleted_at.is_(None),
+                ManagedPage.published.is_not(None),
+                availability.published_condition(),
+            )
         )
         stats = SiteStats(
             articles=kind_counts.get("article", 0),
@@ -301,12 +308,14 @@ class PublicContentService:
         details = [self._detail(item, taxonomy_map, counts) for item in contents]
         await self._translations(details)
         from app.core.plugins.state import enabled_ids
+        from app.modules.pages.availability import page_availability
         from app.modules.pages.service import public_pages
 
         glossary = []
         if "everunfold.glossary" in enabled_ids(stored.data):
             glossary = await self.repository.glossary_discovery()
 
+        availability = await page_availability(self.repository.session)
         return PublicSnapshot(
             source_epoch=str(stored.source_epoch),
             generation=stored.content_generation,
@@ -316,5 +325,8 @@ class PublicContentService:
             comments=comment_map,
             taxonomies=taxonomies,
             pages=await public_pages(self.repository.session),
+            unavailable_plugin_page_paths=await availability.unavailable_paths(
+                self.repository.session
+            ),
             glossary=glossary,
         )

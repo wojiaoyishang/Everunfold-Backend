@@ -600,9 +600,9 @@ async def public_pages(
     session: AsyncSession, *, authorized: bool = False
 ) -> list[PublicManagedPage]:
     from app.modules.captcha.service import current_config, required
-    from app.modules.pages.availability import disabled_page_ids
+    from app.modules.pages.availability import page_availability
 
-    disabled = await disabled_page_ids(session)
+    availability = await page_availability(session)
     captcha = await current_config(session)
     rows = (
         await session.scalars(
@@ -630,7 +630,7 @@ async def public_pages(
             }
         )
         for row in rows
-        if row.implementation_id not in disabled
+        if availability.allows_published(row)
     ]
     if not authorized:
         for page in pages:

@@ -5,6 +5,7 @@
     "title": "Git 仓库文章同步",
     "version": "1.0.0",
     "description": "从 GitHub 和 Gitee 导入 Markdown，在仓库推送后更新对应草稿。",
-    "author": "Everunfold"
+    "author": "Everunfold",
+    "preview": "@assets/preview.webp"
   }
 }

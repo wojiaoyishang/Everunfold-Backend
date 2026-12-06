@@ -3,7 +3,7 @@
 import hashlib
 from datetime import UTC, datetime
 
-from sqlalchemy import update
+from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -11,7 +11,12 @@ from app.modules.auth.models import AuthAuditEvent
 from app.modules.auth.service import AuthFailure
 from app.modules.content.publication import ContentPublication
 from app.modules.media.locking import lock_references
-from app.modules.settings.models import FrontendNodeRegistry, SettingsDeliveryEvent
+from app.modules.pages.availability import stage_shared_frontend_plugins
+from app.modules.settings.models import (
+    FrontendExtensionInventory,
+    FrontendNodeRegistry,
+    SettingsDeliveryEvent,
+)
 from app.modules.settings.node_deployment_schemas import DeploymentNodeChange
 from app.modules.settings.node_registry import (
     MAX_NODES,
@@ -99,7 +104,7 @@ async def manage_node(
 ) -> NodeChangeResult:
     await lock_references(session)
     service = SettingsService(session, settings)
-    await service.site(locked=True)
+    site = await service.site(locked=True)
     record = await registry_record(session, lock=True)
     directory = registry_directory(record) if record else deployment_directory(settings)
     if directory.revision != command.expected_revision:
@@ -186,7 +191,20 @@ async def manage_node(
         record.revision += 1
         if create_registry:
             session.add(record)
+        rejoining = (
+            action == "edit"
+            and previous is not None
+            and not previous.enabled
+            and entries[node_id]["enabled"]
+        )
+        if action in {"add", "delete"} or delivery_changed or rejoining:
+            await session.execute(
+                delete(FrontendExtensionInventory).where(
+                    FrontendExtensionInventory.node_id == node_id
+                )
+            )
         await session.flush()
+        await stage_shared_frontend_plugins(service, site)
 
     if queued:
         await service.stage_retry(node_id, None)

@@ -13,7 +13,12 @@ from app.modules.auth.models import AuthAuditEvent
 from app.modules.auth.service import AuthFailure
 from app.modules.content.models import SiteSettings
 from app.modules.media.locking import lock_references
-from app.modules.pages.availability import disabled_page_ids, remember_contributions
+from app.modules.pages.availability import (
+    SHARED_FRONTEND,
+    known_page_ids,
+    remember_contributions,
+    stage_shared_frontend_plugins,
+)
 from app.modules.pages.registration import install_manifest
 from app.modules.settings.extensions_schemas import (
     ExtensionCatalog,
@@ -111,7 +116,8 @@ async def install_inventory(
     public_url: str | None = None,
 ) -> None:
     await lock_references(session)
-    site = await SettingsService(session, config).site(locked=True)
+    service = SettingsService(session, config)
+    site = await service.site(locked=True)
     target = (await read_targets(session, config)).get(node)
     if authorized_target is not None and (target != authorized_target or not target.enabled):
         raise AuthFailure(403, 40320, "内部请求未通过验证")
@@ -121,34 +127,28 @@ async def install_inventory(
 
     validate_names(site.data, value)
     record = await session.get(FrontendExtensionInventory, node)
-    # Worker receipts and presence heartbeats do not change registered page types.
+    encoded = value.model_dump(mode="json")
+    inventory_changed = record is None or record.data != encoded
     pages_changed = record is None or record.data.get("pages") != value.pages.model_dump(
         mode="json"
     )
-    disabled_before = await disabled_page_ids(session) if pages_changed else set()
-    if record is None or record.data.get("plugins") != [
-        p.model_dump(mode="json") for p in value.plugins
-    ]:
+    previous_known = known_page_ids(site.data)
+    if inventory_changed or SHARED_FRONTEND not in site.data:
         inventories = [ExtensionInventory.model_validate(record.data), value] if record else [value]
         site.data = remember_contributions(site.data, node, inventories)
     if pages_changed:
         await install_manifest(session, config, node, value.pages, commit=False)
-    await adopt_node(SettingsService(session, config), node, value)
-    encoded = value.model_dump(mode="json")
+    await adopt_node(service, node, value)
     if record is None:
         session.add(
             FrontendExtensionInventory(node_id=node, data=encoded, reported_at=datetime.now(UTC))
         )
     else:
-        if record.data != encoded:
+        if inventory_changed:
             record.data = encoded
         record.reported_at = datetime.now(UTC)
-    if pages_changed:
-        await session.flush()
-        if disabled_before != await disabled_page_ids(session):
-            from app.modules.content.publication import ContentPublication
-
-            await ContentPublication(session, config).stage()
+    if inventory_changed or SHARED_FRONTEND not in site.data:
+        await stage_shared_frontend_plugins(service, site, previous_known=previous_known)
     if public_url is not None and authorized_target is not None:
         registry = await registry_record(session, lock=True)
         if registry is not None and target.base_url != public_url:

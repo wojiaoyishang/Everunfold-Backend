@@ -5,12 +5,14 @@ import asyncio
 from datetime import UTC, datetime
 
 from pydantic import TypeAdapter, ValidationError
+from sqlalchemy import delete
 
 from app.core.config import FrontendConfig, load_settings
 from app.core.database import Database
 from app.modules.auth.models import AuthAuditEvent
 from app.modules.media.locking import lock_references
-from app.modules.settings.models import FrontendNodeRegistry
+from app.modules.pages.availability import stage_shared_frontend_plugins
+from app.modules.settings.models import FrontendExtensionInventory, FrontendNodeRegistry
 from app.modules.settings.node_registry import (
     MAX_NODES,
     NodeId,
@@ -40,7 +42,8 @@ async def run(
     try:
         async with database.session() as session:
             await lock_references(session)
-            await SettingsService(session, config).site(locked=True)
+            service = SettingsService(session, config)
+            site = await service.site(locked=True)
             current = await registry_record(session, lock=True)
             targets = seed.bindings if binding is None else dict([binding])
             bindings = {
@@ -100,8 +103,14 @@ async def run(
                     return
                 current.bindings = current.bindings | {node: bindings[node] for node in changed}
                 current.revision += 1
+                await session.execute(
+                    delete(FrontendExtensionInventory).where(
+                        FrontendExtensionInventory.node_id.in_(changed)
+                    )
+                )
             else:
                 raise SystemExit("已导入时请用 --update-bindings；首次导入时请省略此参数")
+            await stage_shared_frontend_plugins(service, site)
             session.add(
                 AuthAuditEvent(
                     action="frontend_node_import",
