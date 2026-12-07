@@ -231,6 +231,7 @@ async def serve(object_key: str, request: Request) -> Response:
                 "Content-Security-Policy": "default-src 'none'; style-src 'none'; sandbox",
                 "Cache-Control": "public, max-age=3600",
                 "Cross-Origin-Resource-Policy": "cross-origin",
+                "Access-Control-Expose-Headers": "Accept-Ranges, Content-Range, Content-Encoding",
                 **({"Access-Control-Allow-Origin": "*"} if from_origin_path else {}),
             },
         )
