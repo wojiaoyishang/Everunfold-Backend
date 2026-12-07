@@ -534,7 +534,6 @@
             "$ref": "#/$defs/GlossaryBlock"
           },
           "maxItems": 128,
-          "minItems": 1,
           "title": "Body",
           "type": "array"
         },
@@ -2127,7 +2126,7 @@
   "title": "GlossaryContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "3.9.0",
+  "x-everunfold-contract-version": "3.10.0",
   "x-everunfold-operations": [
     {
       "name": "readGlossaryIndex",

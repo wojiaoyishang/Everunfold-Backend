@@ -57,8 +57,6 @@ class DraftFields(PublicModel):
                 raise ValueError("组件模式需要组件文档")
             if has_upload_placeholder(self.component_document.text()):
                 raise ValueError("请等待图片上传完成或移除上传占位")
-        elif not self.body:
-            raise ValueError("区块模式需要正文区块")
         if self.edit_mode == "blocks" and self.component_document is not None:
             raise ValueError("请切换至组件模式后编辑组件文档")
         if any(has_upload_placeholder(block.content) for block in self.body):

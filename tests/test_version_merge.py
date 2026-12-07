@@ -44,3 +44,13 @@ def test_independent_block_insertions_are_retained() -> None:
     )
     assert not conflicts
     assert {b["id"] for b in result["body"]} == {one, two, three}
+
+
+def test_independent_deletions_can_leave_no_blocks() -> None:
+    one, two = [{"id": str(uuid4()), "type": "markdown", "content": text} for text in ("甲", "乙")]
+    base = {"title": "标题", "body": [one, two], "settings": {}}
+
+    result, conflicts = three_way(base, {**base, "body": [one]}, {**base, "body": [two]})
+
+    assert result["body"] == []
+    assert not conflicts

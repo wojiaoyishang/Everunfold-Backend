@@ -66,7 +66,7 @@ def test_document_bounds_and_parameter_defaults() -> None:
     with pytest.raises(ValidationError, match="version"):
         ComponentDocument.model_validate({"nodes": []})
     with pytest.raises(ValidationError):
-        DraftFields(body=[])
+        DraftFields(body=[], edit_mode="components")
     assert DraftFields(body=[], edit_mode="components", component_document=tree).body == []
 
 

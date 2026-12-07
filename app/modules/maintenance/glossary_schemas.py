@@ -62,7 +62,7 @@ class GlossaryFields(GlossarySeo):
     slug: str = Field(min_length=1, max_length=120)
     title: str = Field(min_length=1, max_length=120)
     summary: str = Field(default="", max_length=500)
-    body: list[GlossaryBlock] = Field(min_length=1, max_length=128)
+    body: list[GlossaryBlock] = Field(max_length=128)
     feature_media_id: UUID | None = None
     show_image_viewer: bool = True
     aliases: list[str] = Field(default_factory=list, max_length=20)

@@ -31,10 +31,11 @@ def test_content_registration_and_authoritative_contract() -> None:
 def test_stable_unique_blocks_and_payload_bounds() -> None:
     block = DraftBlock(id=uuid4(), content="正文")
     assert DraftFields(body=[block]).body[0].id == block.id
+    assert DraftFields(body=[]).body == []
     with pytest.raises(ValidationError):
         DraftFields(body=[block, block])
     with pytest.raises(ValidationError):
-        DraftFields(body=[])
+        DraftFields(body=[DraftBlock(id=uuid4(), content="") for _ in range(129)])
     with pytest.raises(ValidationError):
         DraftFields(body=[DraftBlock(id=uuid4(), content="x" * 80_000) for _ in range(3)])
 

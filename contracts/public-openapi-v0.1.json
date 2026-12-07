@@ -51531,7 +51531,6 @@
             },
             "type": "array",
             "maxItems": 128,
-            "minItems": 1,
             "title": "Body"
           },
           "feature_media_id": {
@@ -73411,5 +73410,5 @@
       }
     }
   },
-  "x-everunfold-contract-version": "0.1.16"
+  "x-everunfold-contract-version": "0.1.17"
 }

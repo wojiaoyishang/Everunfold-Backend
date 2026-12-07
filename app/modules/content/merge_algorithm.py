@@ -114,18 +114,6 @@ def three_way(
                 following = next((k for k in alternate[index + 1 :] if k in order), None)
                 order.insert(order.index(following) if following else len(order), key)
     result["body"] = [merged[key] for key in order if merged.get(key) is not None]
-    if not result["body"]:
-        conflicts.append(
-            MergeConflict(
-                key="body",
-                path=["body"],
-                kind="field",
-                base=base["body"],
-                local=local["body"],
-                remote=remote["body"],
-            )
-        )
-        result["body"] = deepcopy(remote["body"])
     return result, conflicts
 
 

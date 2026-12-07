@@ -3,7 +3,7 @@
 from uuid import UUID, uuid4
 
 import pytest
-from pycrdt import Map
+from pycrdt import Array, Map, Text
 from pydantic import ValidationError
 
 from app.modules.content.collaboration.document import decode, project, seed
@@ -58,6 +58,30 @@ def test_forbidden_policy_and_missing_dependencies_are_not_acknowledgeable() -> 
     doc.get("meta", type=Map)["settings"]["visibility"] = "public"
     with pytest.raises(ValueError):
         project(doc)
+
+
+def test_deleting_last_block_can_be_acknowledged_and_reloaded() -> None:
+    block = DraftBlock(id=uuid4(), content="正文")
+    doc = seed(DraftFields(body=[block]))
+    initial, vector = doc.get_update(), doc.get_state()
+    doc.get("blocks", type=Map)[str(block.id)]["deleted"] = True
+
+    committed, fields = apply_candidate(initial, doc.get_update(vector), EditorSettings())
+
+    assert fields.body == []
+    assert project(decode(committed)).body == []
+    reopened_state = seed(fields).get_update()
+    reopened = decode(reopened_state)
+    assert project(reopened).body == []
+    vector = reopened.get_state()
+    block_id = str(block.id)
+    with reopened.transaction():
+        reopened.get("blocks", type=Map)[block_id] = Map(
+            {"type": block.type, "content": Text(block.content), "deleted": False}
+        )
+        reopened.get("order", type=Array).append(block_id)
+    _, result = apply_candidate(reopened_state, reopened.get_update(vector), EditorSettings())
+    assert result.body == [block]
 
 
 def test_upload_placeholders_cannot_be_saved_as_formal_content() -> None:

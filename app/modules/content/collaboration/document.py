@@ -58,7 +58,8 @@ def prepare_rich(doc: Doc[Any]) -> bool:
 
 
 def decode(state: bytes) -> Doc[Any]:
-    doc: Doc[Any] = Doc()
+    # Wire updates omit the shared collections when they contain no blocks.
+    doc: Doc[Any] = Doc({"order": Array(), "blocks": Map()})
     doc.apply_update(state)
     return doc
 

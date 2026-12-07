@@ -88,6 +88,7 @@ def test_glossary_text_matching_ignores_code_links_and_markup() -> None:
     )
     assert optional_summary.summary == ""
     assert optional_summary.show_image_viewer is True
+    assert GlossaryFields(slug="summary-only", title="摘要词条", body=[]).body == []
 
 
 def test_regex_glossary_rules_are_bounded_and_preserve_match_options() -> None:
