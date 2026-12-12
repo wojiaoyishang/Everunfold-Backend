@@ -55626,7 +55626,8 @@
               "all",
               "image",
               "video",
-              "file"
+              "file",
+              "pdf"
             ],
             "title": "Kind",
             "default": "all"
@@ -73410,5 +73411,5 @@
       }
     }
   },
-  "x-everunfold-contract-version": "0.1.17"
+  "x-everunfold-contract-version": "0.1.18"
 }

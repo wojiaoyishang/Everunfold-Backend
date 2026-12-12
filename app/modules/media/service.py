@@ -191,6 +191,15 @@ class MediaService:
         if query.kind == "file":
             where.append(~MediaAsset.mime.startswith("image/"))
             where.append(~MediaAsset.mime.startswith("video/"))
+        elif query.kind == "pdf":
+            # Older PDF attachments were intentionally served as generic downloads.
+            where.append(
+                or_(
+                    MediaAsset.mime == "application/pdf",
+                    (MediaAsset.mime == "application/octet-stream")
+                    & MediaAsset.filename.iendswith(".pdf"),
+                )
+            )
         elif query.kind != "all":
             where.append(MediaAsset.mime.startswith(query.kind + "/"))
         if query.query.strip():

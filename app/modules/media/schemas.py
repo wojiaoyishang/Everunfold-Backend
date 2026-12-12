@@ -71,7 +71,7 @@ MediaReference = Annotated[
 
 
 class MediaQuery(IconQuery):
-    kind: Literal["all", "image", "video", "file"] = "all"
+    kind: Literal["all", "image", "video", "file", "pdf"] = "all"
     trash: bool = False
     pinned_ids: list[MediaReference] = Field(default_factory=list, max_length=60)
 
