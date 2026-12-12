@@ -59,6 +59,7 @@ from app.modules.settings.models import (
     NodePolicy,
     SettingsAudit,
     SettingsDeliveryEvent,
+    TranslationOverride,
 )
 from app.modules.settings.node_plugin_schemas import NodePluginChange, Values
 from app.modules.settings.node_plugins import change_plugin
@@ -288,6 +289,7 @@ async def exercise(
                         MediaMirrorDelivery,
                         SettingsAudit,
                         SettingsDeliveryEvent,
+                        TranslationOverride,
                     )
                 ],
             )
@@ -339,6 +341,8 @@ async def exercise(
             await s.commit()
         assert await deliver_batch(config) == 1
         await report_applied_worker(runtime, root, 1)
+        # A first worker acknowledgement publishes the shared frontend capabilities.
+        assert await deliver_batch(config) == 1
         async with db.session() as s:
             service = SettingsService(s, config)
             state = await read_media_mirror(service, actor, runtime)

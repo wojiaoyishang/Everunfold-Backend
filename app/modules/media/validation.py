@@ -110,10 +110,10 @@ def validate_svg(data: bytes) -> None:
 
 
 def validate_icon(
-    encoded: str, limits: MediaUploadLimits = DEFAULT_UPLOAD_LIMITS
+    encoded: str | bytes, limits: MediaUploadLimits = DEFAULT_UPLOAD_LIMITS
 ) -> tuple[bytes, str, str]:
     try:
-        data = base64.b64decode(encoded, validate=True)
+        data = base64.b64decode(encoded, validate=True) if isinstance(encoded, str) else encoded
         if not data:
             raise ValueError("empty icon")
         require_upload_size(len(data), limits.icon_mb)

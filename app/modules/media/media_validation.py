@@ -2,6 +2,7 @@
 
 import io
 import warnings
+from mmap import mmap
 from xml.etree import ElementTree as ET
 
 from PIL import Image
@@ -12,7 +13,7 @@ from app.modules.media.upload_schemas import DEFAULT_UPLOAD_LIMITS, MediaUploadL
 from app.modules.media.validation import validate_svg
 
 
-def validate_mp4(data: bytes) -> None:
+def validate_mp4(data: bytes | mmap) -> None:
     position = 0
     boxes: set[bytes] = set()
     count = 0
@@ -46,7 +47,7 @@ def validate_mp4(data: bytes) -> None:
         raise ValueError("incomplete MP4")
 
 
-def vint(data: bytes, offset: int, *, identifier: bool = False) -> tuple[int, int]:
+def vint(data: bytes | mmap, offset: int, *, identifier: bool = False) -> tuple[int, int]:
     if offset >= len(data) or data[offset] == 0:
         raise ValueError("invalid EBML integer")
     length = 9 - data[offset].bit_length()
@@ -58,7 +59,7 @@ def vint(data: bytes, offset: int, *, identifier: bool = False) -> tuple[int, in
     return value, offset + length
 
 
-def validate_webm(data: bytes) -> None:
+def validate_webm(data: bytes | mmap) -> None:
     header_size, start = vint(data, 4)
     end = start + header_size
     if end > min(len(data), 4096):
@@ -85,6 +86,19 @@ def validate_webm(data: bytes) -> None:
         raise ValueError("missing WebM video track")
 
 
+def validate_video(data: bytes | mmap) -> tuple[str, str]:
+    try:
+        if data[4:8] == b"ftyp":
+            validate_mp4(data)
+            return "video/mp4", "mp4"
+        validate_webm(data)
+        return "video/webm", "webm"
+    except ValueError as exc:
+        raise AuthFailure(
+            422, 42233, "请选择有效的静态 SVG/PNG/JPEG/WebP 图片或 MP4/WebM 视频"
+        ) from exc
+
+
 def validate_media(
     data: bytes, limits: MediaUploadLimits = DEFAULT_UPLOAD_LIMITS
 ) -> tuple[str, str]:
@@ -94,12 +108,7 @@ def validate_media(
         video = data[4:8] == b"ftyp" or data.startswith(b"\x1a\x45\xdf\xa3")
         if video:
             require_upload_size(len(data), limits.video_mb)
-        if data[4:8] == b"ftyp":
-            validate_mp4(data)
-            return "video/mp4", "mp4"
-        if data.startswith(b"\x1a\x45\xdf\xa3"):
-            validate_webm(data)
-            return "video/webm", "webm"
+            return validate_video(data)
         if data.lstrip().startswith((b"<", b"\xef\xbb\xbf")):
             require_upload_size(len(data), limits.svg_mb)
             validate_svg(data)

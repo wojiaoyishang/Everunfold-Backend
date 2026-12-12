@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 
 from app.core.config import Settings
-from app.core.database import Database
+from app.core.database import Base, Database
 from app.modules.media.models import MediaAsset
 from app.modules.media.schemas import MediaQuery
 from app.modules.media.service import MediaService
@@ -17,7 +17,7 @@ async def test_pdf_filter_precedes_count_and_pagination(
     db = Database(disposable_postgres)
     try:
         async with db.engine.begin() as connection:
-            await connection.run_sync(MediaAsset.__table__.create)
+            await connection.run_sync(Base.metadata.tables[MediaAsset.__tablename__].create)
         now = datetime.now(UTC)
         types = [
             ("application/pdf", "label.data"),

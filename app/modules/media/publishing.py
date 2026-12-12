@@ -4,17 +4,19 @@ import asyncio
 import hashlib
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.modules.auth.avatar_models import UserAvatar
 from app.modules.auth.models import AuthAuditEvent
 from app.modules.auth.service import AuthFailure
 from app.modules.media.locking import lock_references, media_operation
 from app.modules.media.models import MediaAsset, MediaUploadReceipt
+from app.modules.media.receive import ReceivedUpload
 from app.modules.media.upload_workflow import advance, plan
 from app.modules.settings.models import SettingsAudit
 
@@ -45,7 +47,7 @@ async def bind_avatar(
 
 async def publish(
     service: "MediaService",
-    data: bytes,
+    data: bytes | ReceivedUpload,
     mime: str,
     extension: str,
     filename: str,
@@ -58,7 +60,8 @@ async def publish(
     recipe: dict[str, Any] | None = None,
     metadata: dict[str, str] | None = None,
 ) -> None:
-    digest = hashlib.sha256(data).hexdigest()
+    digest = data.digest if isinstance(data, ReceivedUpload) else hashlib.sha256(data).hexdigest()
+    size = data.size if isinstance(data, ReceivedUpload) else len(data)
     identity = uuid.uuid5(actor, upload_id)
     name = filename.replace("\\", "/").split("/")[-1]
     if not name.strip() or any(ord(char) < 32 or ord(char) == 127 for char in name):
@@ -120,7 +123,7 @@ async def publish(
                     uploader_id=actor,
                     filename=name,
                     mime=mime,
-                    size=len(data),
+                    size=size,
                     sha256=digest,
                     object_key=f"{now:%Y/%m}/{identity}/original.{extension}",
                     status="staging",
@@ -166,26 +169,35 @@ async def publish(
             )
         if purpose == "avatar" and asset.status != "staging":
             await bind_avatar(work, actor, identity, asset)
+        if asset.status == "staging":
+            receipt.retry_at = datetime.now(UTC) + timedelta(minutes=5)
         # Keep the upload identity through process failure; write the bytes outside a transaction.
         await work.commit()
         if asset.status == "staging":
             await asyncio.to_thread(service.storage.publish, asset.object_key, data, digest)
-            asset.status = "processing"
-            if purpose == "avatar":
-                await bind_avatar(work, actor, identity, asset)
-            work.add(
-                SettingsAudit(
-                    user_id=actor,
-                    resource=f"media:{asset.id}",
-                    revision=asset.revision,
-                    changes={
-                        "operation": "edit" if source_id else "upload",
-                        "sha256": digest,
-                        "size": len(data),
-                        "source_id": str(source_id) if source_id else None,
-                    },
-                )
-            )
-            workflow = await plan(work, service.settings)
-            await advance(work, receipt, asset, service.settings, workflow)
+            await accept_staged(work, service.settings, receipt, asset)
             await work.commit()
+
+
+async def accept_staged(
+    work: AsyncSession, settings: Settings, receipt: MediaUploadReceipt, asset: MediaAsset
+) -> None:
+    """The live publisher and recovery worker advance exactly the same durable workflow."""
+    asset.status = "processing"
+    if asset.purpose == "avatar":
+        await bind_avatar(work, asset.uploader_id, receipt.id, asset)
+    work.add(
+        SettingsAudit(
+            user_id=asset.uploader_id,
+            resource=f"media:{asset.id}",
+            revision=asset.revision,
+            changes={
+                "operation": "edit" if asset.source_id else "upload",
+                "sha256": asset.sha256,
+                "size": asset.size,
+                "source_id": str(asset.source_id) if asset.source_id else None,
+            },
+        )
+    )
+    workflow = await plan(work, settings)
+    await advance(work, receipt, asset, settings, workflow)

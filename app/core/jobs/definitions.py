@@ -66,6 +66,15 @@ BUILTINS = (
         compact_noop=True,
     ),
     TaskDefinition(
+        "core.media-staging",
+        "媒体上传暂存清理",
+        "app.modules.media.staging_recovery:maintain_staging",
+        interval=300,
+        enabled=True,
+        recover_interrupted=True,
+        compact_noop=True,
+    ),
+    TaskDefinition(
         "core.cache-events",
         "缓存事件投递",
         "app.modules.settings.cache_events:deliver_cache_events",

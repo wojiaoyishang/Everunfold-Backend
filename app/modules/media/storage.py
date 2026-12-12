@@ -4,11 +4,13 @@ import hashlib
 import os
 from pathlib import Path, PurePosixPath
 from typing import Protocol
-from uuid import uuid4
+from uuid import UUID
+
+from app.modules.media.receive import ReceivedUpload, temporary_upload
 
 
 class ObjectStorage(Protocol):
-    def publish(self, key: str, data: bytes, digest: str) -> None: ...
+    def publish(self, key: str, data: bytes | ReceivedUpload, digest: str) -> None: ...
     def path(self, key: str) -> Path: ...
     def remove(self, key: str, digest: str) -> None: ...
     def matches(self, key: str, digest: str) -> bool: ...
@@ -27,31 +29,36 @@ class LocalObjectStorage:
             raise ValueError("object outside upload directory")
         return target
 
-    def publish(self, key: str, data: bytes, digest: str) -> None:
+    def publish(self, key: str, data: bytes | ReceivedUpload, digest: str) -> None:
         target = self.path(key)
         target.parent.mkdir(parents=True, exist_ok=True)
-        # Staging is never served and is on the same filesystem for atomic linking.
-        staging = self.root.parent / ".everunfold-media-work" / "local" / "staging"
-        staging.mkdir(parents=True, exist_ok=True)
-        temporary = staging / f"{uuid4()}.part"
-        try:
-            with temporary.open("xb") as stream:
-                stream.write(data)
-                stream.flush()
+        if isinstance(data, ReceivedUpload):
+            with data.path.open("r+b") as stream:
                 os.fsync(stream.fileno())
+            self.link_original(data.path, target, key, digest)
+            return
+        try:
+            identity: UUID | None = UUID(target.parent.name)
+        except ValueError:
+            identity = None
+        with temporary_upload(self.root, identity) as (temporary, stream):
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+            self.link_original(temporary, target, key, digest)
+
+    def link_original(self, temporary: Path, target: Path, key: str, digest: str) -> None:
+        try:
+            os.link(temporary, target)
+        except FileExistsError:
+            if not self.matches(key, digest):
+                raise OSError("immutable object conflict") from None
+        if os.name != "nt":
+            directory = os.open(target.parent, os.O_RDONLY)
             try:
-                os.link(temporary, target)
-            except FileExistsError:
-                if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
-                    raise OSError("immutable object conflict") from None
-            if os.name != "nt":
-                directory = os.open(target.parent, os.O_RDONLY)
-                try:
-                    os.fsync(directory)
-                finally:
-                    os.close(directory)
-        finally:
-            temporary.unlink(missing_ok=True)
+                os.fsync(directory)
+            finally:
+                os.close(directory)
 
     def matches(self, key: str, digest: str) -> bool:
         target = self.path(key)

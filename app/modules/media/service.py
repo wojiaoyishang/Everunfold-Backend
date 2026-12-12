@@ -12,6 +12,7 @@ from app.modules.auth.service import AuthFailure
 from app.modules.content.models import SiteSettings
 from app.modules.media.models import MediaAsset
 from app.modules.media.publishing import publish
+from app.modules.media.receive import ReceivedUpload
 from app.modules.media.schemas import (
     IconAsset,
     IconCatalog,
@@ -88,18 +89,22 @@ class MediaService:
             data, mime, extension, payload.filename, payload.upload_id, actor, "icon"
         )
 
-    async def upload_media(self, payload: MediaUpload, data: bytes, actor: uuid.UUID) -> MediaItem:
+    async def upload_media(
+        self, payload: MediaUpload, data: bytes | ReceivedUpload, actor: uuid.UUID
+    ) -> MediaItem:
         await self._store_media(payload, data, actor)
         receipt, asset = await await_upload(self.session, actor, payload.upload_id)
         return self.uploaded_item(asset, receipt.reused)
 
     async def start_upload_media(
-        self, payload: MediaUpload, data: bytes, actor: uuid.UUID
+        self, payload: MediaUpload, data: bytes | ReceivedUpload, actor: uuid.UUID
     ) -> MediaUploadStatus:
         await self._store_media(payload, data, actor)
         return await self.upload_status(payload.upload_id, actor)
 
-    async def _store_media(self, payload: MediaUpload, data: bytes, actor: uuid.UUID) -> None:
+    async def _store_media(
+        self, payload: MediaUpload, data: bytes | ReceivedUpload, actor: uuid.UUID
+    ) -> None:
         mime, extension, font_info = await asyncio.to_thread(
             validate_upload, data, payload.filename, payload.purpose, await self.upload_limits()
         )

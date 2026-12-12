@@ -49,6 +49,7 @@ class Workflow(BaseModel):
     phase: Literal["processing", "rolling_back", "ready", "failed"] = "processing"
     steps: list[Step] = Field(default_factory=list)
     message: str = ""
+    store_failed: bool = False
 
 
 async def active_steps(session: AsyncSession) -> dict[str, MediaUploadStep]:
@@ -330,13 +331,20 @@ async def reconcile_uploads(settings: Settings) -> dict[str, int]:
                     receipt = await work.get(MediaUploadReceipt, identity)
                     if (
                         receipt is None
-                        or receipt.workflow is None
                         or receipt.retry_at is None
                         or receipt.retry_at > datetime.now(UTC)
                     ):
                         continue
                     asset = await work.get(MediaAsset, receipt.asset_id)
                     assert asset is not None
+                    if asset.status == "staging" and not receipt.reused and receipt.id == asset.id:
+                        from app.modules.media.staging_recovery import recover_staged
+
+                        await recover_staged(work, settings, receipt, asset)
+                        await work.commit()
+                        continue
+                    if receipt.workflow is None:
+                        continue
                     workflow = Workflow.model_validate(receipt.workflow)
                     if workflow.phase == "rolling_back":
                         await compensate(work, receipt, asset, settings, workflow)
@@ -394,7 +402,9 @@ def upload_progress(
     store = UploadProgressStep(
         id="store",
         label="存入媒体库",
-        status="running" if asset.status == "staging" else "succeeded",
+        status="failed"
+        if workflow and workflow.store_failed
+        else ("running" if asset.status == "staging" else "succeeded"),
     )
     steps = (
         [

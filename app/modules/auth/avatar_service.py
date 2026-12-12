@@ -26,6 +26,7 @@ from app.modules.auth.service import AuthFailure
 from app.modules.media.locking import lock_references, media_operation
 from app.modules.media.models import MediaAsset, MediaUploadReceipt
 from app.modules.media.publishing import publish
+from app.modules.media.receive import ReceivedUpload
 from app.modules.media.service import MediaService
 from app.modules.media.upload_workflow import (
     await_upload,
@@ -38,9 +39,21 @@ if TYPE_CHECKING:
     from app.modules.auth.accounts_service import AccountsService
 
 
-def normalize_avatar(data: bytes, edge: int) -> bytes:
+def avatar_signature(filename: str, data: bytes | ReceivedUpload) -> str:
+    digest = hashlib.sha256(filename.encode() + b"\0")
+    if isinstance(data, ReceivedUpload):
+        with data.path.open("rb") as stream:
+            hashlib.file_digest(stream, lambda: digest)
+    else:
+        digest.update(data)
+    return digest.hexdigest()
+
+
+def normalize_avatar(data: bytes | ReceivedUpload, edge: int) -> bytes:
     try:
-        with Image.open(io.BytesIO(data)) as source:
+        with Image.open(
+            data.path if isinstance(data, ReceivedUpload) else io.BytesIO(data)
+        ) as source:
             if source.format not in {"JPEG", "PNG", "WEBP"} or getattr(source, "n_frames", 1) != 1:
                 raise ValueError("unsupported avatar format")
             if source.width * source.height > 16000000:
@@ -155,7 +168,9 @@ class AvatarService:
             resets_at=start + timedelta(days=1),
         )
 
-    async def upload(self, actor: User, metadata: AvatarUpload, data: bytes) -> AvatarItem:
+    async def upload(
+        self, actor: User, metadata: AvatarUpload, data: bytes | ReceivedUpload
+    ) -> AvatarItem:
         repeated = await self._store_upload(actor, metadata, data)
         receipt, asset = await await_upload(self.session, actor.id, str(metadata.upload_id))
         row = await self.get_upload_row(actor, metadata.upload_id)
@@ -164,7 +179,7 @@ class AvatarService:
         return avatar_item(row, asset, reused=repeated or receipt.reused)
 
     async def start_upload(
-        self, actor: User, metadata: AvatarUpload, data: bytes
+        self, actor: User, metadata: AvatarUpload, data: bytes | ReceivedUpload
     ) -> AvatarUploadStatus:
         repeated = await self._store_upload(actor, metadata, data)
         status = await self.upload_status(actor, metadata.upload_id)
@@ -198,11 +213,14 @@ class AvatarService:
             item=avatar_item(row, asset, reused=receipt.reused) if state == "ready" else None,
         )
 
-    async def _store_upload(self, actor: User, metadata: AvatarUpload, data: bytes) -> bool:
+    async def _store_upload(
+        self, actor: User, metadata: AvatarUpload, data: bytes | ReceivedUpload
+    ) -> bool:
         if actor.must_change_password:
             raise AuthFailure(403, 40363, "请先在账号中心修改初始密码")
         limits = await self.policy()
-        if len(data) > limits.max_bytes:
+        size = data.size if isinstance(data, ReceivedUpload) else len(data)
+        if size > limits.max_bytes:
             raise AuthFailure(413, 41365, "头像文件超过当前上传限制")
         allowed = await self.accounts.auth.repo.consume_limit(
             "avatar-upload:" + str(actor.id),
@@ -215,7 +233,7 @@ class AvatarService:
             raise AuthFailure(429, 42901, "尝试次数较多，请稍后再试")
         normalized = await asyncio.to_thread(normalize_avatar, data, limits.max_edge)
         identity = uuid5(actor.id, str(metadata.upload_id))
-        signature = hashlib.sha256(metadata.filename.encode() + b"\0" + data).hexdigest()
+        signature = await asyncio.to_thread(avatar_signature, metadata.filename, data)
         async with media_operation(self.session, f"avatar-user:{actor.id}") as work:
             row = await work.get(UserAvatar, identity)
             repeated = row is not None and row.asset_id is not None
@@ -249,7 +267,7 @@ class AvatarService:
                     raise AuthFailure(409, 40966, "个人头像图库已满，请先移除不再需要的图片")
                 if (today or 0) >= policy.daily_uploads:
                     raise AuthFailure(429, 42962, "今日头像上传次数已用完，请明天再试")
-                if len(data) > policy.max_bytes or limits.max_edge > policy.max_edge:
+                if size > policy.max_bytes or limits.max_edge > policy.max_edge:
                     raise AuthFailure(409, 40965, "头像上传限制已被修改，请重新读取")
                 row = UserAvatar(
                     id=identity,

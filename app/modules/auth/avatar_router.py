@@ -20,6 +20,7 @@ from app.modules.auth.avatar_schemas import (
 from app.modules.auth.avatar_service import AvatarService
 from app.modules.auth.router import auth_runtime
 from app.modules.auth.service import AuthFailure
+from app.modules.media.receive import receive_upload
 from app.modules.media.upload_access import (
     receipt_access_fields,
     upload_access_fields,
@@ -60,24 +61,26 @@ async def upload(
     limits = await service.policy()
     # Authentication precedes a bounded stream; there is no media-management dependency here.
     await ctx.service.session.commit()
-    chunks, size = [], 0
-    async for part in upload_chunks(request, fields):
-        size += len(part)
+
+    def check_size(size: int) -> None:
         if size > limits.max_bytes:
             raise AuthFailure(413, 41365, "头像文件超过当前上传限制")
-        chunks.append(part)
-    fields["upload_phase"] = "storing"
-    data = b"".join(chunks)
-    if metadata.defer:
-        status = await service.start_upload(ctx.actor, metadata, data)
-        fields["upload_phase"] = status.status
-        return JSONResponseSuccess(
-            data=status,
-            headers={"Cache-Control": "private, no-store"},
-        )
-    item = await service.upload(ctx.actor, metadata, data)
-    fields["upload_phase"] = "ready"
-    return JSONResponseSuccess(data=item)
+
+    # Only normalized avatar bytes can become a recoverable media original.
+    async with receive_upload(
+        service.config.uploads_directory, None, upload_chunks(request, fields), check_size
+    ) as data:
+        fields["upload_phase"] = "storing"
+        if metadata.defer:
+            status = await service.start_upload(ctx.actor, metadata, data)
+            fields["upload_phase"] = status.status
+            return JSONResponseSuccess(
+                data=status,
+                headers={"Cache-Control": "private, no-store"},
+            )
+        item = await service.upload(ctx.actor, metadata, data)
+        fields["upload_phase"] = "ready"
+        return JSONResponseSuccess(data=item)
 
 
 @router.get("/account/avatars/upload", response_model=PublicResponse[AvatarUploadStatus])

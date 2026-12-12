@@ -2,6 +2,7 @@
 
 from typing import Annotated
 from urllib.parse import quote
+from uuid import UUID
 
 from fastapi import APIRouter, Query, Request
 from sqlalchemy import func, null, select
@@ -15,6 +16,7 @@ from app.modules.content.models import SiteSettings
 from app.modules.media.fonts import FontCatalog, font_stylesheet, query_fonts
 from app.modules.media.management import MediaManagement
 from app.modules.media.models import MediaAsset
+from app.modules.media.receive import receive_upload
 from app.modules.media.removal import MediaRemovalService
 from app.modules.media.schemas import (
     IconAsset,
@@ -126,25 +128,21 @@ async def media_upload(
     # Authentication and CSRF are resolved before reading this bounded binary body.
     service = MediaService(ctx.service.session, ctx.service.config)
     limit = (await service.upload_limits()).stream_max_mb(metadata.purpose)
-    chunks = []
-    size = 0
-    async for chunk in upload_chunks(request, fields):
-        size += len(chunk)
-        require_upload_size(size, limit)
-        chunks.append(chunk)
-
-    fields["upload_phase"] = "storing"
-    data = b"".join(chunks)
-    if metadata.defer:
-        status = await service.start_upload_media(metadata, data, ctx.actor.id)
-        fields["upload_phase"] = status.status
-        return JSONResponseSuccess(
-            data=status,
-            headers={"Cache-Control": "private, no-store"},
-        )
-    item = await service.upload_media(metadata, data, ctx.actor.id)
-    fields["upload_phase"] = "ready"
-    return JSONResponseSuccess(data=item)
+    await ctx.service.session.commit()
+    async with receive_upload(
+        service.settings.uploads_directory,
+        UUID(str(fields["receipt_id"])),
+        upload_chunks(request, fields),
+        lambda size: require_upload_size(size, limit),
+    ) as data:
+        fields["upload_phase"] = "storing"
+        if metadata.defer:
+            status = await service.start_upload_media(metadata, data, ctx.actor.id)
+            fields["upload_phase"] = status.status
+            return JSONResponseSuccess(data=status, headers={"Cache-Control": "private, no-store"})
+        item = await service.upload_media(metadata, data, ctx.actor.id)
+        fields["upload_phase"] = "ready"
+        return JSONResponseSuccess(data=item)
 
 
 @router.get("/v1/admin/media/upload", response_model=PublicResponse[MediaUploadStatus])

@@ -2,6 +2,7 @@
 
 import json
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from urllib.parse import urlencode
@@ -32,16 +33,19 @@ from app.modules.settings.router import access
 )
 async def test_media_upload_request_log(
     scenario: str,
+    tmp_path: Path,
     test_settings: Settings,
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    test_settings.media.uploads_path = str(tmp_path / "uploads")
     origin = "https://admin.example"
     test_settings.cors.allowed_origins = [origin]
     app = create_app(test_settings)
     actor, upload_id = uuid4(), uuid4()
     app.dependency_overrides[access] = lambda: SimpleNamespace(
-        actor=SimpleNamespace(id=actor), service=SimpleNamespace(session=None, config=test_settings)
+        actor=SimpleNamespace(id=actor),
+        service=SimpleNamespace(session=AsyncMock(), config=test_settings),
     )
     monkeypatch.setattr(
         MediaService, "upload_limits", AsyncMock(return_value=DEFAULT_UPLOAD_LIMITS)
