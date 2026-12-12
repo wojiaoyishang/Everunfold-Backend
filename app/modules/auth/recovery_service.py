@@ -11,6 +11,7 @@ from sqlalchemy import delete, select
 from app.core.plugins.business_events import BusinessEvent
 from app.core.plugins.business_http import mark_committed
 from app.modules.auth.callback_events import invalidate_user_keys
+from app.modules.auth.mail_codes import seal_code
 from app.modules.auth.models import AuthAuditEvent, BrowserSession, User
 from app.modules.auth.recovery_models import PasswordRecovery
 from app.modules.auth.recovery_schemas import RecoveryConfirm, RecoveryRequest
@@ -95,10 +96,13 @@ class RecoveryService:
                 PasswordRecovery.status.in_(("queued", "sending", "sent", "unknown", "failed")),
             )
         )
+        identity = uuid4()
         code = secrets.token_urlsafe(24)
+        # Validate the mail key for all identifiers so a misconfiguration cannot reveal accounts.
+        encrypted = seal_code(self.auth.config, PASSWORD_RECOVERY, identity, code)
         self.session.add(
             PasswordRecovery(
-                id=uuid4(),
+                id=identity,
                 session_hash=browser.token_hash,
                 user_id=user.id if user else None,
                 user_revision=user.revision if user else 0,
@@ -108,7 +112,7 @@ class RecoveryService:
                 mail_profile_id=str(mail.id),
                 mail_revision=mail_revision,
                 code_hash=token_digest(code),
-                delivery_code=code if user else "",
+                delivery_code=encrypted if user else "",
                 status="queued" if user else "failed",
                 attempts=0,
                 created_at=now,

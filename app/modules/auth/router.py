@@ -11,6 +11,7 @@ from app.core.plugins.business_http import mark_committed, mark_login_identifier
 from app.core.responses import JSONResponseSuccess
 from app.core.runtime import Runtime
 from app.core.schemas import ErrorResponse, PublicResponse
+from app.modules.auth.login_guard import rate_limit_address
 from app.modules.auth.schemas import AuthSessionState, LoginInput
 from app.modules.auth.service import AuthService, SessionResult
 from app.modules.auth.two_factor_schemas import TwoFactorLogin
@@ -72,7 +73,10 @@ def peer(request: Request) -> str:
 
 @router.get("/auth/session", response_model=PublicResponse[AuthSessionState])
 async def read_session(request: Request, service: Service) -> JSONResponseSuccess:
-    return cookie_response(await service.read(cookie(request), peer(request)), request)
+    return cookie_response(
+        await service.read(cookie(request), lambda: rate_limit_address(request, service.session)),
+        request,
+    )
 
 
 @router.post("/auth/login", response_model=PublicResponse[AuthSessionState])
@@ -91,7 +95,7 @@ async def login(payload: LoginInput, request: Request, service: Service) -> JSON
             request.headers.get("X-CSRF-Token"),
             payload.username,
             payload.password,
-            client_ip or peer(request),
+            client_ip,
             remember_me=payload.remember_me,
         )
     if result.state.mfa_required:

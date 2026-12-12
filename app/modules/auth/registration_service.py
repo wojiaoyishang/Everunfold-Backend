@@ -13,7 +13,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.plugins.business_events import BusinessEvent
 from app.core.plugins.business_http import mark_committed
-from app.modules.auth.email_verification_service import CODE_TTL, SEND_COOLDOWN, code_digest
+from app.modules.auth.email_verification_service import CODE_TTL, SEND_COOLDOWN
+from app.modules.auth.mail_codes import code_digest, seal_code
 from app.modules.auth.models import AuthAuditEvent, User
 from app.modules.auth.registration_models import PendingRegistration, RegistrationInvite
 from app.modules.auth.registration_schemas import (
@@ -141,7 +142,7 @@ class RegistrationService:
                 PendingRegistration.session_hash == browser.token_hash
             )
         )
-        identity, salt = uuid4(), secrets.token_hex(16)
+        identity, salt = uuid4(), "v1:" + secrets.token_hex(16)
         code = f"{secrets.randbelow(1_000_000):06d}"
         row = PendingRegistration(
             id=identity,
@@ -153,8 +154,10 @@ class RegistrationService:
             locale=payload.locale,
             invite_id=invite.id if invite else None,
             salt=salt,
-            code_hash=code_digest(identity, salt, code),
-            delivery_code=code,
+            code_hash=code_digest(
+                self.auth.config, REGISTRATION_VERIFICATION, identity, salt, code
+            ),
+            delivery_code=seal_code(self.auth.config, REGISTRATION_VERIFICATION, identity, code),
             mail_profile_id=str(mail.id),
             mail_revision=mail_revision,
             status="queued",
@@ -203,7 +206,12 @@ class RegistrationService:
             or row.attempts >= 5
         ):
             raise AuthFailure(422, 42279, "验证码无效或已过期")
-        if not hmac.compare_digest(row.code_hash, code_digest(row.id, row.salt, payload.code)):
+        if not hmac.compare_digest(
+            row.code_hash,
+            code_digest(
+                self.auth.config, REGISTRATION_VERIFICATION, row.id, row.salt, payload.code
+            ),
+        ):
             row.attempts += 1
             if row.attempts >= 5:
                 row.status = "expired"

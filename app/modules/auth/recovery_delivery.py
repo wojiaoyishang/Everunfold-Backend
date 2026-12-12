@@ -10,6 +10,7 @@ from app.core.config import Settings
 from app.core.database import Database
 from app.core.jobs.progress import task_progress
 from app.core.plugins.business_events import subscribers
+from app.modules.auth.mail_codes import open_code
 from app.modules.auth.models import User
 from app.modules.auth.recovery_models import PasswordRecovery
 from app.modules.auth.recovery_service import recovery_user
@@ -69,15 +70,17 @@ async def deliver(config: Settings) -> dict[str, int]:
             notice_disabled = (
                 notice and not (await auth_mail_route(session, PASSWORD_RESET_COMPLETED)).enabled
             )
+            code = (
+                ""
+                if notice
+                else open_code(config.auth, PASSWORD_RECOVERY, row.id, row.delivery_code)
+            )
             if (
                 not user
                 or not recovery_user(row, user)
                 or mail is None
                 or notice_disabled
-                or (
-                    not notice
-                    and (not enabled or epoch != row.policy_epoch or not row.delivery_code)
-                )
+                or (not notice and (not enabled or epoch != row.policy_epoch or not code))
             ):
                 row.status = "done" if notice else "failed"
                 row.delivery_code = ""
@@ -105,7 +108,7 @@ async def deliver(config: Settings) -> dict[str, int]:
                 display_name=user.display_name,
                 verification=None
                 if notice
-                else (row.delivery_code, max(1, ceil((row.expires_at - now).total_seconds() / 60))),
+                else (code, max(1, ceil((row.expires_at - now).total_seconds() / 60))),
             )
             row.delivery_code = ""
             await session.commit()

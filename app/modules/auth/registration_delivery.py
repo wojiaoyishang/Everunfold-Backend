@@ -10,6 +10,7 @@ from app.core.config import Settings
 from app.core.database import Database
 from app.core.jobs.progress import task_progress
 from app.core.plugins.business_events import subscribers
+from app.modules.auth.mail_codes import open_code
 from app.modules.auth.registration_models import PendingRegistration, RegistrationInvite
 from app.modules.auth.registration_service import available
 from app.modules.auth.security_delivery import (
@@ -53,12 +54,13 @@ async def deliver(config: Settings) -> dict[str, Any]:
             handlers = subscribers(data)
             mail = delivery_profile(data, row.mail_profile_id, row.mail_revision)
             invite = await session.get(RegistrationInvite, row.invite_id) if row.invite_id else None
+            code = open_code(config.auth, REGISTRATION_VERIFICATION, row.id, row.delivery_code)
             mode = registration_mode(data)
             if (
                 mail is None
                 or mode == "closed"
                 or ((mode == "invite" or row.invite_id is not None) and not available(invite, now))
-                or not row.delivery_code
+                or not code
             ):
                 row.status, row.delivery_code = "failed", ""
                 await session.commit()
@@ -80,7 +82,7 @@ async def deliver(config: Settings) -> dict[str, Any]:
                 session,
                 config,
                 row.locale,
-                row.delivery_code,
+                code,
                 minutes,
                 display_name=row.display_name,
                 event=REGISTRATION_VERIFICATION,

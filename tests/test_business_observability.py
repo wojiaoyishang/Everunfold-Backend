@@ -26,6 +26,7 @@ from app.core.process_logging import BUSINESS_LOGGER, RuntimeLogFormatter
 from app.entrypoints.api import create_app
 from app.modules.auth.email_verification_delivery import deliver as deliver_verification
 from app.modules.auth.email_verification_models import EmailVerification
+from app.modules.auth.mail_codes import seal_code
 from app.modules.auth.models import User
 from app.modules.content.draft_models import ContentDraft
 from app.modules.content.models import SiteSettings
@@ -323,11 +324,12 @@ def test_business_http_uses_the_configured_request_origin(
         assert invalid.status_code == 422
     untrusted = create_app(ctx.settings)
     with TestClient(untrusted, client=("203.0.113.9", 50000)) as client:
+        assert client.get("/v1/auth/session").status_code == 503
         response = client.post(
             "/v1/auth/login",
             json={"username": "untrusted.fixture"},
             headers={
-                **headers(client),
+                "Origin": "http://127.0.0.1:3000",
                 "User-Agent": "Other Browser",
                 "X-Forwarded-For": "198.51.100.12",
             },
@@ -373,8 +375,10 @@ def test_business_http_uses_the_configured_request_origin(
 def test_notifications_record_outcomes_from_smtp_and_inbox(
     business_database: AccountsTest,
     caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     ctx = business_database
+    monkeypatch.setenv(ctx.settings.auth.application_master_key_env, "test-master-key-" * 4)
     database = Database(ctx.settings.database.url.get_secret_value())
     mail_id = uuid4()
     recipient = "private-recipient@example.test"
@@ -406,14 +410,17 @@ def test_notifications_record_outcomes_from_smtp_and_inbox(
             assert user is not None
             now = datetime.now(UTC)
             if security_mail:
+                identity = uuid4()
                 session.add(
                     EmailVerification(
-                        id=uuid4(),
+                        id=identity,
                         user_id=user_id,
                         email=recipient,
                         salt="salt",
                         code_hash="hash",
-                        delivery_code="918274",
+                        delivery_code=seal_code(
+                            ctx.settings.auth, EMAIL_VERIFICATION, identity, "918274"
+                        ),
                         mail_profile_id=str(mail_id),
                         mail_revision=1,
                         profile_revision=user.revision,

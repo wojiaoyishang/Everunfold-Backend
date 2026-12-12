@@ -34,11 +34,13 @@ from app.modules.auth.bootstrap import seed_admin
 from app.modules.auth.email_verification_delivery import deliver
 from app.modules.auth.email_verification_models import EmailVerification
 from app.modules.auth.email_verification_service import EmailVerificationService
+from app.modules.auth.mail_codes import open_code
 from app.modules.auth.models import AuthAuditEvent, User
 from app.modules.auth.recovery_delivery import deliver as deliver_recovery
 from app.modules.auth.registration_delivery import deliver as deliver_registration
 from app.modules.auth.service import AuthFailure, AuthService
 from app.modules.notifications.catalog import (
+    EMAIL_VERIFICATION,
     EMAIL_VERIFIED,
     REGISTRATION_SUCCEEDED,
     USER_CREATED,
@@ -554,6 +556,7 @@ def test_email_verification_is_one_time_rate_limited_and_clears_after_change(
         if key not in {"DATABASE_URL", "REDIS_URL", "EVERUNFOLD_ADMIN_PASSWORD"}
     }
     settings = load_settings(config_file)
+    monkeypatch.setenv(settings.auth.application_master_key_env, "test-master-key-" * 4)
     username = "verify_" + uuid4().hex
     delegated_name = username + "_manager"
     try:
@@ -721,7 +724,7 @@ def test_email_verification_is_one_time_rate_limited_and_clears_after_change(
                     async with database.session_factory() as session:
                         user = await session.scalar(select(User).where(User.username == username))
                         assert user is not None
-                        requested = await EmailVerificationService(session).request(
+                        requested = await EmailVerificationService(session, settings.auth).request(
                             user,
                             EmailVerificationRequest(
                                 operation_id=operation_id,
@@ -730,10 +733,13 @@ def test_email_verification_is_one_time_rate_limited_and_clears_after_change(
                         )
                         assert requested.status == "queued"
                         row = await session.get(EmailVerification, operation_id)
-                        assert row is not None and row.delivery_code.isdigit()
-                        code = row.delivery_code
+                        assert row is not None and row.delivery_code.startswith("v1:")
+                        code = open_code(
+                            settings.auth, EMAIL_VERIFICATION, operation_id, row.delivery_code
+                        )
+                        assert code.isdigit() and len(code) == 6
                         with pytest.raises(AuthFailure) as limited:
-                            await EmailVerificationService(session).request(
+                            await EmailVerificationService(session, settings.auth).request(
                                 user,
                                 EmailVerificationRequest(
                                     operation_id=uuid4(),
@@ -758,7 +764,7 @@ def test_email_verification_is_one_time_rate_limited_and_clears_after_change(
                         assert user is not None
                         wrong = "000000" if code != "000000" else "111111"
                         with pytest.raises(AuthFailure):
-                            await EmailVerificationService(session).confirm(
+                            await EmailVerificationService(session, settings.auth).confirm(
                                 user,
                                 EmailVerificationConfirm(
                                     request_id=operation_id,
@@ -769,7 +775,7 @@ def test_email_verification_is_one_time_rate_limited_and_clears_after_change(
                     async with database.session_factory() as session:
                         user = await session.scalar(select(User).where(User.username == username))
                         assert user is not None
-                        verified = await EmailVerificationService(session).confirm(
+                        verified = await EmailVerificationService(session, settings.auth).confirm(
                             user,
                             EmailVerificationConfirm(
                                 request_id=operation_id,

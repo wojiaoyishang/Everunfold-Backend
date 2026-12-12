@@ -1,5 +1,6 @@
 """Request-scoped authentication use cases with durable commit-before-success semantics."""
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal, cast
@@ -139,7 +140,13 @@ class AuthService:
             raise AuthFailure(403, 40310, "登录状态已更新，请重新检查后重试")
         return user
 
-    async def read(self, raw_token: str | None, peer: str, *, admin: bool = False) -> SessionResult:
+    async def read(
+        self,
+        raw_token: str | None,
+        peer: str | Callable[[], Awaitable[str]],
+        *,
+        admin: bool = False,
+    ) -> SessionResult:
         token = valid_session_token(raw_token)
         now = datetime.now(UTC)
         record, user = await self._existing(token, now)
@@ -154,8 +161,9 @@ class AuthService:
             raise AuthFailure(403, 40363, "请先在账号中心修改初始密码")
         cookie = None
         if record is None:
+            address = await peer() if callable(peer) else peer
             allowed = await self.repo.consume_limit(
-                "bootstrap:" + peer,
+                "bootstrap:" + address,
                 self.config.bootstrap_attempts_per_ip,
                 self.config.login_window_seconds,
                 now,

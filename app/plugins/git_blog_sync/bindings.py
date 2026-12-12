@@ -3,6 +3,7 @@
 from uuid import UUID
 
 from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -20,3 +21,4 @@ class GitBlogSyncBinding(Base):
     )
     revision: Mapped[int]
     digest: Mapped[str] = mapped_column(String(64))
+    image_paths: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))

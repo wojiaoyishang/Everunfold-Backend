@@ -5,6 +5,7 @@ from fastapi import APIRouter, Request
 from app.core.responses import JSONResponseSuccess
 from app.core.schemas import ErrorResponse, PublicResponse
 from app.modules.auth.accounts_service import account_mutation_lock
+from app.modules.auth.login_guard import rate_limit_address
 from app.modules.auth.recovery_schemas import (
     RecoveryAccepted,
     RecoveryConfirm,
@@ -12,7 +13,7 @@ from app.modules.auth.recovery_schemas import (
     RecoveryRequest,
 )
 from app.modules.auth.recovery_service import RecoveryService
-from app.modules.auth.router import Service, cookie, peer
+from app.modules.auth.router import Service, cookie
 from app.modules.auth.security_settings import recovery_policy
 from app.modules.content.models import SiteSettings
 
@@ -35,7 +36,10 @@ async def request_recovery(
     payload: RecoveryRequest, request: Request, service: Service
 ) -> JSONResponseSuccess:
     await RecoveryService(service).request(
-        cookie(request), request.headers.get("X-CSRF-Token"), payload, peer(request)
+        cookie(request),
+        request.headers.get("X-CSRF-Token"),
+        payload,
+        await rate_limit_address(request, service.session),
     )
     return JSONResponseSuccess(data=RecoveryAccepted())
 
@@ -46,6 +50,9 @@ async def confirm_recovery(
 ) -> JSONResponseSuccess:
     await account_mutation_lock(service.session)
     await RecoveryService(service).confirm(
-        cookie(request), request.headers.get("X-CSRF-Token"), payload, peer(request)
+        cookie(request),
+        request.headers.get("X-CSRF-Token"),
+        payload,
+        await rate_limit_address(request, service.session),
     )
     return JSONResponseSuccess(data=RecoveryAccepted())

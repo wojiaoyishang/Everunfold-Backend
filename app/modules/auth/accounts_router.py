@@ -167,7 +167,7 @@ async def request_email_verification(
 ) -> JSONResponseSuccess:
     from app.modules.captcha.service import CaptchaService, guard
 
-    service = EmailVerificationService(ctx.service.session)
+    service = EmailVerificationService(ctx.service.session, ctx.service.auth.config)
     if existing := await service.request_preflight(ctx.actor, payload):
         return JSONResponseSuccess(data=existing)
     permit = await CaptchaService(auth_runtime(request), peer(request)).enforce(
@@ -182,7 +182,7 @@ async def request_email_verification(
     response_model=PublicResponse[EmailVerificationState],
 )
 async def email_verification_status(request_id: UUID, ctx: Authorized) -> JSONResponseSuccess:
-    service = EmailVerificationService(ctx.service.session)
+    service = EmailVerificationService(ctx.service.session, ctx.service.auth.config)
     return JSONResponseSuccess(data=await service.status(ctx.actor, request_id))
 
 
@@ -194,7 +194,9 @@ async def confirm_email_verification(
     payload: EmailVerificationConfirm, ctx: Authorized
 ) -> JSONResponseSuccess:
     return JSONResponseSuccess(
-        data=await EmailVerificationService(ctx.service.session).confirm(ctx.actor, payload)
+        data=await EmailVerificationService(ctx.service.session, ctx.service.auth.config).confirm(
+            ctx.actor, payload
+        )
     )
 
 

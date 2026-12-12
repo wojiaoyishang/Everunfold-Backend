@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import io
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -150,13 +151,17 @@ async def test_pinned_markdown_private_images_and_manual_draft_conflict(
         "docs/extra/b.md": b"# B\n![same](../../images/a.png)",
     }
 
+    blob_reads: list[str] = []
+
     async def snapshot(reader: RepositoryReader) -> Snapshot:
         return Snapshot(
             "a" * 40, {p: Blob(hashlib.sha256(v).hexdigest(), len(v)) for p, v in data.items()}
         )
 
     async def read_blob(reader: RepositoryReader, blob: Blob, limit: int) -> bytes:
-        found = next(v for v in data.values() if hashlib.sha256(v).hexdigest() == blob.sha)
+        path = next(p for p, v in data.items() if hashlib.sha256(v).hexdigest() == blob.sha)
+        found = data[path]
+        blob_reads.append(path)
         assert len(found) <= limit
         return found
 
@@ -205,9 +210,9 @@ async def test_pinned_markdown_private_images_and_manual_draft_conflict(
                 commit=False,
             )
 
-        async def run() -> SyncResult:
+        async def run(current: SyncSource = source) -> SyncResult:
             async with db.session() as s, s.begin():
-                return await synchronize(s, config, source, actor)
+                return await synchronize(s, config, current, actor)
 
         # A timeout after the native workflow accepts an image must resume its receipt.
         native_upload = MediaService.upload_media
@@ -223,7 +228,19 @@ async def test_pinned_markdown_private_images_and_manual_draft_conflict(
             with pytest.raises(SyncError, match="50331"):
                 await run()
         assert (await run()).created == 2
+        async with db.session() as s, s.begin():
+            legacy = await s.get(
+                GitBlogSyncBinding, (source.provider, source.repository, source.branch, "README.md")
+            )
+            assert legacy is not None
+            legacy.image_paths = None
+        blob_reads.clear()
+        assert (await run()).unchanged == 2 and blob_reads == ["README.md"]
+        blob_reads.clear()
         first = await run()
+        assert blob_reads == []
+        narrowed = replace(source, paths=("README.md",))
+        assert (await run(narrowed)).unchanged == 1 and not blob_reads
         assert (first.created, first.updated, first.unchanged) == (0, 0, 2)
 
         async def linked(s: AsyncSession, path: str) -> ContentDraft:

@@ -1,5 +1,11 @@
 # 后端交接状态
 
+## 2026-12-12 认证、仓库同步与媒体上传
+
+匿名会话、登录、注册与找回密码共用站点的可信代理 IP 策略。迁移 `0073_auth_delivery_sync_cache` 加密待发验证邮件中的凭据，并为仓库草稿保存引用图片路径。升级前停止旧版 API 与 Worker，迁移程序和新版服务共用既有应用主密钥。无变化的正文与图片在比对 Git 对象摘要后跳过下载。[账号说明](../source/usage/accounts.rst) · [同步回归](../../tests/test_git_blog_sync_engine.py)
+
+媒体及头像上传按块落盘。恢复任务校验原件或完整临时文件，继续原回执；超过保留期后清理闲置部分文件。PDF 目录在统计与分页前筛选，依赖设置契约 1.82.0。隔离 PostgreSQL 回归已覆盖恢复、重复提交及头像绑定。[上传流程](../decisions/0203-media-upload-workflow.md) · [恢复回归](../../tests/test_media_staging_recovery.py)
+
 ## 2026-12-07 空区块草稿
 
 文章和说说的草稿可以保存空区块列表。协同文档从空状态重开时初始化区块和顺序集合，合并时保留清空结果。文章和说说仍需填写正文才能发布。术语表接口及契约 3.10.0 支持空区块列表，沿用术语原有的发布条件。[协同回归](../../tests/test_collaboration_document.py) · [合并回归](../../tests/test_version_merge.py)

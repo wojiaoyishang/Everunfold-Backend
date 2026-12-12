@@ -61,6 +61,28 @@ async def guard_state(session: AsyncSession) -> tuple[LoginGuardPolicy, int, Sav
     return policy, epoch, SavedRequestIPPolicy.model_validate((row[1] if row else None) or {})
 
 
+def client_address(request: Request, policy: SavedRequestIPPolicy) -> str | None:
+    report = ip_report(request.scope, policy, True)
+    if report["trusted_proxy"] and report["client_ip_source"] == "peer":
+        return None
+    if report["peer_ip"] is None and request.client and "peer" in (policy.source, policy.fallback):
+        # A local non-IP ASGI transport has no forwarding-header trust.
+        return request.client.host or None
+    return report["client_ip"]
+
+
+async def rate_limit_address(request: Request, session: AsyncSession) -> str:
+    from app.modules.settings.request_ip import read_ip_policy
+
+    return require_address(client_address(request, await read_ip_policy(session)))
+
+
+def require_address(address: str | None) -> str:
+    if not address:
+        raise AuthFailure(503, 50379, "登录来源无法确认，请检查可信代理配置")
+    return address
+
+
 class LoginBans:
     def __init__(self, runtime: Runtime, epoch: int) -> None:
         self.redis = runtime.redis
@@ -121,16 +143,12 @@ class LoginBans:
 @asynccontextmanager
 async def guard_login(
     request: Request, session: AsyncSession, runtime: Runtime
-) -> AsyncIterator[str | None]:
+) -> AsyncIterator[str]:
     policy, epoch, ip_policy = await guard_state(session)
+    address = require_address(client_address(request, ip_policy))
     if not policy.enabled:
-        yield None
+        yield address
         return
-    origin = ip_report(request.scope, ip_policy, True)
-    address = origin["client_ip"]
-    if not address or (origin["trusted_proxy"] and origin["client_ip_source"] == "peer"):
-        # Never pool all visitors behind a trusted proxy into one ban.
-        raise AuthFailure(503, 50379, "登录来源无法确认，请检查可信代理配置")
     bans = LoginBans(runtime, epoch)
     await bans.check(address)
     try:

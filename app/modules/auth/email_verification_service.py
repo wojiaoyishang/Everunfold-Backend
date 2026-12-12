@@ -1,6 +1,5 @@
 """Private, one-time email verification with Worker-owned SMTP delivery."""
 
-import hashlib
 import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -11,6 +10,7 @@ from uuid import UUID
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import AuthConfig
 from app.core.plugins.business_events import BusinessEvent
 from app.core.plugins.business_http import mark_committed
 from app.modules.auth.accounts_schemas import (
@@ -22,6 +22,7 @@ from app.modules.auth.accounts_schemas import (
 )
 from app.modules.auth.accounts_service import profile
 from app.modules.auth.email_verification_models import EmailVerification
+from app.modules.auth.mail_codes import code_digest, seal_code
 from app.modules.auth.models import AuthAuditEvent, User
 from app.modules.auth.service import AuthFailure
 from app.modules.content.models import SiteSettings
@@ -36,10 +37,6 @@ CODE_TTL = timedelta(minutes=15)
 SEND_COOLDOWN = timedelta(seconds=60)
 SEND_WINDOW = timedelta(hours=1)
 ACTIVE_STATES = ("queued", "sending", "sent")
-
-
-def code_digest(request_id: UUID, salt: str, code: str) -> str:
-    return hashlib.sha256(f"{request_id}:{salt}:{code}".encode()).hexdigest()
 
 
 def is_verified_address(user: User, email: str) -> bool:
@@ -72,7 +69,8 @@ def verification_state(row: EmailVerification) -> EmailVerificationState:
 
 
 class EmailVerificationService:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, config: AuthConfig) -> None:
+        self.config = config
         self.session = session
 
     async def status(self, actor: User, request_id: UUID) -> EmailVerificationState:
@@ -142,14 +140,16 @@ class EmailVerificationService:
 
         await invalidate_email_requests(self.session, actor.id, "superseded")
         code = f"{secrets.randbelow(1_000_000):06d}"
-        salt = secrets.token_hex(16)
+        salt = "v1:" + secrets.token_hex(16)
         row = EmailVerification(
             id=payload.operation_id,
             user_id=actor.id,
             email=payload.email,
             salt=salt,
-            code_hash=code_digest(payload.operation_id, salt, code),
-            delivery_code=code,
+            code_hash=code_digest(
+                self.config, EMAIL_VERIFICATION, payload.operation_id, salt, code
+            ),
+            delivery_code=seal_code(self.config, EMAIL_VERIFICATION, payload.operation_id, code),
             mail_profile_id=str(mail.id),
             status="queued",
             attempts=0,
@@ -197,7 +197,7 @@ class EmailVerificationService:
             raise AuthFailure(409, 40974, "账号资料已修改，请重新发起邮箱验证")
         if not hmac.compare_digest(
             row.code_hash,
-            code_digest(row.id, row.salt, payload.code),
+            code_digest(self.config, EMAIL_VERIFICATION, row.id, row.salt, payload.code),
         ):
             row.attempts += 1
             if row.attempts >= 5:

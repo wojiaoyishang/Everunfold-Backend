@@ -12,6 +12,7 @@ from app.core.jobs.progress import task_progress
 from app.core.plugins.business_events import subscribers
 from app.modules.auth.email_verification_models import EmailVerification
 from app.modules.auth.email_verification_service import is_verified_address
+from app.modules.auth.mail_codes import open_code
 from app.modules.auth.models import User
 from app.modules.auth.security_delivery import (
     observe_security_mail,
@@ -66,9 +67,10 @@ async def deliver(config: Settings) -> dict[str, Any]:
             data = site.data if site else {}
             handlers = subscribers(data)
             profile = delivery_profile(data, row.mail_profile_id, row.mail_revision)
-            if profile is None or not row.delivery_code:
+            code = open_code(config.auth, EMAIL_VERIFICATION, row.id, row.delivery_code)
+            if profile is None or not code:
                 row.status = "failed"
-                row.error = "email_not_configured"
+                row.error = "email_not_configured" if profile is None else "request_unavailable"
                 row.delivery_code = ""
                 await session.commit()
                 observe_security_mail(
@@ -76,7 +78,7 @@ async def deliver(config: Settings) -> dict[str, Any]:
                     "failed",
                     row.id,
                     kind=EMAIL_VERIFICATION,
-                    reason="email_not_configured",
+                    reason=row.error,
                     recipient=row.email,
                     mail_profile_id=row.mail_profile_id,
                 )
@@ -121,10 +123,11 @@ async def deliver(config: Settings) -> dict[str, Any]:
                 session,
                 config,
                 user.preferred_locale,
-                row.delivery_code,
+                code,
                 max(1, ceil((row.expires_at - now).total_seconds() / 60)),
                 display_name=user.display_name,
             )
+            row.delivery_code = ""
             await session.commit()
 
         await task_progress(stage="email-verification", message="Sending verification email")

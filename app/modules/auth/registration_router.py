@@ -5,6 +5,7 @@ from fastapi import APIRouter, Request
 from app.core.responses import JSONResponseSuccess
 from app.core.schemas import ErrorResponse, PublicResponse
 from app.modules.auth.accounts_service import account_mutation_lock
+from app.modules.auth.login_guard import rate_limit_address
 from app.modules.auth.registration_schemas import (
     RegistrationConfirm,
     RegistrationOptions,
@@ -37,7 +38,10 @@ async def request_registration(
     )
     await guard(service.session, permit)
     result = await RegistrationService(service).request(
-        cookie(request), request.headers.get("X-CSRF-Token"), payload, peer(request)
+        cookie(request),
+        request.headers.get("X-CSRF-Token"),
+        payload,
+        await rate_limit_address(request, service.session),
     )
     return JSONResponseSuccess(data=result)
 

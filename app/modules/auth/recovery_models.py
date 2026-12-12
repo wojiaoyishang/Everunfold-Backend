@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy import DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -22,7 +22,7 @@ class PasswordRecovery(Base):
     mail_profile_id: Mapped[str] = mapped_column(String(36))
     mail_revision: Mapped[int]
     code_hash: Mapped[str] = mapped_column(String(64))
-    delivery_code: Mapped[str] = mapped_column(String(32))
+    delivery_code: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(24), index=True)
     attempts: Mapped[int]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

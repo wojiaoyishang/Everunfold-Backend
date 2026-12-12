@@ -3,11 +3,13 @@
 import asyncio
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import httpx2 as httpx
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -52,6 +54,7 @@ class Change:
     title: str
     body: str
     digest: str
+    image_paths: tuple[str, ...]
 
 
 def source_key(source: SyncSource, path: str) -> tuple[str, str, str, str]:
@@ -84,6 +87,16 @@ async def import_image(
     return "site://media/" + item.id.removeprefix("media:")
 
 
+def input_digest(tree: Snapshot, blob: Blob, images: Sequence[str]) -> str:
+    inputs = [blob.sha]
+    for path in images:
+        image = tree.files.get(path)
+        if image is None:
+            raise SyncError(f"Markdown 引用的仓库图片不存在：{path[:180]}")
+        inputs.append(image.sha)
+    return hashlib.sha256(json.dumps(inputs).encode()).hexdigest()
+
+
 async def stage_files(
     session: AsyncSession,
     settings: Settings,
@@ -95,6 +108,17 @@ async def stage_files(
     paths = sorted(path for path in tree.files if matches_markdown(path, source.paths))
     if len(paths) > MAX_MATCHES:
         raise SyncError(f"匹配文件超过 {MAX_MATCHES} 个，请收窄路径规则")
+    bindings = {
+        binding.path: binding
+        for binding in await session.scalars(
+            select(GitBlogSyncBinding).where(
+                GitBlogSyncBinding.provider == source.provider,
+                GitBlogSyncBinding.repository == source.repository,
+                GitBlogSyncBinding.branch == source.branch,
+                GitBlogSyncBinding.path.in_(paths),
+            )
+        )
+    }
     staged: list[Change] = []
     imported: dict[str, str] = {}
     # MediaService manages its own commits and plugin upload steps. Finish media I/O before
@@ -103,6 +127,14 @@ async def stage_files(
         media = MediaService(media_session, settings)
         for path in paths:
             blob = tree.files[path]
+            binding = bindings.get(path)
+            if (
+                binding is not None
+                and binding.image_paths is not None
+                and all(image in tree.files for image in binding.image_paths)
+                and binding.digest == input_digest(tree, blob, binding.image_paths)
+            ):
+                continue
             data = await reader.read_blob(blob, MAX_MARKDOWN_CHARS * 4 + 3)
             try:
                 body = data.decode("utf-8-sig")
@@ -114,16 +146,11 @@ async def stage_files(
                 document = parse_markdown(body, path)
             except ValueError as exc:
                 raise SyncError(f"Markdown 图片路径无效：{path}") from exc
-            inputs = [blob.sha]
-            for image in document.images:
-                image_blob = tree.files.get(image)
-                if image_blob is None:
-                    raise SyncError(f"Markdown 引用的仓库图片不存在：{image[:180]}")
-                inputs.append(image_blob.sha)
-            # Changes to relative images also invalidate otherwise identical Markdown.
-            digest = hashlib.sha256(json.dumps(inputs).encode()).hexdigest()
-            binding = await session.get(GitBlogSyncBinding, source_key(source, path))
-            if binding and binding.digest == digest:
+            images = document.images
+            digest = input_digest(tree, blob, images)
+            if binding is not None and binding.digest == digest:
+                # First sync after upgrading an existing draft records its dependencies.
+                binding.image_paths = list(images)
                 continue
             urls: dict[str, str] = {}
             for image in document.images:
@@ -136,7 +163,7 @@ async def stage_files(
             rendered = document.render(urls)
             if len(rendered) > MAX_MARKDOWN_CHARS:
                 raise SyncError("替换图片后的 Markdown 超过单个正文区块的 100000 字符限制")
-            staged.append(Change(path, document.title, rendered, digest))
+            staged.append(Change(path, document.title, rendered, digest, images))
     return staged, len(paths) - len(staged)
 
 
@@ -166,6 +193,7 @@ async def apply_change(
                 draft_id=result.id,
                 revision=result.revision,
                 digest=change.digest,
+                image_paths=list(change.image_paths),
             )
         )
         return "created"
@@ -209,6 +237,7 @@ async def apply_change(
     if head:
         head.updated_at = result.updated_at
     binding.revision, binding.digest = result.revision, change.digest
+    binding.image_paths = list(change.image_paths)
     return "updated"
 
 
