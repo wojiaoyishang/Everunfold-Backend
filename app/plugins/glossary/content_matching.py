@@ -81,6 +81,7 @@ def matched_texts(hits: list[TextHit]) -> list[GlossaryMatchedText]:
 
 
 CODE_FENCE = re.compile(r"```[\s\S]*?```|~~~[\s\S]*?~~~")
+HTML_NON_PROSE = re.compile(r"<(code|pre|script|style|template)\b[^>]*>.*?</\1\s*>", re.I | re.S)
 INLINE_CODE = re.compile(r"`[^`\n]+`")
 
 
@@ -100,6 +101,7 @@ def searchable_source(blocks: list[dict[str, object]]) -> str:
         source = CODE_FENCE.sub(" ", source)
         source = INLINE_CODE.sub(" ", source)
         source = HTML_COMMENT.sub(" ", source)
+        source = HTML_NON_PROSE.sub(" ", source)
         source = HTML_LINK.sub(" ", source)
         source = MARKDOWN_LINK.sub(" ", source)
         source = without_glossary_popups(source)
@@ -135,6 +137,18 @@ async def restricted_content_matches(
     return await article_matches(session, content, config)
 
 
+def term_hits(row: GlossaryTerm, source: str) -> list[TextHit]:
+    rules = configured_rules(
+        row.title,
+        row.aliases,
+        row.auto_match_title,
+        [GlossaryMatchRule.model_validate(raw) for raw in row.match_rules]
+        if row.match_rules is not None
+        else None,
+    )
+    return evaluate_rules(source, rules)
+
+
 async def article_matches(
     session: AsyncSession, content: Content, config: Settings | None
 ) -> ContentGlossaryMatches:
@@ -157,15 +171,7 @@ async def article_matches(
     matches: list[PublicGlossaryMatch] = []
     latest = datetime(1970, 1, 1, tzinfo=UTC)
     for row in rows:
-        rules = configured_rules(
-            row.title,
-            row.aliases,
-            row.auto_match_title,
-            [GlossaryMatchRule.model_validate(raw) for raw in row.match_rules]
-            if row.match_rules is not None
-            else None,
-        )
-        visible = evaluate_rules(source, rules)
+        visible = term_hits(row, source)
         if not visible:
             continue
         feature_media_id = row_feature_media_id(row)

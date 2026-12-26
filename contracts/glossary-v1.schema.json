@@ -344,6 +344,13 @@
           "title": "Body",
           "type": "array"
         },
+        "relations": {
+          "items": {
+            "$ref": "#/$defs/GlossaryRelation"
+          },
+          "title": "Relations",
+          "type": "array"
+        },
         "share_image_url": {
           "anyOf": [
             {
@@ -583,6 +590,22 @@
           ],
           "default": null,
           "title": "Match Rules"
+        },
+        "relations": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/GlossaryRelation"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Relations"
         },
         "status": {
           "default": "draft",
@@ -1297,6 +1320,30 @@
         }
       },
       "title": "GlossaryQuery",
+      "type": "object"
+    },
+    "GlossaryRelation": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "format": "uuid",
+          "title": "Target Id",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "include",
+            "exclude"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "mode"
+      ],
+      "title": "GlossaryRelation",
       "type": "object"
     },
     "GlossaryUpdate": {
@@ -2048,6 +2095,147 @@
       ],
       "title": "PublicResponse[PublicGlossaryIndex]",
       "type": "object"
+    },
+    "PublicResponse_TermRelations_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/TermRelations"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[TermRelations]",
+      "type": "object"
+    },
+    "RelatedTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "slug": {
+          "title": "Slug",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "language": {
+          "title": "Language",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "manual",
+            "auto"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "title",
+        "language",
+        "summary",
+        "source"
+      ],
+      "title": "RelatedTerm",
+      "type": "object"
+    },
+    "TermRelationPreview": {
+      "additionalProperties": false,
+      "properties": {
+        "term_id": {
+          "format": "uuid",
+          "title": "Term Id",
+          "type": "string"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "const": "*",
+              "type": "string"
+            },
+            {
+              "maxLength": 32,
+              "minLength": 2,
+              "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
+              "type": "string"
+            }
+          ],
+          "default": "*",
+          "title": "Language"
+        },
+        "body": {
+          "items": {
+            "$ref": "#/$defs/GlossaryBlock"
+          },
+          "maxItems": 128,
+          "title": "Body",
+          "type": "array"
+        },
+        "summary": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "term_id",
+        "body"
+      ],
+      "title": "TermRelationPreview",
+      "type": "object"
+    },
+    "TermRelations": {
+      "additionalProperties": false,
+      "properties": {
+        "term_id": {
+          "format": "uuid",
+          "title": "Term Id",
+          "type": "string"
+        },
+        "terms": {
+          "items": {
+            "$ref": "#/$defs/RelatedTerm"
+          },
+          "title": "Terms",
+          "type": "array"
+        }
+      },
+      "required": [
+        "term_id",
+        "terms"
+      ],
+      "title": "TermRelations",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -2060,6 +2248,12 @@
     },
     "content_matches": {
       "$ref": "#/$defs/PublicResponse_ContentGlossaryMatches_"
+    },
+    "relations": {
+      "$ref": "#/$defs/PublicResponse_TermRelations_"
+    },
+    "relation_preview": {
+      "$ref": "#/$defs/TermRelationPreview"
     },
     "preview_input": {
       "$ref": "#/$defs/GlossaryMatchPreviewInput"
@@ -2108,6 +2302,8 @@
     "public_index",
     "public_detail",
     "content_matches",
+    "relations",
+    "relation_preview",
     "preview_input",
     "preview_output",
     "query",
@@ -2126,7 +2322,7 @@
   "title": "GlossaryContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "3.10.0",
+  "x-everunfold-contract-version": "3.11.0",
   "x-everunfold-operations": [
     {
       "name": "readGlossaryIndex",
@@ -2143,6 +2339,21 @@
       "response": "public_detail",
       "csrf": false,
       "credentials": "omit"
+    },
+    {
+      "name": "readRelatedGlossaryTerms",
+      "path": "/v1/plugins/everunfold.glossary/for-term/{term_id}",
+      "method": "GET",
+      "response": "relations",
+      "csrf": false,
+      "credentials": "omit"
+    },
+    {
+      "name": "previewGlossaryRelations",
+      "path": "/v1/plugins/everunfold.glossary/admin/relations/preview",
+      "method": "POST",
+      "input": "relation_preview",
+      "response": "relations"
     },
     {
       "name": "readContentGlossaryMatches",

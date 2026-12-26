@@ -24,6 +24,7 @@ CONTENT_READ = {
     "query",
     "detail",
     "publication",
+    "publication/receipts",
     "versions/list",
     "versions/read",
     "versions/branch/read",

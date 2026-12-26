@@ -13,6 +13,7 @@ from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
 from app.modules.content.publication import ContentPublication
 from app.modules.maintenance.glossary_terms import (
+    checked_relations,
     detail,
     lock_glossary,
     operation_fingerprint,
@@ -75,6 +76,9 @@ async def update_term(
     )
     now = datetime.now(UTC)
     previous_status = row.status
+    row.relations = await checked_relations(
+        session, term_id, payload.fields, previous=row.relations
+    )
     row.language = payload.fields.language
     row.slug = payload.fields.slug
     row.title = payload.fields.title

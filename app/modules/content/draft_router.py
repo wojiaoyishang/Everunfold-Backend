@@ -10,8 +10,10 @@ from app.modules.content.cache_schemas import (
     ContentCacheCommand,
     ContentCacheState,
     ContentCacheTarget,
+    PublicationReceiptQuery,
+    PublicationReceipts,
 )
-from app.modules.content.cache_service import ContentCache
+from app.modules.content.cache_service import ContentCache, publication_receipts
 from app.modules.content.draft_repository import DraftRepository
 from app.modules.content.draft_schemas import (
     ContentActions,
@@ -165,6 +167,14 @@ async def cancel_schedule(payload: DraftMutation, ctx: Authorized) -> JSONRespon
 async def publication(ctx: Authorized) -> JSONResponseSuccess:
     return JSONResponseSuccess(
         data=await ContentPublication(ctx.service.session, ctx.service.config).state()
+    )
+
+
+@router.post("/publication/receipts", response_model=PublicResponse[PublicationReceipts])
+async def receipts(payload: PublicationReceiptQuery, ctx: Authorized) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await publication_receipts(ctx.service, ctx.actor, payload.ids),
+        headers={"Cache-Control": "private, no-store"},
     )
 
 

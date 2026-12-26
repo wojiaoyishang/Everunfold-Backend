@@ -30,6 +30,7 @@ from .glossary_schemas import (
     GlossaryDetail,
     GlossaryFields,
     GlossaryMatchRule,
+    GlossaryRelation,
     GlossarySeo,
     GlossaryStatus,
 )
@@ -105,6 +106,7 @@ async def detail(
         feature_media_id=feature_media_id,
         show_image_viewer=row.show_image_viewer,
         aliases=row.aliases,
+        relations=[GlossaryRelation.model_validate(edge) for edge in row.relations],
         auto_match_title=row.auto_match_title,
         match_rules=[GlossaryMatchRule.model_validate(rule) for rule in row.match_rules]
         if row.match_rules is not None
@@ -191,11 +193,40 @@ async def replay_operation(
     return await detail(session, row, config)
 
 
+async def checked_relations(
+    session: AsyncSession,
+    term_id: UUID,
+    fields: GlossaryFields,
+    *,
+    previous: list[dict[str, str]] | None = None,
+    importing: bool = False,
+) -> list[dict[str, str]]:
+    if fields.relations is None:
+        return previous or []
+    targets = {edge.target_id for edge in fields.relations}
+    if term_id in targets:
+        raise AuthFailure(422, 42245, "不能将词条关联到自身")
+    # Keep inactive choices removable after a target changes language or is withdrawn.
+    targets.difference_update(UUID(edge["target_id"]) for edge in previous or [])
+    # A package can reference a later record (including reciprocal references).
+    if targets and not importing:
+        statement = select(GlossaryTerm.id).where(
+            GlossaryTerm.id.in_(targets), GlossaryTerm.status == "published"
+        )
+        if fields.language != "*":
+            statement = statement.where(GlossaryTerm.language.in_(("*", fields.language)))
+        if set(await session.scalars(statement)) != targets:
+            raise AuthFailure(422, 42245, "请选择相同语言或通用的已发布词条")
+    return [edge.model_dump(mode="json") for edge in fields.relations]
+
+
 async def create_term(
     session: AsyncSession,
     actor: Actor,
     payload: GlossaryCreate,
     config: Settings | None = None,
+    *,
+    importing: bool = False,
 ) -> GlossaryDetail:
     await lock_references(session)
     fingerprint = operation_fingerprint(payload.model_dump(mode="json"))
@@ -226,6 +257,9 @@ async def create_term(
         body_markdown="",
         body=body,
         aliases=payload.fields.aliases,
+        relations=await checked_relations(
+            session, payload.term_id, payload.fields, importing=importing
+        ),
         auto_match_title=payload.fields.auto_match_title,
         match_rules=[rule.model_dump(mode="json") for rule in payload.fields.match_rules]
         if payload.fields.match_rules is not None

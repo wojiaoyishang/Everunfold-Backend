@@ -1,5 +1,11 @@
 # 后端交接状态
 
+## 2026-12-26 发布回执和术语关联
+
+内容契约 1.31.0 支持一次查询最多 50 条发布回执，按内容和节点实际确认的公开快照计算。普通作者只能查询授权范围内的汇总。[回执测试](../../tests/test_publication_receipts.py)
+
+升级到术语契约 3.11.0 前执行迁移 `0074_glossary_relations`。手动引用和排除项按 UUID 存储，自动关联按正文实时匹配，只展开一层。离线导出公共 OpenAPI 时使用仓内公开插件列表。[术语回归](../../tests/test_glossary_relations.py)
+
 ## 2026-12-12 认证、仓库同步与媒体上传
 
 匿名会话、登录、注册与找回密码共用站点的可信代理 IP 策略。迁移 `0073_auth_delivery_sync_cache` 加密待发验证邮件中的凭据，并为仓库草稿保存引用图片路径。升级前停止旧版 API 与 Worker，迁移程序和新版服务共用既有应用主密钥。无变化的正文与图片在比对 Git 对象摘要后跳过下载。[账号说明](../source/usage/accounts.rst) · [同步回归](../../tests/test_git_blog_sync_engine.py)

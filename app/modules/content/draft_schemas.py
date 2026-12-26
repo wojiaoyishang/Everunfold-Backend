@@ -12,6 +12,8 @@ from app.modules.content.cache_schemas import (
     ContentCacheCommand,
     ContentCacheState,
     ContentCacheTarget,
+    PublicationReceiptQuery,
+    PublicationReceipts,
 )
 from app.modules.content.component_document import ComponentDocument, ContentEditMode
 from app.modules.content.editor_schema import EditorCatalog, EditorSettings, EditorTermCreate
@@ -256,6 +258,8 @@ class ContentAdminContract(PublicModel):
     cache_target: ContentCacheTarget
     cache_command: ContentCacheCommand
     cache_state: PublicResponse[ContentCacheState]
+    receipt_query: PublicationReceiptQuery
+    receipts: PublicResponse[PublicationReceipts]
     delivery: ContentDelivery
     translation_catalog: PublicResponse[TranslationCatalog]
     translation_create: TranslationCreate

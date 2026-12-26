@@ -13,6 +13,7 @@ from app.plugin_sdk import JSONResponseSuccess, PluginRequest, PublicResponse
 from .content_matching import content_matches, preview_matches, restricted_content_matches
 from .hooks import archive_hook, create_hook, hook_detail, list_hooks, public_hooks, update_hook
 from .public_terms import public_index, public_term
+from .relations import preview_related_terms, related_terms
 from .schemas import (
     ContentGlossaryMatches,
     GlossaryCreate,
@@ -31,6 +32,8 @@ from .schemas import (
     PublicGlossaryDetail,
     PublicGlossaryHooks,
     PublicGlossaryIndex,
+    TermRelationPreview,
+    TermRelations,
 )
 from .service import list_terms, read_term, update_term
 
@@ -56,6 +59,22 @@ async def term(
     return JSONResponseSuccess(
         data=await public_term(ctx.session, slug, language, ctx.runtime.settings)
     )
+
+
+@public.get("/for-term/{term_id}", response_model=PublicResponse[TermRelations])
+async def relations(
+    term_id: UUID,
+    ctx: PluginRequest,
+    language: str | None = Query(default=None, max_length=32),
+) -> JSONResponseSuccess:
+    return JSONResponseSuccess(data=await related_terms(ctx.session, term_id, language))
+
+
+@read_admin.post("/admin/relations/preview", response_model=PublicResponse[TermRelations])
+async def preview_relations(
+    payload: TermRelationPreview, ctx: PluginRequest
+) -> JSONResponseSuccess:
+    return JSONResponseSuccess(data=await preview_related_terms(ctx.session, payload))
 
 
 @public.get("/for-content/{content_id}", response_model=PublicResponse[ContentGlossaryMatches])

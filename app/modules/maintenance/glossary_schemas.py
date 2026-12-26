@@ -57,6 +57,11 @@ class GlossarySeo(SeoFields):
         }
 
 
+class GlossaryRelation(PublicModel):
+    target_id: UUID
+    mode: Literal["include", "exclude"]
+
+
 class GlossaryFields(GlossarySeo):
     language: GlossaryLanguage = "*"
     slug: str = Field(min_length=1, max_length=120)
@@ -68,6 +73,10 @@ class GlossaryFields(GlossarySeo):
     aliases: list[str] = Field(default_factory=list, max_length=20)
     auto_match_title: bool = True
     match_rules: list[GlossaryMatchRule] | None = Field(default=None, max_length=30)
+    # An older client omits relations. Only an explicit [] clears the editor's choices.
+    relations: list[GlossaryRelation] | None = Field(
+        default=None, max_length=100, exclude_if=lambda value: value is None
+    )
     status: GlossaryStatus = "draft"
 
     @field_validator("slug")
@@ -112,6 +121,10 @@ class GlossaryFields(GlossarySeo):
 
     @model_validator(mode="after")
     def bounded_body(self) -> Self:
+        if self.relations and len({edge.target_id for edge in self.relations}) != len(
+            self.relations
+        ):
+            raise ValueError("同一词条只能关联或排除一次")
         if len({block.id for block in self.body}) != len(self.body):
             raise ValueError("正文块 ID 不可重复")
         if sum(len(block.content) for block in self.body) > 200_000:
@@ -145,6 +158,9 @@ class GlossaryListItem(PublicModel):
 
 class GlossaryDetail(GlossaryListItem, GlossarySeo):
     body: list[GlossaryBlock]
+    relations: list[GlossaryRelation] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     feature_image: MediaURL | None = None
     share_image_url: str | None = None
     media_urls: dict[str, MediaURL] = Field(default_factory=dict)

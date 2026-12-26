@@ -432,6 +432,21 @@ def test_glossary_admin_and_article_scoped_public_matching(
     )
     assert conflict.status_code == 409
     public = ctx.client()
+    preview_body = {
+        "term_id": str(uuid4()),
+        "language": "zh-CN",
+        "body": [{"id": str(uuid4()), "content": "金灵同学"}],
+    }
+    relation_preview = ctx.root.post(
+        base + "/admin/relations/preview", headers=headers(ctx.root), json=preview_body
+    )
+    assert relation_preview.status_code == 200, relation_preview.text
+    assert [item["id"] for item in relation_preview.json()["data"]["terms"]] == [term_id]
+    refused = public.post(base + "/admin/relations/preview", json=preview_body)
+    assert refused.status_code in (401, 403)
+    related = public.get(base + f"/for-term/{term_id}", params={"language": "zh-CN"})
+    assert related.status_code == 200, related.text
+    assert related.json()["data"] == {"term_id": term_id, "terms": []}
     hit = public.get(base + f"/for-content/{matched}")
     miss = public.get(base + f"/for-content/{unmatched}")
     assert hit.status_code == 200, hit.text

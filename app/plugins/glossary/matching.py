@@ -28,6 +28,7 @@ class TextHit:
     case_sensitive: bool
     whole_word: bool
     priority: int
+    start: int
 
 
 def evaluate_rules(source: str, rules: list[MatchRule]) -> list[TextHit]:
@@ -52,7 +53,7 @@ def evaluate_rules(source: str, rules: list[MatchRule]) -> list[TextHit]:
                 or (end < len(source) and _ascii_word(source[end - 1]) and _ascii_word(source[end]))
             ):
                 continue
-            hit = TextHit(match.group(), rule.case_sensitive, rule.whole_word, rule.priority)
+            hit = TextHit(match.group(), rule.case_sensitive, rule.whole_word, rule.priority, start)
             key = (
                 hit.text if hit.case_sensitive else hit.text.casefold(),
                 hit.case_sensitive,

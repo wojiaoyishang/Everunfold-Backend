@@ -32,6 +32,7 @@ class GlossaryTerm(Base):
         ),
         CheckConstraint("revision >= 1", name="ck_glossary_terms_revision"),
         CheckConstraint("jsonb_typeof(aliases) = 'array'", name="ck_glossary_terms_aliases"),
+        CheckConstraint("jsonb_typeof(relations) = 'array'", name="relations"),
         CheckConstraint(
             "match_rules IS NULL OR jsonb_typeof(match_rules) = 'array'",
             name="match_rules",
@@ -50,6 +51,9 @@ class GlossaryTerm(Base):
     body_markdown: Mapped[str | None] = mapped_column(Text)
     body: Mapped[list[dict[str, object]]] = mapped_column(JSONB, default=list)
     aliases: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    relations: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
     auto_match_title: Mapped[bool] = mapped_column(Boolean, default=True)
     match_rules: Mapped[list[dict[str, object]] | None] = mapped_column(
         JSONB(none_as_null=True),

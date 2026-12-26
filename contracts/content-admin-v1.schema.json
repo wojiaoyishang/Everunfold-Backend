@@ -3465,6 +3465,34 @@
       "title": "PublicResponse[LanguageCatalog]",
       "type": "object"
     },
+    "PublicResponse_PublicationReceipts_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PublicationReceipts"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[PublicationReceipts]",
+      "type": "object"
+    },
     "PublicResponse_TaxonomyCatalog_": {
       "additionalProperties": false,
       "properties": {
@@ -3680,6 +3708,108 @@
         "taxonomies"
       ],
       "title": "PublicSnapshot",
+      "type": "object"
+    },
+    "PublicationReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "published_revision": {
+          "title": "Published Revision",
+          "type": "integer"
+        },
+        "published": {
+          "title": "Published",
+          "type": "boolean"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        },
+        "applied": {
+          "title": "Applied",
+          "type": "integer"
+        },
+        "pending": {
+          "title": "Pending",
+          "type": "integer"
+        },
+        "failed": {
+          "title": "Failed",
+          "type": "integer"
+        },
+        "not_configured": {
+          "title": "Not Configured",
+          "type": "integer"
+        },
+        "nodes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ContentCacheNode"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nodes"
+        }
+      },
+      "required": [
+        "id",
+        "published_revision",
+        "published",
+        "total",
+        "applied",
+        "pending",
+        "failed",
+        "not_configured"
+      ],
+      "title": "PublicationReceipt",
+      "type": "object"
+    },
+    "PublicationReceiptQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "title": "PublicationReceiptQuery",
+      "type": "object"
+    },
+    "PublicationReceipts": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/PublicationReceipt"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "PublicationReceipts",
       "type": "object"
     },
     "SiteDTO": {
@@ -4636,6 +4766,12 @@
     "cache_state": {
       "$ref": "#/$defs/PublicResponse_ContentCacheState_"
     },
+    "receipt_query": {
+      "$ref": "#/$defs/PublicationReceiptQuery"
+    },
+    "receipts": {
+      "$ref": "#/$defs/PublicResponse_PublicationReceipts_"
+    },
     "delivery": {
       "$ref": "#/$defs/ContentDelivery"
     },
@@ -4680,6 +4816,8 @@
     "cache_target",
     "cache_command",
     "cache_state",
+    "receipt_query",
+    "receipts",
     "delivery",
     "translation_catalog",
     "translation_create",
@@ -4690,7 +4828,7 @@
   "title": "ContentAdminContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.30.0",
+  "x-everunfold-contract-version": "1.31.0",
   "x-everunfold-content-types": [
     {
       "id": "article",
@@ -4822,6 +4960,13 @@
       "method": "POST",
       "input": "query",
       "response": "catalog"
+    },
+    {
+      "name": "readPublicationReceipts",
+      "path": "/v1/admin/content/publication/receipts",
+      "method": "POST",
+      "input": "receipt_query",
+      "response": "receipts"
     },
     {
       "name": "readDraft",

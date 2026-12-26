@@ -11,7 +11,7 @@ from app.modules.content.type_registry import content_types
 def build_schema() -> dict[str, Any]:
     schema = ContentAdminContract.model_json_schema()
     schema["$schema"] = "http://json-schema.org/draft-07/schema#"
-    schema["x-everunfold-contract-version"] = "1.30.0"
+    schema["x-everunfold-contract-version"] = "1.31.0"
     schema["x-everunfold-content-types"] = [item.model_dump() for item in content_types.all()]
     schema["x-everunfold-operations"] = [
         {
@@ -91,6 +91,7 @@ def build_schema() -> dict[str, Any]:
                 ),
                 ("saveTaxonomyChange", "taxonomy/save", "taxonomy_command", "taxonomy_result"),
                 ("queryDrafts", "query", "query", "catalog"),
+                ("readPublicationReceipts", "publication/receipts", "receipt_query", "receipts"),
                 ("readDraft", "detail", "lookup", "detail"),
                 ("createComponentDraft", "components/create", "create", "detail"),
                 ("saveComponentDraft", "components/save", "save", "detail"),

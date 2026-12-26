@@ -5018,6 +5018,157 @@
         }
       }
     },
+    "/v1/admin/content/publication/receipts": {
+      "post": {
+        "tags": [
+          "content-management"
+        ],
+        "summary": "Receipts",
+        "operationId": "receipts_v1_admin_content_publication_receipts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicationReceiptQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicResponse_PublicationReceipts_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method Not Allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request Entity Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/content/sync": {
       "post": {
         "tags": [
@@ -23478,6 +23629,296 @@
         }
       }
     },
+    "/v1/admin/settings/cors": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Browser Origins",
+        "operationId": "get_browser_origins_v1_admin_settings_cors_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicResponse_BrowserOriginSettings_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method Not Allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request Entity Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Update Browser Origins",
+        "operationId": "update_browser_origins_v1_admin_settings_cors_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveBrowserOrigins"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicResponse_BrowserOriginSettings_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method Not Allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request Entity Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/settings/cdn": {
       "get": {
         "tags": [
@@ -36483,7 +36924,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PublicResponse_MediaUploadLimits_"
+                  "$ref": "#/components/schemas/PublicResponse_MediaUploadOptions_"
                 }
               }
             }
@@ -39092,7 +39533,8 @@
           }
         },
         "x-everunfold-plugin": "core.ai-writing",
-        "x-everunfold-access": "session"
+        "x-everunfold-access": "session",
+        "x-everunfold-workspace-relay": true
       },
       "put": {
         "tags": [
@@ -39233,7 +39675,8 @@
           }
         },
         "x-everunfold-plugin": "core.ai-writing",
-        "x-everunfold-access": "session"
+        "x-everunfold-access": "session",
+        "x-everunfold-workspace-relay": true
       }
     },
     "/v1/plugins/core.ai-writing/availability": {
@@ -39366,7 +39809,8 @@
           }
         },
         "x-everunfold-plugin": "core.ai-writing",
-        "x-everunfold-access": "session"
+        "x-everunfold-access": "session",
+        "x-everunfold-workspace-relay": true
       }
     },
     "/v1/plugins/core.ai-writing/generations": {
@@ -39509,7 +39953,8 @@
           }
         },
         "x-everunfold-plugin": "core.ai-writing",
-        "x-everunfold-access": "session"
+        "x-everunfold-access": "session",
+        "x-everunfold-workspace-relay": true
       }
     },
     "/v1/plugins/core.ai-writing/test": {
@@ -39652,7 +40097,8 @@
           }
         },
         "x-everunfold-plugin": "core.ai-writing",
-        "x-everunfold-access": "session"
+        "x-everunfold-access": "session",
+        "x-everunfold-workspace-relay": true
       }
     },
     "/v1/plugins/core.ai-writing/generations/{identity}": {
@@ -39797,7 +40243,8 @@
           }
         },
         "x-everunfold-plugin": "core.ai-writing",
-        "x-everunfold-access": "session"
+        "x-everunfold-access": "session",
+        "x-everunfold-workspace-relay": true
       }
     },
     "/v1/plugins/core.media-mirror-sender/status": {
@@ -39931,6 +40378,7 @@
         },
         "x-everunfold-plugin": "core.media-mirror-sender",
         "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
         "x-everunfold-permission": "settings:read"
       }
     },
@@ -40083,7 +40531,8 @@
           }
         },
         "x-everunfold-plugin": "everunfold.glossary",
-        "x-everunfold-access": "public"
+        "x-everunfold-access": "public",
+        "x-everunfold-workspace-relay": true
       }
     },
     "/v1/plugins/everunfold.glossary/terms/{slug}": {
@@ -40244,7 +40693,171 @@
           }
         },
         "x-everunfold-plugin": "everunfold.glossary",
-        "x-everunfold-access": "public"
+        "x-everunfold-access": "public",
+        "x-everunfold-workspace-relay": true
+      }
+    },
+    "/v1/plugins/everunfold.glossary/for-term/{term_id}": {
+      "get": {
+        "tags": [
+          "plugin:everunfold.glossary"
+        ],
+        "summary": "Everunfold.Glossary:Relations",
+        "operationId": "everunfold.glossary.relations_get_1fa78da4dc51",
+        "parameters": [
+          {
+            "name": "term_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Term Id"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicResponse_TermRelations_"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "x-everunfold-plugin": "everunfold.glossary",
+        "x-everunfold-access": "public",
+        "x-everunfold-workspace-relay": true
       }
     },
     "/v1/plugins/everunfold.glossary/for-content/{content_id}": {
@@ -40389,7 +41002,8 @@
           }
         },
         "x-everunfold-plugin": "everunfold.glossary",
-        "x-everunfold-access": "public"
+        "x-everunfold-access": "public",
+        "x-everunfold-workspace-relay": true
       },
       "post": {
         "tags": [
@@ -40532,7 +41146,8 @@
           }
         },
         "x-everunfold-plugin": "everunfold.glossary",
-        "x-everunfold-access": "public"
+        "x-everunfold-access": "public",
+        "x-everunfold-workspace-relay": true
       }
     },
     "/v1/plugins/everunfold.glossary/hooks/for-target": {
@@ -40734,7 +41349,153 @@
           }
         },
         "x-everunfold-plugin": "everunfold.glossary",
-        "x-everunfold-access": "public"
+        "x-everunfold-access": "public",
+        "x-everunfold-workspace-relay": true
+      }
+    },
+    "/v1/plugins/everunfold.glossary/admin/relations/preview": {
+      "post": {
+        "tags": [
+          "plugin:everunfold.glossary"
+        ],
+        "summary": "Everunfold.Glossary:Preview Relations",
+        "operationId": "everunfold.glossary.preview_relations_post_1c262fe8b680",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermRelationPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicResponse_TermRelations_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method Not Allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request Entity Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-everunfold-plugin": "everunfold.glossary",
+        "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
+        "x-everunfold-permission": "content:read"
       }
     },
     "/v1/plugins/everunfold.glossary/admin/query": {
@@ -40878,6 +41639,7 @@
         },
         "x-everunfold-plugin": "everunfold.glossary",
         "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
         "x-everunfold-permission": "content:read"
       }
     },
@@ -41022,6 +41784,7 @@
         },
         "x-everunfold-plugin": "everunfold.glossary",
         "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
         "x-everunfold-permission": "content:read"
       }
     },
@@ -41168,6 +41931,7 @@
         },
         "x-everunfold-plugin": "everunfold.glossary",
         "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
         "x-everunfold-permission": "content:read"
       },
       "patch": {
@@ -41322,6 +42086,7 @@
         },
         "x-everunfold-plugin": "everunfold.glossary",
         "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
         "x-everunfold-permission": "content:write"
       }
     },
@@ -41466,6 +42231,7 @@
         },
         "x-everunfold-plugin": "everunfold.glossary",
         "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
         "x-everunfold-permission": "content:read"
       }
     },
@@ -41612,6 +42378,7 @@
         },
         "x-everunfold-plugin": "everunfold.glossary",
         "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
         "x-everunfold-permission": "content:read"
       },
       "patch": {
@@ -41766,6 +42533,7 @@
         },
         "x-everunfold-plugin": "everunfold.glossary",
         "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
         "x-everunfold-permission": "content:write"
       }
     },
@@ -41910,6 +42678,7 @@
         },
         "x-everunfold-plugin": "everunfold.glossary",
         "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
         "x-everunfold-permission": "content:write"
       }
     },
@@ -42054,6 +42823,7 @@
         },
         "x-everunfold-plugin": "everunfold.glossary",
         "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
         "x-everunfold-permission": "content:write"
       }
     },
@@ -42210,6 +42980,7 @@
         },
         "x-everunfold-plugin": "everunfold.glossary",
         "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
         "x-everunfold-permission": "content:write"
       }
     },
@@ -42343,7 +43114,8 @@
           }
         },
         "x-everunfold-plugin": "example.routes",
-        "x-everunfold-access": "public"
+        "x-everunfold-access": "public",
+        "x-everunfold-workspace-relay": true
       }
     },
     "/v1/plugins/example.routes/hello/{name}": {
@@ -42499,7 +43271,8 @@
           }
         },
         "x-everunfold-plugin": "example.routes",
-        "x-everunfold-access": "public"
+        "x-everunfold-access": "public",
+        "x-everunfold-workspace-relay": true
       }
     },
     "/v1/plugins/example.routes/echo": {
@@ -42642,7 +43415,8 @@
           }
         },
         "x-everunfold-plugin": "example.routes",
-        "x-everunfold-access": "public"
+        "x-everunfold-access": "public",
+        "x-everunfold-workspace-relay": true
       }
     },
     "/v1/plugins/example.routes/me": {
@@ -42775,7 +43549,8 @@
           }
         },
         "x-everunfold-plugin": "example.routes",
-        "x-everunfold-access": "session"
+        "x-everunfold-access": "session",
+        "x-everunfold-workspace-relay": true
       }
     },
     "/v1/plugins/example.routes/session-echo": {
@@ -42918,7 +43693,8 @@
           }
         },
         "x-everunfold-plugin": "example.routes",
-        "x-everunfold-access": "session"
+        "x-everunfold-access": "session",
+        "x-everunfold-workspace-relay": true
       }
     },
     "/v1/plugins/example.routes/inspect": {
@@ -43052,6 +43828,7 @@
         },
         "x-everunfold-plugin": "example.routes",
         "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
         "x-everunfold-permission": "settings:read"
       },
       "post": {
@@ -43184,6 +43961,7 @@
         },
         "x-everunfold-plugin": "example.routes",
         "x-everunfold-access": "permission",
+        "x-everunfold-workspace-relay": true,
         "x-everunfold-permission": "settings:read"
       }
     }
@@ -44538,6 +45316,13 @@
           "policy": {
             "$ref": "#/components/schemas/AvatarPolicyState"
           },
+          "plugin_steps": {
+            "items": {
+              "$ref": "#/components/schemas/UploadStepLabel"
+            },
+            "type": "array",
+            "title": "Plugin Steps"
+          },
           "uploaded_today": {
             "type": "integer",
             "title": "Uploaded Today"
@@ -45259,6 +46044,46 @@
           "fields"
         ],
         "title": "BranchUpload"
+      },
+      "BrowserOriginSettings": {
+        "properties": {
+          "allowed_origins": {
+            "items": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "type": "array",
+            "maxItems": 64,
+            "title": "Allowed Origins"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision",
+            "default": 0
+          },
+          "deployment_origins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Deployment Origins"
+          },
+          "node_origins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Node Origins"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deployment_origins",
+          "node_origins"
+        ],
+        "title": "BrowserOriginSettings"
       },
       "CacheClearReceipt": {
         "properties": {
@@ -50078,8 +50903,47 @@
         ],
         "title": "ExtensionUsageQuery"
       },
+      "FeedExcerptFont": {
+        "properties": {
+          "font_media_id": {
+            "type": "string",
+            "pattern": "^(?:|media:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
+            "title": "Font Media Id",
+            "default": ""
+          },
+          "font_url": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Font Url",
+            "default": ""
+          },
+          "font_info": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FontInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FeedExcerptFont"
+      },
       "FeedPreferences": {
         "properties": {
+          "excerpt_font": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedExcerptFont"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "default_type": {
             "type": "string",
             "enum": [
@@ -50164,6 +51028,11 @@
           },
           "info": {
             "$ref": "#/components/schemas/FontInfo"
+          },
+          "preview_path": {
+            "type": "string",
+            "title": "Preview Path",
+            "default": ""
           },
           "css_family": {
             "type": "string",
@@ -51345,6 +52214,13 @@
             "type": "array",
             "title": "Body"
           },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/GlossaryRelation"
+            },
+            "type": "array",
+            "title": "Relations"
+          },
           "share_image_url": {
             "anyOf": [
               {
@@ -51577,6 +52453,21 @@
               }
             ],
             "title": "Match Rules"
+          },
+          "relations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/GlossaryRelation"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relations"
           },
           "status": {
             "type": "string",
@@ -52316,6 +53207,30 @@
         "additionalProperties": false,
         "type": "object",
         "title": "GlossaryQuery"
+      },
+      "GlossaryRelation": {
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target Id"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "include",
+              "exclude"
+            ],
+            "title": "Mode"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target_id",
+          "mode"
+        ],
+        "title": "GlossaryRelation"
       },
       "GlossaryUpdate": {
         "properties": {
@@ -55926,6 +56841,62 @@
         "additionalProperties": false,
         "type": "object",
         "title": "MediaUploadLimits"
+      },
+      "MediaUploadOptions": {
+        "properties": {
+          "file_mb": {
+            "type": "integer",
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "File Mb",
+            "default": 128
+          },
+          "video_mb": {
+            "type": "integer",
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Video Mb",
+            "default": 128
+          },
+          "image_mb": {
+            "type": "integer",
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Image Mb",
+            "default": 20
+          },
+          "font_mb": {
+            "type": "integer",
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Font Mb",
+            "default": 20
+          },
+          "svg_mb": {
+            "type": "integer",
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Svg Mb",
+            "default": 1
+          },
+          "icon_mb": {
+            "type": "integer",
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Icon Mb",
+            "default": 1
+          },
+          "plugin_steps": {
+            "items": {
+              "$ref": "#/components/schemas/UploadStepLabel"
+            },
+            "type": "array",
+            "title": "Plugin Steps"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "MediaUploadOptions"
       },
       "MediaUploadStatus": {
         "properties": {
@@ -61162,6 +62133,34 @@
         ],
         "title": "PublicResponse[BranchDetail]"
       },
+      "PublicResponse_BrowserOriginSettings_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "请求成功"
+          },
+          "data": {
+            "$ref": "#/components/schemas/BrowserOriginSettings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "PublicResponse[BrowserOriginSettings]"
+      },
       "PublicResponse_CacheClearReceipt_": {
         "properties": {
           "success": {
@@ -62982,7 +63981,7 @@
         ],
         "title": "PublicResponse[MediaRemoval]"
       },
-      "PublicResponse_MediaUploadLimits_": {
+      "PublicResponse_MediaUploadOptions_": {
         "properties": {
           "success": {
             "type": "boolean",
@@ -63000,7 +63999,7 @@
             "default": "请求成功"
           },
           "data": {
-            "$ref": "#/components/schemas/MediaUploadLimits"
+            "$ref": "#/components/schemas/MediaUploadOptions"
           }
         },
         "additionalProperties": false,
@@ -63008,7 +64007,7 @@
         "required": [
           "data"
         ],
-        "title": "PublicResponse[MediaUploadLimits]"
+        "title": "PublicResponse[MediaUploadOptions]"
       },
       "PublicResponse_MediaUploadStatus_": {
         "properties": {
@@ -63766,6 +64765,34 @@
         ],
         "title": "PublicResponse[PublicGlossaryIndex]"
       },
+      "PublicResponse_PublicationReceipts_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "请求成功"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PublicationReceipts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "PublicResponse[PublicationReceipts]"
+      },
       "PublicResponse_QueryCacheReport_": {
         "properties": {
           "success": {
@@ -64465,6 +65492,34 @@
           "data"
         ],
         "title": "PublicResponse[TemplateImpact]"
+      },
+      "PublicResponse_TermRelations_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "default": true
+          },
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "请求成功"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TermRelations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "PublicResponse[TermRelations]"
       },
       "PublicResponse_TicketState_": {
         "properties": {
@@ -65429,6 +66484,107 @@
         ],
         "title": "PublicShortcode"
       },
+      "PublicationReceipt": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "published_revision": {
+            "type": "integer",
+            "title": "Published Revision"
+          },
+          "published": {
+            "type": "boolean",
+            "title": "Published"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "applied": {
+            "type": "integer",
+            "title": "Applied"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "not_configured": {
+            "type": "integer",
+            "title": "Not Configured"
+          },
+          "nodes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContentCacheNode"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nodes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "published_revision",
+          "published",
+          "total",
+          "applied",
+          "pending",
+          "failed",
+          "not_configured"
+        ],
+        "title": "PublicationReceipt"
+      },
+      "PublicationReceiptQuery": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "PublicationReceiptQuery"
+      },
+      "PublicationReceipts": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationReceipt"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PublicationReceipts"
+      },
       "QueryCacheBusinessStats": {
         "properties": {
           "queries": {
@@ -66231,6 +67387,50 @@
         ],
         "title": "RegistrationState"
       },
+      "RelatedTerm": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "auto"
+            ],
+            "title": "Source"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "language",
+          "summary",
+          "source"
+        ],
+        "title": "RelatedTerm"
+      },
       "ReleaseLoginBan": {
         "properties": {
           "address": {
@@ -67016,6 +68216,30 @@
           "model"
         ],
         "title": "SaveAiProvider"
+      },
+      "SaveBrowserOrigins": {
+        "properties": {
+          "allowed_origins": {
+            "items": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "type": "array",
+            "maxItems": 64,
+            "title": "Allowed Origins"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_revision"
+        ],
+        "title": "SaveBrowserOrigins"
       },
       "SaveCaptchaSettings": {
         "properties": {
@@ -69812,6 +71036,75 @@
         "type": "object",
         "title": "TermChange"
       },
+      "TermRelationPreview": {
+        "properties": {
+          "term_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Term Id"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "*"
+              },
+              {
+                "type": "string",
+                "maxLength": 32,
+                "minLength": 2,
+                "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+              }
+            ],
+            "title": "Language",
+            "default": "*"
+          },
+          "body": {
+            "items": {
+              "$ref": "#/components/schemas/GlossaryBlock"
+            },
+            "type": "array",
+            "maxItems": 128,
+            "title": "Body"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Summary",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "term_id",
+          "body"
+        ],
+        "title": "TermRelationPreview"
+      },
+      "TermRelations": {
+        "properties": {
+          "term_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Term Id"
+          },
+          "terms": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedTerm"
+            },
+            "type": "array",
+            "title": "Terms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "term_id",
+          "terms"
+        ],
+        "title": "TermRelations"
+      },
       "TestAiConnection": {
         "properties": {
           "request_id": {
@@ -71904,6 +73197,25 @@
           "failed"
         ]
       },
+      "UploadStepLabel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "UploadStepLabel"
+      },
       "UploadStepState": {
         "type": "string",
         "enum": [
@@ -73411,5 +74723,5 @@
       }
     }
   },
-  "x-everunfold-contract-version": "0.1.18"
+  "x-everunfold-contract-version": "0.1.19"
 }

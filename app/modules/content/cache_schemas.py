@@ -4,6 +4,8 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
+from pydantic import Field
+
 from app.core.schemas import PublicModel
 from app.modules.content.schemas import ContentKind
 
@@ -40,3 +42,23 @@ class ContentCacheState(PublicModel):
     published: bool
     manageable: bool
     nodes: list[ContentCacheNode]
+
+
+class PublicationReceiptQuery(PublicModel):
+    ids: list[UUID] = Field(min_length=1, max_length=50)
+
+
+class PublicationReceipt(PublicModel):
+    id: UUID
+    published_revision: int
+    published: bool
+    total: int
+    applied: int
+    pending: int
+    failed: int
+    not_configured: int
+    nodes: list[ContentCacheNode] | None = None
+
+
+class PublicationReceipts(PublicModel):
+    items: list[PublicationReceipt]

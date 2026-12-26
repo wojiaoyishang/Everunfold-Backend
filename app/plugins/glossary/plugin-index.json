@@ -3,8 +3,8 @@
   "info": {
     "id": "everunfold.glossary",
     "title": "术语表与悬浮提示",
-    "version": "1.9.0",
-    "description": "维护术语、别名和说明，并按需在前台文章正文中显示提示。",
+    "version": "1.10.0",
+    "description": "维护术语、别名和说明，在正文中显示提示并关联相关词条。",
     "author": "Everunfold",
     "preview": "@assets/preview.webp"
   }

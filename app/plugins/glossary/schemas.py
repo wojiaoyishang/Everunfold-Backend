@@ -106,6 +106,33 @@ class ContentGlossaryMatches(PublicModel):
     terms: list[PublicGlossaryMatch]
 
 
+class RelatedTerm(PublicModel):
+    id: UUID
+    slug: str
+    title: str
+    language: str
+    summary: str
+    source: Literal["manual", "auto"]
+
+
+class TermRelations(PublicModel):
+    term_id: UUID
+    terms: list[RelatedTerm]
+
+
+class TermRelationPreview(PublicModel):
+    term_id: UUID
+    language: GlossaryLanguage = "*"
+    body: list[GlossaryBlock] = Field(max_length=128)
+    summary: str = Field(default="", max_length=500)
+
+    @model_validator(mode="after")
+    def bound_source(self) -> Self:
+        if sum(len(block.content) for block in self.body) > 200_000:
+            raise ValueError("正文不能超过 200000 字符")
+        return self
+
+
 class GlossaryHookTarget(PublicModel):
     kind: GlossaryHookTargetKind
     id: UUID = Field(strict=False)
@@ -233,6 +260,8 @@ class GlossaryContract(PublicModel):
     public_index: PublicResponse[PublicGlossaryIndex]
     public_detail: PublicResponse[PublicGlossaryDetail]
     content_matches: PublicResponse[ContentGlossaryMatches]
+    relations: PublicResponse[TermRelations]
+    relation_preview: TermRelationPreview
     preview_input: GlossaryMatchPreviewInput
     preview_output: PublicResponse[GlossaryMatchPreviewOutput]
     query: GlossaryQuery

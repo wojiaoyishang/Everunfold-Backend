@@ -226,6 +226,7 @@ class MaintenanceService:
                     fields=value,
                 ),
                 self.config,
+                importing=True,
             )
         elif isinstance(value, TitledPageCode):
             template = PageTemplate(
