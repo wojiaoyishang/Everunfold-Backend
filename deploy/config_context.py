@@ -97,6 +97,18 @@ class Context:
             raise ValueError("原 config.toml 格式无效，请先检查原文件。") from None
         self.env_source = self.files.read(self.env_path)
         self.env = copy.deepcopy(self.document.get("environment", env_values(self.env_source)))
+        if not native and (network := os.environ.get("EVERUNFOLD_INSTALL_NETWORK")):
+            from container_fields import network_name
+
+            if not network_name(network):
+                raise ValueError("EVERUNFOLD_INSTALL_NETWORK 必须是一个有效的 Docker 网络名。")
+            if (self.document or self.config or self.env) and network != self.compose.get(
+                "EVERUNFOLD_NETWORK", "bridge"
+            ):
+                raise ValueError(
+                    "已有实例请沿用原网络。更换网络请运行 ./setup.sh --docker configure。"
+                )
+            self.compose["EVERUNFOLD_NETWORK"] = network
         if self.document:
             self.env_source = update_env("", self.env)
         self.meta_path = self.data / "setup.json"

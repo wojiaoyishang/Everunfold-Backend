@@ -355,6 +355,26 @@ class LauncherTests(unittest.TestCase):
         runtime = next(call for call in calls if call[0] == "create" and "--name" in call)
         self.assertIn("EVERUNFOLD_INTERNAL_PEER_CIDRS=", runtime)
 
+    def test_first_install_uses_selected_network_for_wizard_and_its_checks(self):
+        (self.repo / "config.yaml").unlink()
+        result = subprocess.run(
+            [self.repo / "setup.sh", "--docker", "install"],
+            env={
+                **self.env,
+                "EVERUNFOLD_INSTALL_NETWORK": "blog-db",
+                "DOCKER_TEST_NETWORKS": '["blog-db"]',
+            },
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+        wizard = next(c for c in calls if str(self.repo / "deploy/web_install.py") in c)
+        self.assertEqual(wizard[wizard.index("--network") + 1], "blog-db")
+        self.assertIn("EVERUNFOLD_INSTALL_NETWORK", wizard)
+        self.assertFalse((self.repo / "config.yaml").exists())
+
     def test_custom_primary_network_registers_alias_only_on_application_create(self):
         path = self.repo / "config.yaml"
         document = yaml.safe_load(path.read_text())

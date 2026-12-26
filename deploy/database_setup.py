@@ -55,11 +55,12 @@ async def initialize_empty(
         if state.code != "empty":
             print("数据库不是空库，停止初始化。请核对目标库或显式执行升级迁移。", flush=True)
             return False
-        password = environment.get("EVERUNFOLD_ADMIN_PASSWORD", "")
-        if not 12 <= len(password) <= 1024:
-            print(
-                "初始化前请在助手填写初始管理员密码（至少 12 位）；不会使用默认弱密码。", flush=True
-            )
+        from app.modules.auth.bootstrap import InitializationError, deployment_credentials
+
+        try:
+            deployment_credentials(environment)
+        except InitializationError as exc:
+            print(f"初始化未完成。{exc}", flush=True)
             return False
         print("[初始化 1/3] 已确认空库，执行核心迁移并创建初始管理员……", flush=True)
         process = await asyncio.create_subprocess_exec(

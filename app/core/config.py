@@ -258,11 +258,21 @@ def setup_frontend_binding(
 
 class NodesMonitorConfig(ConfigModel):
     enabled: bool = False
+    planned_frontends: list[str] = Field(default_factory=list, max_length=64)
     origin: str | None = None
     password_hash: SecretStr | None = None
     session_secret_env: str = "EVERUNFOLD_NODES_SESSION_SECRET"
     session_seconds: int = Field(default=1800, ge=300, le=7200)
     trusted_tls_proxy_ips: list[str] = Field(default_factory=list)
+
+    @field_validator("planned_frontends")
+    @classmethod
+    def valid_planned_frontends(cls, nodes: list[str]) -> list[str]:
+        if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", node) for node in nodes):
+            raise ValueError("invalid planned frontend ID")
+        if len({node.casefold() for node in nodes}) != len(nodes):
+            raise ValueError("duplicate planned frontend ID")
+        return nodes
 
     @field_validator("trusted_tls_proxy_ips")
     @classmethod

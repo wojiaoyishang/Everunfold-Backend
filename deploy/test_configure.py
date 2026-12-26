@@ -91,6 +91,19 @@ class Fixtures:
 
 
 class ModelTests(Fixtures, unittest.TestCase):
+    def test_install_network_persists_without_overwriting_existing_instances(self):
+        with patch.dict(os.environ, {"EVERUNFOLD_INSTALL_NETWORK": "blog-db"}, clear=True):
+            model = self.complete()
+            self.assertEqual(model.get("network"), "blog-db")
+            model.save()
+        self.assertEqual(self.model().get("network"), "blog-db")
+        with (
+            patch.dict(os.environ, {"EVERUNFOLD_INSTALL_NETWORK": "different"}),
+            self.assertRaisesRegex(ValueError, "已有实例"),
+        ):
+            self.model()
+        self.assertEqual(self.model().get("network"), "blog-db")
+
     @unittest.skipUnless(BACKEND, "Backend workspace setting")
     def test_workspace_requires_no_domain_setting(self):
         model = self.complete()

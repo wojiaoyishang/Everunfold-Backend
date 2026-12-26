@@ -50,7 +50,28 @@
     dt, dd { margin: 0; }
     dd { font-weight: 600; }
     #sample { font-size: .87rem; margin: .6rem 0; }
-    #nodes { display: grid; gap: .85rem; }
+    #nodes { display: grid; gap: .85rem; grid-template-columns: minmax(0, 1fr); }
+    .nodes-heading { margin: 1.2rem 0 .65rem; }
+    #node-filter { width: min(100%, 18rem); }
+    #onboarding { margin: .85rem 0; padding: 1rem; }
+    #invite-list { max-height: 20rem; overflow-y: auto; margin-top: .5rem; }
+    .invite-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .6rem; align-items: center; border-top: 1px solid var(--line); padding: .6rem 0; overflow-wrap: anywhere; }
+    .invite-row span { font-size: .88rem; }
+    #invite-nav { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+    #invite-select { min-width: 0; flex: 1; padding: .5rem; background: var(--page); color: var(--text); }
+    #invite-plans { display: flex; flex-wrap: wrap; gap: .4rem; max-height: 8rem; overflow-y: auto; }
+    #invite-plans button { font-size: .9rem; overflow-wrap: anywhere; }
+    #invite-plans:empty { display: none; }
+    #invite-form { grid-template-columns: minmax(0, 1fr); }
+    #invite-error:empty, #invite-status:empty { display: none; }
+    @media (max-width: 34rem) {
+      .invite-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: .15rem; }
+      .invite-row button { grid-column: 2; grid-row: 1 / 3; }
+      .node .actions, .top .actions, dialog .actions { gap: .4rem; }
+      .node .actions button, .top button, dialog .actions button { padding-inline: .55rem; }
+      #invite-dialog { padding: 1rem; }
+      #invite-code { font-size: .88rem; }
+    }
     .node { padding: 1rem; min-width: 0; }
     .node-url { overflow-wrap: anywhere; font-size: .88rem; }
     .connection { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; margin: .8rem 0; font-size: .91rem; }
@@ -90,6 +111,11 @@
     dialog .fields[hidden] { display: none; }
     dialog label:not(.check) { display: grid; gap: .3rem; }
     dialog .actions { justify-content: flex-end; }
+    #invite-dialog .fields { overflow-wrap: anywhere; }
+    #invite-dialog [hidden] { display: none; }
+    #invite-code, #invite-print { font-family: ui-monospace, monospace; font-weight: 600; color: var(--accent); }
+    #invite-details { display: grid; gap: .15rem; margin: 0; }
+    #invite-details dd { margin-bottom: .45rem; }
   </style>
 </head>
 <body data-mode="{{mode}}">
@@ -98,6 +124,7 @@
       <h1>前端节点</h1>
       <div class="dashboard actions">
         <button id="refresh" type="button">刷新状态</button>
+        <button id="invite" type="button" hidden>邀请前端</button>
         <button id="add" class="primary" type="button" hidden>新增节点</button>
         <form id="logout-form" action="/_nodes/logout" method="post"><button type="submit">退出</button></form>
       </div>
@@ -115,6 +142,14 @@
       <p id="notice" role="status"></p>
       <p id="operation" role="status"></p>
       <dl id="health" class="health"></dl>
+      <section id="onboarding" class="panel" hidden aria-labelledby="invite-heading">
+        <header class="node-heading">
+          <h2 id="invite-heading">待接入的前端</h2>
+          <span class="muted" id="invite-count"></span>
+        </header>
+        <p id="invite-list-error" class="warn" role="status"></p>
+        <div id="invite-list"></div>
+      </section>
       <section class="panel query-panel" aria-labelledby="sync-access-heading">
         <header class="node-heading">
           <h2 id="sync-access-heading">同步来访记录</h2>
@@ -155,9 +190,55 @@
           </div>
         </div>
       </section>
+      <header class="node-heading nodes-heading">
+        <h2 id="node-count">前端列表</h2>
+        <input id="node-filter" type="search" placeholder="搜索节点 ID" aria-label="搜索节点 ID" hidden>
+      </header>
       <div id="nodes"></div>
+      <p class="muted" id="no-matches" hidden>未找到匹配的节点。</p>
       <noscript>启用 JavaScript 后可查看状态。</noscript>
     </section>
+    <dialog id="invite-dialog" class="panel" aria-labelledby="invite-title">
+      <form id="invite-form" autocomplete="off">
+        <h2 id="invite-title">邀请前端</h2>
+        <div id="invite-nav" hidden>
+          <select id="invite-select" aria-label="切换邀请"></select>
+          <button id="invite-new" type="button">新建邀请</button>
+        </div>
+        <fieldset class="fields" id="invite-create">
+          <div id="invite-plans" aria-label="已规划的前端"></div>
+          <label>新节点 ID<input id="invite-node" required maxlength="64" placeholder="web-remote" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,63}"></label>
+          <p class="muted">邀请码 10 分钟内有效。新前端提交申请后，请在此核对并授权。</p>
+        </fieldset>
+        <p id="invite-status" role="status"></p>
+        <fieldset class="fields" id="invite-share" hidden disabled>
+          <label>后端发布地址<input id="invite-backend" readonly></label>
+          <label>一次性邀请码<input id="invite-code" readonly spellcheck="false"></label>
+          <button type="button" id="invite-copy">复制邀请码</button>
+          <p class="muted">请在该前端的安装向导中填写这两项。关闭窗口或刷新页面后不再显示邀请码。</p>
+        </fieldset>
+        <fieldset class="fields" id="invite-authorize" hidden disabled>
+          <dl id="invite-details">
+            <dt>校验码</dt><dd id="invite-print"></dd>
+            <dt>前端发布地址</dt><dd id="invite-site"></dd>
+            <dt>内部接收器</dt><dd id="invite-receiver"></dd>
+            <dt>后端看到的直连来源</dt><dd id="invite-peer"></dd>
+          </dl>
+          <label>允许该节点访问后端的来源 IP/CIDR
+            <input id="invite-peers" maxlength="2600" spellcheck="false" placeholder="留空沿用全局来源规则">
+          </label>
+          <label class="check" id="invite-private-row"><input id="invite-private" type="checkbox"> 允许可信私网 HTTP 接收</label>
+          <label class="check"><input id="invite-confirm" required type="checkbox"> 已核对新前端的校验码和内部接收器地址</label>
+          <p class="muted">授权后，新前端下一次查询时会领取凭据，自动启用并开始同步。</p>
+        </fieldset>
+        <p id="invite-error" role="alert" class="bad"></p>
+        <div class="actions">
+          <button id="invite-close" type="button">关闭</button>
+          <button id="invite-revoke" type="button" hidden>撤销邀请</button>
+          <button id="invite-submit" class="primary" type="submit">生成邀请码</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="editor" class="panel" aria-labelledby="editor-title">
       <form id="node-form">
         <h2 id="editor-title"></h2>
@@ -449,6 +530,7 @@
       let allowedPeerIps = [];
       function pairingCard(id) {
         const card = el("article", undefined, "panel node");
+        card.dataset.id = id;
         const heading = el("div", undefined, "node-heading");
         const button = el("button", "配置并登记", "primary");
         button.type = "button";
@@ -461,6 +543,7 @@
       }
       function nodeCard(node) {
         const card = el("article", undefined, "panel node");
+        card.dataset.id = node.id;
         const heading = el("div", undefined, "node-heading");
         const actions = el("div", undefined, "actions");
         const operationButton = (label, operation) => {
@@ -618,6 +701,8 @@
           pairings = value.pairings ?? {};
           allowedPeerIps = value.allowed_peer_ips ?? [];
           byId("add").hidden = revision === null;
+          byId("invite").hidden = revision === null;
+          if (!inviteDialog.open && revision !== null) void loadInvitations();
           byId("sample").textContent = "更新时间 " + stamp(value.sampled_at);
           byId("notice").textContent = revision === null ?
             "无法读取运行清单，以下为部署文件中的参考节点。" :
@@ -635,6 +720,9 @@
             ...Array.from(pendingPairings).filter((id) => !registered.has(id)).map(pairingCard),
           ];
           byId("nodes").replaceChildren(...(cards.length ? cards : [el("p", "尚未配置前端节点。", "muted")]));
+          byId("node-count").textContent = "前端列表 · " + cards.length;
+          byId("node-filter").hidden = cards.length < 2 && !byId("node-filter").value;
+          filterNodes();
           if (focused?.node && focused?.action) {
             const buttons = Array.from(byId("nodes").querySelectorAll("button"));
             const target = buttons.find(
@@ -648,6 +736,233 @@
           button.disabled = false;
         }
       }
+      function filterNodes() {
+        const query = byId("node-filter").value.trim().toLowerCase();
+        const cards = byId("nodes").querySelectorAll("[data-id]");
+        let matches = 0;
+        for (const card of cards) {
+          card.hidden = !card.dataset.id.toLowerCase().includes(query);
+          if (!card.hidden) matches++;
+        }
+        byId("no-matches").hidden = !cards.length || matches > 0;
+      }
+      byId("node-filter").addEventListener("input", filterNodes);
+
+      const inviteDialog = byId("invite-dialog");
+      const inviteForm = byId("invite-form");
+      const inviteSelect = byId("invite-select");
+      const inviteCodes = new Map();
+      const inviteLabels = {created: "等待申请", pending: "待核对", approved: "已授权"};
+      const expiry = data => new Date(data.expires_at * 1000).toLocaleTimeString() + " 到期";
+      let invitations = [], plans = [];
+      let inviteId = "", inviteState = "", inviteTimer, inviteBusy = false, version = 0;
+      try { inviteId = sessionStorage.getItem("node-invitation-id") || ""; } catch {}
+      function renderInvitations() {
+        const list = byId("invite-list");
+        const rows = [];
+        const add = (node, id, info, label) => {
+          const row = el("div", undefined, "invite-row");
+          const action = el("button", label);
+          action.type = "button";
+          action.addEventListener("click", () => openInvite(id, node));
+          row.append(el("strong", node), el("span", info, "muted"), action);
+          rows.push(row);
+        };
+        const options = [new Option("新邀请", "")];
+        for (const item of invitations) {
+          const state = inviteLabels[item.state];
+          add(item.node_id, item.invitation_id, state + " · " + expiry(item),
+            item.state === "pending" ? "核对申请" : "查看邀请");
+          options.push(new Option(item.node_id + " · " + state, item.invitation_id));
+        }
+        for (const node of plans) add(node, "", "已规划 · 待邀请", "邀请接入");
+        if (!list.contains(document.activeElement)) list.replaceChildren(...rows);
+        byId("invite-count").textContent = invitations.length + " 份邀请 · " + plans.length + " 个待邀请";
+        byId("onboarding").hidden = !rows.length && !byId("invite-list-error").textContent;
+        if (document.activeElement !== inviteSelect) inviteSelect.replaceChildren(...options);
+        inviteSelect.value = inviteId;
+        byId("invite-nav").hidden = !invitations.length && !inviteId;
+        byId("invite-new").hidden = !inviteId;
+        byId("invite-plans").replaceChildren(...plans.map(node => {
+          const button = el("button", node);
+          button.type = "button";
+          button.addEventListener("click", () => {
+            byId("invite-node").value = node;
+            byId("invite-node").focus();
+          });
+          return button;
+        }));
+      }
+      function invitationView(data) {
+        const state = data?.state || "";
+        const pending = state === "pending";
+        const done = state && !inviteLabels[state];
+        const code = inviteCodes.get(inviteId);
+        byId("invite-title").textContent = data ? "邀请 " + data.node_id : "邀请前端";
+        for (const [name, visible] of [
+          ["create", !state], ["share", state === "created" && !!code], ["authorize", pending],
+        ]) {
+          const part = byId("invite-" + name);
+          part.hidden = part.disabled = !visible;
+        }
+        byId("invite-revoke").hidden = !state || done;
+        byId("invite-submit").hidden = !!state && !pending;
+        byId("invite-submit").textContent = pending ? "授权接入" : "生成邀请码";
+        const descriptions = {
+          created: code ? "等待新前端提交申请" : "等待新前端提交申请。若丢失邀请码，请撤销后重新生成",
+          pending: "请核对申请信息", approved: "已授权，等待新前端领取凭据",
+          consumed: "邀请已使用。请在节点列表核对登记和同步结果。",
+          revoked: "邀请已撤销。", expired: "邀请已过期，请重新生成。",
+        };
+        byId("invite-status").textContent = !state ? "" : done ? descriptions[state] :
+          descriptions[state] + " · " + expiry(data);
+        byId("invite-code").value = state === "created" ? code || "" : "";
+        byId("invite-backend").value = location.origin;
+        if (pending && inviteState !== "pending") {
+          byId("invite-print").textContent = data.fingerprint;
+          byId("invite-site").textContent = data.site_url;
+          byId("invite-receiver").textContent = data.receiver_url;
+          byId("invite-peer").textContent = data.peer;
+          byId("invite-private-row").hidden = !data.receiver_url.startsWith("http:");
+          byId("invite-confirm").checked = false;
+        }
+        if (done && inviteState !== state) {
+          try { sessionStorage.removeItem("node-invitation-id"); } catch {}
+          if (state === "consumed") void refresh();
+        }
+        inviteState = state;
+      }
+      function selectInvite(id, node = "") {
+        inviteForm.reset();
+        inviteId = id;
+        inviteState = "";
+        try {
+          if (id) sessionStorage.setItem("node-invitation-id", id);
+          else sessionStorage.removeItem("node-invitation-id");
+        } catch {}
+        byId("invite-error").textContent = "";
+        byId("invite-copy").textContent = "复制邀请码";
+        byId("invite-node").value = node;
+        renderInvitations();
+        invitationView(invitations.find(item => item.invitation_id === id));
+        inviteDialog.scrollTop = 0;
+      }
+      async function inviteRequest(operation, fields = {}) {
+        const url = "/_nodes/invitations" + (operation ? "/" + operation : "");
+        const response = await fetch(url, operation ? {
+          method: "POST", headers: {"Content-Type": "application/json"}, cache: "no-store",
+          body: JSON.stringify(fields),
+        } : {cache: "no-store"});
+        if (response.status === 401) { location.replace("/_nodes"); return; }
+        const result = await response.json();
+        if (response.status === 410 && operation === "status") return {state: "expired"};
+        if (!response.ok || !result.success) throw new Error(result.msg || "无法读取邀请结果。");
+        return result.data;
+      }
+      async function loadInvitations() {
+        if (inviteBusy) return;
+        clearTimeout(inviteTimer);
+        const request = ++version;
+        const error = byId("invite-list-error");
+        try {
+          const data = await inviteRequest("");
+          if (request !== version || !data) return;
+          invitations = data.invitations;
+          plans = data.planned_frontends;
+          error.textContent = "";
+          for (const id of inviteCodes.keys()) {
+            if (!invitations.some(item => item.invitation_id === id && item.state === "created")) inviteCodes.delete(id);
+          }
+          const selected = invitations.find(item => item.invitation_id === inviteId);
+          if (!inviteDialog.open && !selected) inviteId = "";
+          renderInvitations();
+          if (inviteDialog.open && inviteId) {
+            if (selected) invitationView(selected);
+            else if (inviteLabels[inviteState]) {
+              const id = inviteId;
+              const item = await inviteRequest("status", {invitation_id:id});
+              if (version === request && id === inviteId && inviteDialog.open) {
+                invitationView({node_id: byId("invite-node").value, ...item});
+              }
+            }
+          }
+        } catch {
+          error.textContent = "无法刷新邀请列表，请稍后重试。";
+          byId("onboarding").hidden = false;
+          if (inviteDialog.open) byId("invite-error").textContent = error.textContent;
+        } finally {
+          if (inviteDialog.open && request === version) inviteTimer = setTimeout(loadInvitations, 3000);
+        }
+      }
+      async function sendInvitation(operation, fields = {}) {
+        if (inviteBusy) return;
+        clearTimeout(inviteTimer);
+        version++;
+        inviteBusy = true;
+        const error = byId("invite-error");
+        error.textContent = "";
+        for (const button of inviteForm.querySelectorAll("button, select")) button.disabled = true;
+        try {
+          const id = inviteId;
+          const result = await inviteRequest(operation,
+            operation === "create" ? fields : {invitation_id:id, ...fields});
+          if (!result) return;
+          if (operation === "create") {
+            const {code, ...entry} = result;
+            if (inviteDialog.open) inviteCodes.set(entry.invitation_id, code);
+            invitations.push({...entry, state:"created"});
+            plans = plans.filter(node => node !== entry.node_id);
+            selectInvite(entry.invitation_id, entry.node_id);
+          } else if (inviteDialog.open) {
+            invitationView(result);
+          }
+        } catch (e) {
+          error.textContent = e instanceof TypeError ? "无法读取邀请结果，请稍后重试。" : e.message;
+        } finally {
+          inviteBusy = false;
+          for (const button of inviteForm.querySelectorAll("button, select")) button.disabled = false;
+          void loadInvitations();
+        }
+      }
+      function openInvite(id, node = "") {
+        const selected = invitations.find(item => item.invitation_id === id);
+        selectInvite(selected ? id : "", selected?.node_id || node);
+        inviteDialog.showModal();
+        void loadInvitations();
+      }
+      byId("invite").addEventListener("click", () => openInvite(inviteId));
+      inviteSelect.addEventListener("change", () => openInvite(inviteSelect.value));
+      byId("invite-new").addEventListener("click", () => selectInvite(""));
+      byId("invite-close").addEventListener("click", () => inviteDialog.close());
+      inviteDialog.addEventListener("cancel", event => { if (inviteBusy) event.preventDefault(); });
+      inviteDialog.addEventListener("close", () => {
+        clearTimeout(inviteTimer);
+        inviteCodes.clear();
+        inviteForm.reset();
+      });
+      byId("invite-revoke").addEventListener("click", () => sendInvitation("revoke"));
+      byId("invite-copy").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(byId("invite-code").value);
+          byId("invite-copy").textContent = "已复制";
+        } catch {
+          byId("invite-code").select();
+          byId("invite-copy").textContent = "请手动复制选中内容";
+        }
+      });
+      inviteForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!inviteId) {
+          void sendInvitation("create", {node_id: byId("invite-node").value.trim()});
+        } else if (inviteState === "pending") {
+          const peers = byId("invite-peers").value.split(",").map(v => v.trim()).filter(Boolean);
+          void sendInvitation("approve", {
+            fingerprint: byId("invite-print").textContent,
+            allowed_peer_ips: peers.length ? peers : null,
+            allow_private_http: byId("invite-private").checked,
+          });
+        }
+      });
       byId("refresh").addEventListener("click", refresh);
       byId("sync-access-minutes").addEventListener("change", refreshSyncAccess);
       byId("query-hours").addEventListener("change", refreshQueryCache);

@@ -42,6 +42,14 @@ async def revoke_leases(session: AsyncSession, node_id: str, reason: str = "node
     )
 
 
+def new_binding(node: str) -> NodeBinding:
+    suffix = hashlib.sha256(node.encode()).hexdigest()[:16].upper()
+    return NodeBinding(
+        nextjs_to_fastapi_token_env=f"NEXTJS_TO_FASTAPI_NODE_{suffix}_TOKEN",
+        fastapi_to_nextjs_token_env=f"FASTAPI_TO_NEXTJS_NODE_{suffix}_TOKEN",
+    )
+
+
 def edit_binding(
     settings: Settings,
     command: DeploymentNodeChange,
@@ -56,11 +64,7 @@ def edit_binding(
             return None
         if not (connection and credentials and credentials.inbound and credentials.outbound):
             raise AuthFailure(422, 42226, "新配对需要填写内部接收器和两个方向的令牌")
-        suffix = hashlib.sha256(node.encode()).hexdigest()[:16].upper()
-        previous = NodeBinding(
-            nextjs_to_fastapi_token_env=f"NEXTJS_TO_FASTAPI_NODE_{suffix}_TOKEN",
-            fastapi_to_nextjs_token_env=f"FASTAPI_TO_NEXTJS_NODE_{suffix}_TOKEN",
-        )
+        previous = new_binding(node)
     updates = connection.model_dump() if connection is not None else {}
     if "allowed_peer_ips" in command.model_fields_set:
         updates["allowed_peer_ips"] = command.allowed_peer_ips
@@ -100,7 +104,7 @@ def edit_binding(
 
 
 async def manage_node(
-    session: AsyncSession, settings: Settings, command: NodeChange
+    session: AsyncSession, settings: Settings, command: NodeChange, *, invitation: bool = False
 ) -> NodeChangeResult:
     await lock_references(session)
     service = SettingsService(session, settings)
@@ -118,6 +122,8 @@ async def manage_node(
         raise AuthFailure(404, 40420, "节点不存在")
     bindings = registration_bindings(directory, settings)
     previous_binding = bindings.get(node_id)
+    if invitation and (action != "add" or previous_binding is not None):
+        raise AuthFailure(409, 40927, "此节点已有配对，请为新节点选择独立 ID")
     binding = (
         edit_binding(settings, command, bindings)
         if isinstance(command, DeploymentNodeChange) and action in {"add", "edit"}
@@ -217,7 +223,7 @@ async def manage_node(
             details={
                 "node_id": node_id,
                 "revision": revision,
-                "actor": "deployment_console",
+                "actor": "node_invitation" if invitation else "deployment_console",
                 "before": previous.model_dump() if previous else None,
                 "after": record.nodes.get(node_id) if record and action != "sync" else None,
                 "connection_changed": binding != previous_binding,

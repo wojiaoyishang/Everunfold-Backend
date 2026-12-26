@@ -25,6 +25,7 @@ from app.modules.settings.nodes_monitor_status import read_status
 from app.modules.settings.nodes_schemas import MonitorStatus
 from app.modules.settings.sync_access import SYNC_WINDOWS, read_sync_access
 
+from .invitations import Invitations
 from .security import COOKIE_NAME, LOGIN_WINDOW, MonitorAccess
 
 PREFIX = "/_nodes"
@@ -241,6 +242,63 @@ def monitor_router(access: MonitorAccess | None) -> APIRouter:
                     raise AuthFailure(413, 41320, "请求过大")
                 body.extend(chunk)
         return body
+
+    @router.get("/invitations")
+    async def invitations(request: Request) -> Response:
+        blocked = management_access(request)
+        if blocked is not None:
+            return blocked
+        assert access is not None
+        runtime: Runtime | None = getattr(request.app.state, "runtime", None)
+        if runtime is None:
+            return JSONResponseFail(msg="节点管理暂不可用", status_code=503, headers=headers)
+        try:
+            service = Invitations(runtime, access.signature("invitations-v1")[:24])
+            return JSONResponseSuccess(data=await service.overview(), headers=headers)
+        except (RedisError, SQLAlchemyError, OSError, TimeoutError):
+            return JSONResponseFail(msg="无法获取邀请列表", status_code=503, headers=headers)
+
+    @router.post("/invitations/{action}")
+    async def invitation(action: str, request: Request) -> Response:
+        nonlocal cached
+        machine = action in {"submit", "poll"}
+        blocked = unavailable(request) if machine else management_access(request)
+        if blocked is not None:
+            return blocked
+        assert access is not None
+        if machine and (
+            "origin" in request.headers
+            or "sec-fetch-site" in request.headers
+            or request.headers.get("content-type", "").split(";", 1)[0] != "application/json"
+        ):
+            return JSONResponseFail(
+                msg="请通过前端部署向导提交申请", status_code=403, headers=headers
+            )
+        runtime: Runtime | None = getattr(request.app.state, "runtime", None)
+        if runtime is None:
+            return JSONResponseFail(msg="节点管理暂不可用", status_code=503, headers=headers)
+        try:
+            service = Invitations(runtime, access.signature("invitations-v1")[:24])
+            result = await service.handle(
+                action, await command_body(request), request.client.host if request.client else ""
+            )
+        except (ValidationError, ClientDisconnect, TimeoutError):
+            return JSONResponseFail(
+                msg="请核对节点 ID、接收器地址、来源与私网 HTTP 选项",
+                status_code=422,
+                headers=headers,
+            )
+        except AuthFailure as exc:
+            retry = {"Retry-After": str(exc.retry_after)} if exc.retry_after is not None else {}
+            return JSONResponseFail(
+                msg=exc.message, status_code=exc.status, code=exc.code, headers=headers | retry
+            )
+        except (RedisError, SQLAlchemyError, OSError):
+            return JSONResponseFail(msg="节点邀请暂不可用", status_code=503, headers=headers)
+        if result.get("state") == "redeemed":
+            async with refresh_lock:
+                cached = None
+        return JSONResponseSuccess(data=result, headers=headers)
 
     @router.post("/manage")
     async def manage(request: Request) -> Response:

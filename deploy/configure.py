@@ -390,7 +390,14 @@ def configure(native: bool = False) -> Configuration:
             environment["BACKEND_BASE_URL"] = value("api")
         if value("EVERUNFOLD_ADMIN_PASSWORD"):
             environment["EVERUNFOLD_ADMIN_PASSWORD"] = value("EVERUNFOLD_ADMIN_PASSWORD")
+        if initial := getattr(form, "install_environment", None):
+            environment.update(initial)
+            environment.pop("EVERUNFOLD_ADMIN_PASSWORD", None)
         save_console(environment)
+        if getattr(form, "install_environment", None):
+            environment.pop("EVERUNFOLD_SETUP_NODES_PASSWORD", None)
+            if planned := getattr(form, "planned_frontends", []):
+                config["nodes_monitor"]["planned_frontends"] = planned
         host = literal("publish_host") or "127.0.0.1"
         mapping = (
             {}
@@ -430,7 +437,7 @@ def configure(native: bool = False) -> Configuration:
             },
         )
 
-    return Configuration(
+    form = Configuration(
         "Everunfold Backend",
         fields,
         save=save,
@@ -442,6 +449,7 @@ def configure(native: bool = False) -> Configuration:
         backend=True,
         location=str(ctx.root_path),
     )
+    return form
 
 
 def run() -> None:

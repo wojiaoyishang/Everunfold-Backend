@@ -19,6 +19,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action")
     action = parser.parse_args().action
+    if action == "install":
+        from web_install import standalone
+
+        kind = standalone("backend" if BACKEND else "frontend", True)
+        action = "init-deploy" if kind == "create" else "deploy"
     if action == "configure":
         from config_ui import run
         from configure import configure
