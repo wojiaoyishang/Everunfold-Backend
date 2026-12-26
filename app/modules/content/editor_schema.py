@@ -64,6 +64,7 @@ def content_path(value: str) -> str:
 class ArticleOverrides(PublicModel):
     article_layout: Literal["inherit", "wide", "sidebar"] = "inherit"
     show_toc: bool | None = None
+    show_reader: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     show_share: bool | None = None
     show_related: bool | None = None
     show_afterword: bool | None = None

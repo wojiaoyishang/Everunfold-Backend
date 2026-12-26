@@ -41,6 +41,11 @@
           "title": "Show Toc",
           "type": "boolean"
         },
+        "show_reader": {
+          "default": true,
+          "title": "Show Reader",
+          "type": "boolean"
+        },
         "meta_order": {
           "items": {
             "enum": [
@@ -11959,7 +11964,7 @@
   "title": "SettingsContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.82.0",
+  "x-everunfold-contract-version": "1.83.0",
   "x-everunfold-language-regions": {
     "zh": "CN",
     "en": "GB",

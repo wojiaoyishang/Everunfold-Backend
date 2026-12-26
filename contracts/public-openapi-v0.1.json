@@ -45000,6 +45000,11 @@
             "title": "Show Toc",
             "default": true
           },
+          "show_reader": {
+            "type": "boolean",
+            "title": "Show Reader",
+            "default": true
+          },
           "meta_order": {
             "items": {
               "type": "string",
@@ -47868,6 +47873,17 @@
             ],
             "title": "Show Toc"
           },
+          "show_reader": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Reader"
+          },
           "show_share": {
             "anyOf": [
               {
@@ -48344,6 +48360,17 @@
               }
             ],
             "title": "Show Toc"
+          },
+          "show_reader": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Reader"
           },
           "show_share": {
             "anyOf": [
@@ -50338,6 +50365,17 @@
               }
             ],
             "title": "Show Toc"
+          },
+          "show_reader": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Reader"
           },
           "show_share": {
             "anyOf": [
@@ -74723,5 +74761,5 @@
       }
     }
   },
-  "x-everunfold-contract-version": "0.1.19"
+  "x-everunfold-contract-version": "0.1.20"
 }

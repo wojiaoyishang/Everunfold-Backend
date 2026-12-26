@@ -336,6 +336,7 @@ ARTICLE_META_ORDER: tuple[ArticleMetaKey, ...] = (
 class ArticleDisplayPreferences(SettingsModel):
     show_updated: bool = False
     show_toc: bool = True
+    show_reader: bool = True
     meta_order: list[ArticleMetaKey] = Field(
         default_factory=lambda: list(ARTICLE_META_ORDER), max_length=7
     )

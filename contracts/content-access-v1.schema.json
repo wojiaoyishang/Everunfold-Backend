@@ -301,6 +301,18 @@
           "default": null,
           "title": "Show Toc"
         },
+        "show_reader": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Show Reader"
+        },
         "show_share": {
           "anyOf": [
             {
@@ -947,7 +959,7 @@
   "title": "ContentAccessContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.12.0",
+  "x-everunfold-contract-version": "1.13.0",
   "x-everunfold-reader-authorization": {
     "optional_api_key": true,
     "audience": "everunfold",

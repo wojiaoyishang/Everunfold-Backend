@@ -435,6 +435,18 @@
           "default": null,
           "title": "Show Toc"
         },
+        "show_reader": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Show Reader"
+        },
         "show_share": {
           "anyOf": [
             {
@@ -1572,5 +1584,5 @@
       "type": "object"
     }
   },
-  "x-everunfold-contract-version": "0.22.0"
+  "x-everunfold-contract-version": "0.23.0"
 }
