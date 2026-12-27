@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    ColumnElement,
     Connection,
     DateTime,
     ForeignKey,
@@ -15,16 +16,19 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    delete,
     event,
     inspect,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, insert
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, Mapper, mapped_column
 
 from app.core.database import Base
+from app.modules.content.component_document import ComponentDocument
+from app.modules.content.models import Content
 
-from .glossary_prose import pattern_keys, prose_keys, term_source
+from .glossary_prose import pattern_keys, prose_keys, searchable_source, term_links, term_source
 from .glossary_tags import tag_key
 
 
@@ -39,6 +43,7 @@ class GlossaryTerm(Base):
         CheckConstraint("revision >= 1", name="ck_glossary_terms_revision"),
         CheckConstraint("jsonb_typeof(aliases) = 'array'", name="ck_glossary_terms_aliases"),
         CheckConstraint("jsonb_typeof(relations) = 'array'", name="relations"),
+        CheckConstraint("jsonb_typeof(article_relations) = 'array'", name="article_relations"),
         CheckConstraint(
             "match_rules IS NULL OR jsonb_typeof(match_rules) = 'array'",
             name="match_rules",
@@ -66,6 +71,9 @@ class GlossaryTerm(Base):
     prose_keys: Mapped[list[str]] = mapped_column(ARRAY(Text), deferred=True, server_default="{}")
     pattern_keys: Mapped[list[str]] = mapped_column(ARRAY(Text), deferred=True, server_default="{}")
     relations: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
+    article_relations: Mapped[list[dict[str, str]]] = mapped_column(
         JSONB, default=list, server_default="[]"
     )
     auto_match_title: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -97,6 +105,78 @@ def index_term(mapper: Mapper[GlossaryTerm], connection: Connection, row: Glossa
         row.pattern_keys = pattern_keys(
             row.title, row.aliases or [], row.auto_match_title is not False, row.match_rules
         )
+
+
+class GlossaryArticleSource(Base):
+    __tablename__ = "glossary_article_sources"
+    __table_args__ = (
+        Index("ix_glossary_article_prose", "prose_keys", postgresql_using="gin"),
+        Index("ix_glossary_article_links", "links", postgresql_using="gin"),
+    )
+
+    content_id: Mapped[UUID] = mapped_column(
+        ForeignKey("contents.id", ondelete="CASCADE"), primary_key=True
+    )
+    prose: Mapped[str] = mapped_column(Text)
+    prose_keys: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    links: Mapped[list[str]] = mapped_column(ARRAY(Text))
+
+
+def article_conditions(language: str) -> list[ColumnElement[bool]]:
+    conditions = [
+        Content.kind == "article",
+        Content.publication_status == "published",
+        Content.visibility == "public",
+        Content.captcha_read_required.is_(False),
+    ]
+    if language != "*":
+        conditions.append(Content.language == language)
+    return conditions
+
+
+def article_source(
+    blocks: list[dict[str, Any]], component_document: dict[str, Any] | None
+) -> dict[str, Any]:
+    if component_document is not None:
+        document = ComponentDocument.model_validate(component_document)
+        blocks = [{"content": document.text()}]
+    prose = searchable_source(blocks)
+    return {"prose": prose, "prose_keys": prose_keys(prose), "links": term_links(blocks)}
+
+
+@event.listens_for(Content, "after_insert")
+@event.listens_for(Content, "after_update")
+def index_article(mapper: Mapper[Content], connection: Connection, row: Content) -> None:
+    """Index only edited articles in the writer transaction. Tags are resolved live."""
+    state = inspect(row)
+    fields = (
+        "kind",
+        "publication_status",
+        "visibility",
+        "captcha_read_required",
+        "content",
+        "component_document",
+    )
+    if not state.pending and not any(state.attrs[field].history.has_changes() for field in fields):
+        return
+    if (
+        row.kind != "article"
+        or row.publication_status != "published"
+        or row.visibility != "public"
+        or row.captcha_read_required
+    ):
+        if not state.pending:
+            connection.execute(
+                delete(GlossaryArticleSource).where(GlossaryArticleSource.content_id == row.id)
+            )
+        return
+    projection = article_source(row.content or [], row.component_document)
+    statement = insert(GlossaryArticleSource).values(content_id=row.id, **projection)
+    connection.execute(
+        statement.on_conflict_do_update(
+            index_elements=["content_id"], set_={key: statement.excluded[key] for key in projection}
+        )
+    )
 
 
 class GlossaryOperation(Base):

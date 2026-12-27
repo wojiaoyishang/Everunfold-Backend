@@ -1,19 +1,24 @@
 """Keep private names, aliases and the editor's selection out of the provider prompt."""
 
 import json
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
+from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.captcha.service import current_config, required
 from app.modules.content.editor_schema import EditorSettings
 from app.modules.content.models import Content, ContentTaxonomy, Taxonomy
 from app.modules.content.repository import public_conditions
 from app.modules.content.taxonomy_names import TermDirectory
 from app.modules.maintenance.glossary_models import GlossaryTerm
 from app.modules.maintenance.glossary_tags import normalize_tag, tag_counts, tag_key
+from app.modules.pages.availability import page_availability
+from app.modules.pages.models import ManagedPage
 from app.plugin_sdk import PublicModel
 
 from .schemas import (
@@ -86,25 +91,76 @@ class TagCandidates:
         )
 
 
-async def article_tags(session: AsyncSession) -> tuple[list[str], dict[str, str | None]]:
-    # Rank all active article tags before truncation. The editor catalog is capped by name.
+async def page_tags(session: AsyncSession, known: dict[str, str | None]) -> Counter[str]:
+    # Page tags live in immutable snapshots. Only inspect tag names and access metadata.
+    # A snapshot from before a removal must not reintroduce reserved taxonomy names.
+    reserved = {key for key, name in known.items() if name is None}
+    captcha = await current_config(session)
+    available = (await page_availability(session)).published_condition()
+    draft = ManagedPage.data["tags"]
+    live = ManagedPage.published["tags"]
+    rows = await session.execute(
+        select(
+            func.coalesce(ManagedPage.translation_group_id, ManagedPage.id),
+            draft,
+            live,
+            ManagedPage.published["captcha_read"].astext,
+            and_(
+                available,
+                ManagedPage.deleted_at.is_(None),
+                ManagedPage.published["enabled"].as_boolean(),
+            ),
+        )
+        .where(or_(draft.is_not(None), live.is_not(None)))
+        .order_by(ManagedPage.id)
+    )
+    uses: dict[str, set[UUID]] = defaultdict(set)
+    for group, private, public, policy, visible in rows:
+        for tag in private or []:
+            known.setdefault(tag.casefold(), None)
+        restricted = required(captcha, "read", "page", {"captcha_read": policy or "inherit"})
+        for tag in public or []:
+            key = tag.casefold()
+            known.setdefault(key, None)
+            if visible and not restricted and key not in reserved:
+                name = known[key] or tag
+                known[key] = name
+                uses[name].add(group)
+    return Counter({name: len(groups) for name, groups in uses.items()})
+
+
+async def content_tags(
+    session: AsyncSession, scene: str
+) -> tuple[list[str], dict[str, str | None]]:
+    # Rank within the edited kind first, then fill unused places from other public content.
+    preferred = {
+        "content.article.edit": "article",
+        "content.shuoshuo.edit": "shuoshuo",
+        "pages.edit": "page",
+    }[scene]
     count = func.count(func.distinct(func.coalesce(Content.translation_group_id, Content.id)))
     statement = (
-        select(Taxonomy.id, Taxonomy.name)
+        select(Taxonomy.id, Taxonomy.name, Content.kind, count)
         .join(ContentTaxonomy, ContentTaxonomy.taxonomy_id == Taxonomy.id)
         .join(Content, Content.id == ContentTaxonomy.content_id)
         .where(
             *public_conditions(),
-            Content.kind == "article",
+            Content.kind.in_(("article", "shuoshuo")),
             Taxonomy.kind == "tag",
             Taxonomy.source_id.is_(None),
             Taxonomy.retired.is_(False),
             func.length(Taxonomy.name).between(1, 60),
         )
-        .group_by(Taxonomy.id)
-        .order_by(count.desc(), Taxonomy.name, Taxonomy.id)
+        .group_by(Taxonomy.id, Content.kind)
     )
-    public = dict((await session.execute(statement)).all())
+    public: dict[UUID, str] = {}
+    total: Counter[str] = Counter()
+    local: Counter[str] = Counter()
+    for identity, name, kind, frequency in await session.execute(statement):
+        public[identity] = name
+        total[name] += frequency
+        if kind == preferred:
+            local[name] += frequency
     directory = await TermDirectory.load(session)
     known = {
         key: public.get(identity) if identity else None
@@ -114,7 +170,11 @@ async def article_tags(session: AsyncSession) -> tuple[list[str], dict[str, str 
     for row in directory.terms.values():
         if row.kind == "tag" and row.retired:
             known.setdefault(row.name.casefold(), None)
-    return list(public.values()), known
+    pages = await page_tags(session, known)
+    total.update(pages)
+    if preferred == "page":
+        local = pages
+    return sorted(total, key=lambda name: (-local[name], -total[name], name)), known
 
 
 async def tag_candidates(session: AsyncSession, payload: GenerateAiText) -> TagCandidates:
@@ -127,7 +187,7 @@ async def tag_candidates(session: AsyncSession, payload: GenerateAiText) -> TagC
         known = dict.fromkeys(reserved)
         known.update({tag_key(name): name for name in names})
     else:
-        names, known = await article_tags(session)
+        names, known = await content_tags(session, payload.scene)
     selected = set()
     for name in payload.selected_tags:
         key = name.casefold()  # GenerateAiText already applied the scene's name normalization.

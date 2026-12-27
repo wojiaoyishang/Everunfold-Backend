@@ -39,8 +39,12 @@ TARGETS: dict[Scene, dict[str, tuple[int, str]]] = {
         "tags": TAG_TASK,
         **SEO_FIELDS,
     },
-    "content.shuoshuo.edit": SEO_FIELDS,
-    "pages.edit": {"description": (500, "概括页面用途和内容的说明"), **SEO_FIELDS},
+    "content.shuoshuo.edit": {"tags": TAG_TASK, **SEO_FIELDS},
+    "pages.edit": {
+        "description": (500, "概括页面用途和内容的说明"),
+        "tags": TAG_TASK,
+        **SEO_FIELDS,
+    },
     "glossary.edit": {"summary": (500, "简短、易懂的术语解释"), "tags": TAG_TASK, **SEO_FIELDS},
     "settings.site": {
         "description": (500, "面向访客的站点简介"),

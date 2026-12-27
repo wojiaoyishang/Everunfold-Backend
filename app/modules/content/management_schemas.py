@@ -33,6 +33,12 @@ class DraftVersion(PublicModel):
     id: UUID
     expected_revision: int = Field(ge=1)
     expected_seq: int | None = Field(default=None, ge=0)
+    add_tags: list[str] = Field(default_factory=list, max_length=30, exclude_if=lambda v: not v)
+
+    @model_validator(mode="after")
+    def normalize_tags(self) -> Self:
+        self.add_tags = EditorSettings(tags=self.add_tags).tags
+        return self
 
 
 class DraftBatch(PublicModel):
@@ -45,14 +51,17 @@ class DraftBatch(PublicModel):
     def valid(self) -> Self:
         if len({item.id for item in self.items}) != len(self.items):
             raise ValueError("重复的内容ID")
+        individual_tags = any(item.add_tags for item in self.items)
         if self.action == "edit":
-            if not self.patch or not self.patch.model_dump(exclude_none=True):
+            if not self.patch or not (individual_tags or self.patch.model_dump(exclude_none=True)):
                 raise ValueError("请选择需要修改的字段")
+            if individual_tags and self.patch.tags:
+                raise ValueError("单篇追加标签与统一修改标签不能同时提交")
             if len(self.items) > 1 and (
                 self.patch.title is not None or self.patch.excerpt is not None
             ):
                 raise ValueError("标题和摘要仅支持单篇快速编辑")
-        elif self.patch:
+        elif self.patch or individual_tags:
             raise ValueError("此操作不接受编辑字段")
         return self
 

@@ -20,6 +20,7 @@ from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
 from app.modules.content.models import Content, SiteSettings, Taxonomy, TaxonomyName
 from app.modules.maintenance.glossary_models import GlossaryTerm
+from app.modules.pages.models import ManagedPage
 from app.modules.settings.backend_plugins import install_backend_plugins
 from app.plugins.ai_writing import transport, worker
 from app.plugins.ai_writing.safety import cipher, reviewed_text
@@ -245,6 +246,8 @@ def test_generation_and_connection_use_the_selected_saved_provider(
 def test_tag_fields_validate_scene_selection_and_permissions() -> None:
     owner = Actor(uuid4(), "writer", "作者", "user", {"content:write": "own"})
     assert allowed_scene(owner, "content.article.edit")
+    assert allowed_scene(owner, "content.shuoshuo.edit")
+    assert not allowed_scene(owner, "pages.edit")
     assert not allowed_scene(owner, "glossary.edit")
     request = GenerateAiText(
         request_id=uuid4(),
@@ -255,8 +258,11 @@ def test_tag_fields_validate_scene_selection_and_permissions() -> None:
         selected_tags=[" Test ", "TEST", "游记"],
     )
     assert request.selected_tags == ["Test", "游记"]
+    for scene in ("content.shuoshuo.edit", "pages.edit"):
+        assert (
+            GenerateAiText.model_validate(request.model_dump() | {"scene": scene}).field == "tags"
+        )
     invalid: tuple[dict[str, object], ...] = (
-        {"scene": "content.shuoshuo.edit"},
         {"scene": "settings.site"},
         {"field": "excerpt"},
         {"selected_tags": ["甲" * 61]},
@@ -307,14 +313,17 @@ async def seed_tags(ctx: AccountsTest) -> None:
             other = [Taxonomy(kind="tag", name=f"T{i:02}", slug=f"t{i}") for i in range(51)]
             secret = Taxonomy(kind="tag", name="Hidden", slug="hidden")
             retired = Taxonomy(kind="tag", name="Old", slug="old", retired=True)
-            for tags, visibility in [
-                ([popular, retired, *other], "public"),
-                ([popular], "public"),
-                ([secret], "password"),
+            moment = Taxonomy(kind="tag", name="Moment", slug="moment")
+            for kind, tags, visibility in [
+                ("article", [popular, retired, *other], "public"),
+                ("article", [popular], "public"),
+                ("article", [secret], "password"),
+                ("shuoshuo", [moment], "public"),
+                ("shuoshuo", [secret], "password"),
             ]:
                 session.add(
                     Content(
-                        kind="article",
+                        kind=kind,
                         title="示例",
                         path=f"/{uuid4()}",
                         author="作者",
@@ -322,6 +331,20 @@ async def seed_tags(ctx: AccountsTest) -> None:
                         updated_at=current,
                         visibility=visibility,
                         taxonomies=tags,
+                    )
+                )
+            for name, policy in (("Page", "inherit"), ("PrivatePage", "required")):
+                session.add(
+                    ManagedPage(
+                        id=uuid4(),
+                        type_id="test.page",
+                        source="registered",
+                        data={"tags": ["DraftTag"]},
+                        published={
+                            "tags": [name, "Old", "Removed"],
+                            "enabled": True,
+                            "captcha_read": policy,
+                        },
                     )
                 )
             await session.flush()
@@ -370,7 +393,12 @@ def test_tag_generation_separates_catalogs_and_preserves_reviewed_material(
     configuration = {
         "revision": client.get(f"{path}/configuration").json()["data"]["revision"],
         "enabled": True,
-        "fields": {"content.article.edit": ["tags"], "glossary.edit": ["tags"]},
+        "fields": {
+            "content.article.edit": ["tags"],
+            "glossary.edit": ["tags"],
+            "content.shuoshuo.edit": ["tags"],
+            "pages.edit": ["tags"],
+        },
         "default_provider_id": provider,
         "providers": [
             {"id": provider, "name": "示例", "model": "test", "base_url": "https://test.invalid/v1"}
@@ -395,6 +423,13 @@ def test_tag_generation_separates_catalogs_and_preserves_reviewed_material(
                 {
                     "existing": ["ＳＱＬ", "Zebra", "数据库"],
                     "suggested": ["归档标签", "草稿标签", "索引", "External", "sql"],
+                }
+            )
+        if len(sent) in (3, 4):
+            return json.dumps(
+                {
+                    "existing": ["Moment", "Page", "Zebra"],
+                    "suggested": ["Hidden", "PrivatePage", "DraftTag", "New"],
                 }
             )
         return "invalid JSON"
@@ -428,6 +463,12 @@ def test_tag_generation_separates_catalogs_and_preserves_reviewed_material(
     glossary = run("glossary.edit")
     assert glossary["tags"] == {"existing": ["SQL", "数据库"], "suggested": ["索引"]}
     assert set(sent[1]["候选标签"]) == {"SQL", "数据库"}
+    for scene, label in (("content.shuoshuo.edit", "Moment"), ("pages.edit", "Page")):
+        assert run(scene)["tags"] == {"existing": ["Moment", "Page", "Zebra"], "suggested": ["New"]}
+        assert sent[-1]["候选标签"][:2] == [label, "Zebra"]
+        assert not {"PrivatePage", "DraftTag", "Hidden", "Old", "Removed"}.intersection(
+            sent[-1]["候选标签"]
+        )
     assert run("content.article.edit")["error"] == "invalid_output"
 
 

@@ -10,7 +10,7 @@ from pydantic import Field, JsonValue, field_validator, model_validator
 from app.core.schemas import PublicModel, PublicResponse
 from app.modules.captcha.schemas import CaptchaOverride
 from app.modules.content.component_document import ComponentDocument, PageEditMode, PageLayout
-from app.modules.content.editor_schema import content_path
+from app.modules.content.editor_schema import EditorSettings, content_path
 from app.modules.content.seo import SeoFields
 from app.modules.media.schemas import MediaURL
 from app.modules.pages.options import bounded_options
@@ -125,6 +125,8 @@ class TitledPageCode(PageCode):
 
 
 class PageSettings(TitledPageCode, SeoFields):
+    tags: list[str] = Field(default_factory=list, max_length=30, exclude_if=lambda v: not v)
+    _tags = field_validator("tags")(EditorSettings.normalized_terms)
     component_css_override: str = Field(
         default="", max_length=16000, exclude_if=lambda value: not value
     )

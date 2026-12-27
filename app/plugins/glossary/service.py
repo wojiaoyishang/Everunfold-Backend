@@ -14,6 +14,7 @@ from app.modules.auth.service import AuthFailure
 from app.modules.content.publication import ContentPublication
 from app.modules.maintenance.glossary_tags import tag_counts, tag_key
 from app.modules.maintenance.glossary_terms import (
+    checked_article_relations,
     checked_relations,
     detail,
     lock_glossary,
@@ -79,6 +80,9 @@ async def update_term(
     previous_status = row.status
     row.relations = await checked_relations(
         session, term_id, payload.fields, previous=row.relations
+    )
+    row.article_relations = await checked_article_relations(
+        session, payload.fields, previous=row.article_relations
     )
     row.language = payload.fields.language
     row.slug = payload.fields.slug

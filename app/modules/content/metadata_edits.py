@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from pycrdt import Map, Text
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.service import AuthFailure
@@ -47,11 +48,16 @@ async def stage_metadata(
     assert current is not None
     values = current.model_dump()
     for key in ("categories", "tags"):
-        values[key] = change_terms(values[key], getattr(patch, key))
+        values[key] = directory.names_for(
+            "tag" if key == "tags" else "category", change_terms(values[key], getattr(patch, key))
+        )
     for key in ("pinned", "comments_open"):
         if getattr(patch, key) is not None:
             values[key] = getattr(patch, key)
-    settings = directory.normalize(EditorSettings.model_validate(values))
+    try:
+        settings = EditorSettings.model_validate(values)
+    except ValidationError as exc:
+        raise AuthFailure(422, 42253, "每篇内容最多设置 20 个分类和 30 个标签") from exc
     await register_draft_terms(session, settings)
     now = datetime.now(UTC)
     if doc and head:

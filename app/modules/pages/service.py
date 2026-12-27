@@ -203,6 +203,8 @@ class PagesService:
             fingerprint["value"]["path"] = normalize_page_path(payload.value.path)
         if "layout" in payload.value.model_fields_set:
             fingerprint["value"]["layout"] = payload.value.layout
+        if "tags" in payload.value.model_fields_set:
+            fingerprint["value"]["tags"] = payload.value.tags
         cached = await self.accounts.operations.read(
             payload.operation_id, actor.id, "page_save", fingerprint
         )
@@ -268,6 +270,9 @@ class PagesService:
             else:
                 path = row.data["path"]
         submitted = payload.value.model_dump()
+        # An editor predating tags cannot echo them. Only an explicit [] clears them.
+        if not creating and "tags" not in payload.value.model_fields_set and "tags" in row.data:
+            submitted["tags"] = row.data["tags"]
         if "layout" in payload.value.model_fields_set:
             submitted["layout"] = payload.value.layout
         elif template and "layout" in row.data:

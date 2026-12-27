@@ -16,7 +16,7 @@ from app.modules.content.draft_models import ContentDraft, TranslationGroup
 from app.modules.content.draft_repository import detail
 from app.modules.content.draft_schemas import DraftBatchResult, DraftMutation
 from app.modules.content.draft_service import DraftService, require_type
-from app.modules.content.management_schemas import DraftBatch
+from app.modules.content.management_schemas import DraftBatch, TermChange
 from app.modules.content.merge_lock import require_unlocked
 from app.modules.content.metadata_edits import stage_metadata
 from app.modules.content.taxonomy_names import TermDirectory
@@ -84,18 +84,25 @@ async def mutate_batch(
             if payload.patch.excerpt and not definition.supports_excerpt:
                 raise AuthFailure(422, 42252, "此内容类型不使用独立摘要")
     directory = await TermDirectory.load(session)
+    shared_fields = list(payload.patch.model_dump(exclude_none=True)) if payload.patch else []
     results = []
     for row in rows:
         if payload.action == "edit":
             assert payload.patch is not None
-            await stage_metadata(
-                session,
-                row,
-                actor.id,
-                payload.patch,
-                directory,
-                note="列表快速编辑" if len(rows) == 1 else "列表批量编辑",
-            )
+            patch = payload.patch
+            additions = expected[row.id].add_tags
+            if additions:
+                patch = patch.model_copy(update={"tags": TermChange(mode="add", values=additions)})
+            # A selection may include drafts for which no recommendation was accepted.
+            if shared_fields or additions:
+                await stage_metadata(
+                    session,
+                    row,
+                    actor.id,
+                    patch,
+                    directory,
+                    note="列表快速编辑" if len(rows) == 1 else "列表批量编辑",
+                )
             result = detail(row)
         else:
             result = await DraftService(session, config).mutate(
@@ -112,6 +119,8 @@ async def mutate_batch(
         result.collaboration_seq = head.committed_seq if head else None
         results.append(result)
     batch_result = DraftBatchResult(items=results)
+    if any(item.add_tags for item in payload.items):
+        shared_fields.append("add_tags")
     session.add(
         SettingsAudit(
             user_id=actor.id,
@@ -120,9 +129,7 @@ async def mutate_batch(
             changes={
                 "action": payload.action,
                 "ids": [str(row.id) for row in rows],
-                "fields": list(payload.patch.model_dump(exclude_none=True))
-                if payload.patch
-                else [],
+                "fields": shared_fields,
             },
         )
     )

@@ -130,6 +130,40 @@ class TermRelations(PublicModel):
     terms: list[RelatedTerm]
 
 
+ArticleReason = Literal["manual", "link", "mention", "tags"]
+
+
+class RelatedArticle(PublicModel):
+    id: UUID
+    title: str
+    path: str
+    language: str
+    reasons: list[ArticleReason]
+    shared_tags: list[str]
+
+
+class TermArticles(PublicModel):
+    term_id: UUID
+    articles: list[RelatedArticle]
+    excluded: list[RelatedArticle]
+    candidates: list[RelatedArticle]
+
+
+class ArticlePreview(PublicModel):
+    term_id: UUID
+    language: GlossaryLanguage = "*"
+    slug: str = Field(default="", max_length=120)
+    title: str = Field(default="", max_length=120)
+    aliases: list[str] = Field(default_factory=list, max_length=20)
+    auto_match_title: bool = True
+    match_rules: list[GlossaryMatchRule] | None = Field(default=None, max_length=30)
+    tags: list[str] | None = Field(default=None, max_length=20)
+    article_relations: list[GlossaryRelation] | None = Field(default=None, max_length=100)
+    search: str = Field(default="", max_length=200)
+    _normalize_tags = field_validator("tags")(normalize_tags)
+    _normalize_aliases = field_validator("aliases")(GlossaryFields.unique_aliases)
+
+
 class TermRelationPreview(PublicModel):
     title: str = Field(default="", max_length=120)
     aliases: list[str] = Field(default_factory=list, max_length=20)
@@ -280,6 +314,8 @@ class GlossaryContract(PublicModel):
     content_matches: PublicResponse[ContentGlossaryMatches]
     relations: PublicResponse[TermRelations]
     relation_preview: TermRelationPreview
+    articles: PublicResponse[TermArticles]
+    article_preview: ArticlePreview
     preview_input: GlossaryMatchPreviewInput
     preview_output: PublicResponse[GlossaryMatchPreviewOutput]
     query: GlossaryQuery

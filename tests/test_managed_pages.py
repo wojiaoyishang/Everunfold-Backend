@@ -892,7 +892,13 @@ def test_active_frontend_version_mismatch_blocks_only_application(pages: Account
 
 def test_page_version_restore_keeps_public_snapshot_and_records_source(pages: AccountsTest) -> None:
     prefix = "/v1/admin/pages"
-    page = body(pages, html="<p>First draft</p>", seo_title="SEO title", hide_title=True)
+    page = body(
+        pages,
+        html="<p>First draft</p>",
+        seo_title="SEO title",
+        hide_title=True,
+        tags=[" Foo ", "foo", "旧标签"],
+    )
     identity = page["id"]
     url = f"{prefix}/{identity}/versions"
 
@@ -912,6 +918,7 @@ def test_page_version_restore_keeps_public_snapshot_and_records_source(pages: Ac
             "value": {
                 **page["value"],
                 "html": "<p>Public now</p>",
+                "tags": ["新标签"],
                 "enabled": True,
                 "hide_title": False,
             },
@@ -928,6 +935,7 @@ def test_page_version_restore_keeps_public_snapshot_and_records_source(pages: Ac
     assert pages.root.get(url + "/1").json()["data"]["value"]["hide_title"]
     before = next(item for item in published(pages) if item["id"] == identity)
     assert not before.get("hide_title")
+    assert before["tags"] == ["新标签"]
     restore = {
         "revision": 1,
         "expected_revision": applied["revision"],
@@ -936,6 +944,7 @@ def test_page_version_restore_keeps_public_snapshot_and_records_source(pages: Ac
     assert pages.root.post(url + "/restore", json=restore).status_code == 403
     result = post(url + "/restore", restore)["data"]
     assert result["value"]["html"] == "<p>First draft</p>"
+    assert result["value"]["tags"] == ["Foo", "旧标签"]
     assert result["value"]["hide_title"] and result["value"]["enabled"]
     assert result["applied_revision"] == 2 and result["has_unapplied_changes"]
     assert post(url + "/restore", restore)["data"] == result
@@ -955,6 +964,15 @@ def test_page_version_restore_keeps_public_snapshot_and_records_source(pages: Ac
     )
     live = next(item for item in published(pages) if item["id"] == identity)
     assert live["hide_title"] and live["seo_title"] == "SEO title"
+    assert live["tags"] == ["Foo", "旧标签"]
+
+    legacy = {**page, "operation_id": str(uuid4()), "expected_revision": 4}
+    del legacy["value"]["tags"]
+    assert post(f"{prefix}/save", legacy)["data"]["value"]["tags"] == ["Foo", "旧标签"]
+    legacy.update(operation_id=str(uuid4()), expected_revision=5)
+    legacy["value"]["tags"] = []
+    assert not post(f"{prefix}/save", legacy)["data"]["value"].get("tags")
+    assert next(item for item in published(pages) if item["id"] == identity) == live
 
 
 def test_template_restore_requires_fresh_confirmation_before_children_change(

@@ -10,7 +10,7 @@ from app.plugins.glossary.schemas import GlossaryContract
 def build_schema() -> dict[str, Any]:
     schema = GlossaryContract.model_json_schema()
     schema["$schema"] = "http://json-schema.org/draft-07/schema#"
-    schema["x-everunfold-contract-version"] = "3.12.0"
+    schema["x-everunfold-contract-version"] = "3.13.0"
     schema["x-everunfold-operations"] = [
         {
             "name": "readGlossaryIndex",
@@ -35,6 +35,21 @@ def build_schema() -> dict[str, Any]:
             "response": "relations",
             "csrf": False,
             "credentials": "omit",
+        },
+        {
+            "name": "readRelatedGlossaryArticles",
+            "path": "/v1/plugins/everunfold.glossary/articles-for-term/{term_id}",
+            "method": "GET",
+            "response": "articles",
+            "csrf": False,
+            "credentials": "omit",
+        },
+        {
+            "name": "previewGlossaryArticles",
+            "path": "/v1/plugins/everunfold.glossary/admin/articles/preview",
+            "method": "POST",
+            "input": "article_preview",
+            "response": "articles",
         },
         {
             "name": "previewGlossaryRelations",

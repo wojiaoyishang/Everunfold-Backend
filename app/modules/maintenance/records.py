@@ -152,6 +152,7 @@ def glossary_record(row: GlossaryTerm) -> GlossaryFields:
             "body": row.body,
             "aliases": row.aliases,
             "relations": row.relations or None,
+            "article_relations": row.article_relations or None,
             "tags": row.tags or None,
             "auto_match_title": row.auto_match_title,
             "match_rules": row.match_rules,

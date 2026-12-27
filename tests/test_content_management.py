@@ -146,6 +146,44 @@ async def test_batch_preserves_crdt_body_and_epoch_and_retries_once(
     assert head.committed_seq == 2
 
 
+async def test_batch_appends_each_drafts_accepted_tags_only(database_session: AsyncSession) -> None:
+    session = database_session
+    actor, first, second = await setup(session)
+    payload = DraftBatch(
+        operation_id=uuid4(),
+        action="edit",
+        items=[
+            DraftVersion(id=first.id, expected_revision=1, add_tags=["tagone", "New", "new"]),
+            DraftVersion(id=second.id, expected_revision=1, add_tags=["Other"]),
+        ],
+        patch=MetadataPatch(),
+    )
+    result = await mutate_batch(session, config(), actor, payload)
+    assert {item.id: item.settings.tags for item in result.items} == {
+        first.id: ["TagOne", "New"],
+        second.id: ["TagOne", "Other"],
+    }
+    assert await mutate_batch(session, config(), actor, payload) == result
+    with pytest.raises(ValueError):
+        DraftBatch(
+            operation_id=uuid4(),
+            action="edit",
+            items=payload.items,
+            patch=MetadataPatch(tags=TermChange()),
+        )
+    selected = DraftBatch(
+        operation_id=uuid4(),
+        action="edit",
+        items=[
+            DraftVersion(id=first.id, expected_revision=2, add_tags=["More"]),
+            DraftVersion(id=second.id, expected_revision=2),
+        ],
+        patch=MetadataPatch(),
+    )
+    await mutate_batch(session, config(), actor, selected)
+    assert (first.revision, second.revision) == (3, 2)
+
+
 async def test_entire_batch_rejects_live_conflicts_and_foreign_ownership(
     database_session: AsyncSession,
 ) -> None:

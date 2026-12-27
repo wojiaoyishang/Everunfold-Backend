@@ -15,6 +15,7 @@ from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
 from app.modules.content.editor_schema import EditorSettings
 from app.modules.content.editor_service import editor_media
+from app.modules.content.models import Content
 from app.modules.content.publication import ContentPublication
 from app.modules.content.schemas import MediaURL
 from app.modules.media.locking import lock_references
@@ -23,6 +24,7 @@ from app.modules.settings.cache_event_schema import CacheChange
 from .glossary_models import (
     GlossaryOperation,
     GlossaryTerm,
+    article_conditions,
 )
 from .glossary_schemas import (
     GlossaryBlock,
@@ -108,6 +110,7 @@ async def detail(
         aliases=row.aliases,
         tags=row.tags,
         relations=[GlossaryRelation.model_validate(edge) for edge in row.relations],
+        article_relations=[GlossaryRelation.model_validate(edge) for edge in row.article_relations],
         auto_match_title=row.auto_match_title,
         match_rules=[GlossaryMatchRule.model_validate(rule) for rule in row.match_rules]
         if row.match_rules is not None
@@ -221,6 +224,26 @@ async def checked_relations(
     return [edge.model_dump(mode="json") for edge in fields.relations]
 
 
+async def checked_article_relations(
+    session: AsyncSession,
+    fields: GlossaryFields,
+    *,
+    previous: list[dict[str, str]] | None = None,
+    importing: bool = False,
+) -> list[dict[str, str]]:
+    if fields.article_relations is None:
+        return previous or []
+    choices = [edge.model_dump(mode="json") for edge in fields.article_relations]
+    targets = {UUID(edge["target_id"]) for edge in choices if edge not in (previous or [])}
+    if targets and not importing:
+        statement = select(Content.id).where(
+            Content.id.in_(targets), *article_conditions(fields.language)
+        )
+        if set(await session.scalars(statement)) != targets:
+            raise AuthFailure(422, 42245, "请选择同一语言下已发布的公开文章")
+    return choices
+
+
 async def create_term(
     session: AsyncSession,
     actor: Actor,
@@ -261,6 +284,9 @@ async def create_term(
         tags=payload.fields.tags or [],
         relations=await checked_relations(
             session, payload.term_id, payload.fields, importing=importing
+        ),
+        article_relations=await checked_article_relations(
+            session, payload.fields, importing=importing
         ),
         auto_match_title=payload.fields.auto_match_title,
         match_rules=[rule.model_dump(mode="json") for rule in payload.fields.match_rules]

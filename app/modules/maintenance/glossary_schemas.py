@@ -82,6 +82,9 @@ class GlossaryFields(GlossarySeo):
     relations: list[GlossaryRelation] | None = Field(
         default=None, max_length=100, exclude_if=lambda value: value is None
     )
+    article_relations: list[GlossaryRelation] | None = Field(
+        default=None, max_length=100, exclude_if=lambda value: value is None
+    )
     status: GlossaryStatus = "draft"
 
     @field_validator("slug")
@@ -110,8 +113,8 @@ class GlossaryFields(GlossarySeo):
         return value.strip()
 
     @field_validator("aliases")
-    @classmethod
-    def unique_aliases(cls, values: list[str]) -> list[str]:
+    @staticmethod
+    def unique_aliases(values: list[str]) -> list[str]:
         result: list[str] = []
         seen: set[str] = set()
         for raw in values:
@@ -130,6 +133,10 @@ class GlossaryFields(GlossarySeo):
             self.relations
         ):
             raise ValueError("同一词条只能关联或排除一次")
+        if self.article_relations and len(
+            {edge.target_id for edge in self.article_relations}
+        ) != len(self.article_relations):
+            raise ValueError("同一文章只能关联或排除一次")
         if len({block.id for block in self.body}) != len(self.body):
             raise ValueError("正文块 ID 不可重复")
         if sum(len(block.content) for block in self.body) > 200_000:
@@ -165,6 +172,9 @@ class GlossaryListItem(PublicModel):
 class GlossaryDetail(GlossaryListItem, GlossarySeo):
     body: list[GlossaryBlock]
     relations: list[GlossaryRelation] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    article_relations: list[GlossaryRelation] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
     feature_image: MediaURL | None = None

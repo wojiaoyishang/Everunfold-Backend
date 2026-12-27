@@ -1,5 +1,7 @@
 # Everunfold 三仓审计与优化 Todo
 
+- [x] 2026-12-27 术语关联公开文章、页面标签和按篇追加标签。见 `tests/test_glossary_articles.py`、`tests/test_managed_pages.py` 和 `tests/test_content_management.py`。
+
 - [x] 2026-12-27 术语标签与双向关联、文章及术语 AI 标签建议。见 `tests/test_glossary_tags.py`、`tests/test_ai_writing.py`。
 
 审计日期：2026-11-29。后端 `83069aa`，前端 `0b9703e`，独立部署程序 `c14cd10`。这是待办清单，不是已发布功能。每项只在负责仓库勾选；完成时附上测试或验收记录。

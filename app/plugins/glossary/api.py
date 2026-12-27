@@ -10,11 +10,13 @@ from app.modules.captcha.read_grants import read_grant_target
 from app.modules.maintenance.glossary_terms import create_term
 from app.plugin_sdk import JSONResponseSuccess, PluginRequest, PublicResponse
 
+from .articles import preview_articles, related_articles
 from .content_matching import content_matches, preview_matches, restricted_content_matches
 from .hooks import archive_hook, create_hook, hook_detail, list_hooks, public_hooks, update_hook
 from .public_terms import public_index, public_term
 from .relations import preview_related_terms, related_terms
 from .schemas import (
+    ArticlePreview,
     ContentGlossaryMatches,
     GlossaryCreate,
     GlossaryDetail,
@@ -32,6 +34,7 @@ from .schemas import (
     PublicGlossaryDetail,
     PublicGlossaryHooks,
     PublicGlossaryIndex,
+    TermArticles,
     TermRelationPreview,
     TermRelations,
 )
@@ -78,6 +81,24 @@ async def preview_relations(
     payload: TermRelationPreview, ctx: PluginRequest
 ) -> JSONResponseSuccess:
     return JSONResponseSuccess(data=await preview_related_terms(ctx.session, payload))
+
+
+@public.get("/articles-for-term/{term_id}", response_model=PublicResponse[TermArticles])
+async def articles(
+    term_id: UUID,
+    ctx: PluginRequest,
+    language: str | None = Query(default=None, max_length=32),
+) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await related_articles(ctx.session, term_id, language, ctx.runtime.settings)
+    )
+
+
+@read_admin.post("/admin/articles/preview", response_model=PublicResponse[TermArticles])
+async def article_preview(payload: ArticlePreview, ctx: PluginRequest) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await preview_articles(ctx.session, payload, ctx.runtime.settings)
+    )
 
 
 @public.get("/for-content/{content_id}", response_model=PublicResponse[ContentGlossaryMatches])
