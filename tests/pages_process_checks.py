@@ -13,7 +13,28 @@ from uuid import uuid4
 
 import httpx2 as httpx
 
+from app.modules.content.publication_schemas import ContentDelivery
+from app.modules.content.schemas import PublicSnapshot
 from tests.page_language_process_checks import check_page_languages
+
+
+async def previous_delivery(sql: Any, revision: int) -> str:
+    row = (
+        await sql(
+            "SELECT e.payload, e.node_id, r.snapshot, r.source_epoch "
+            "FROM settings_delivery_events e JOIN content_releases r "
+            "USING (source_epoch, revision) "
+            "WHERE e.resource='public-content' AND e.revision=$1",
+            revision,
+        )
+    )[0]
+    assert json.loads(row["payload"]) == {"release_ref": True}
+    return ContentDelivery(
+        node_id=row["node_id"],
+        source_epoch=str(row["source_epoch"]),
+        revision=revision,
+        value=PublicSnapshot.model_validate_json(row["snapshot"]),
+    ).model_dump_json()
 
 
 def check_pages(
@@ -207,13 +228,7 @@ def check_pages(
     assert "PRIVATE LATER SOURCE" not in json.dumps(snapshot())
     assert "PRIVATE PAGE METADATA" not in json.dumps(snapshot())
     old_revision = state()["revision"]
-    event = asyncio.run(
-        sql(
-            "SELECT payload FROM settings_delivery_events "
-            "WHERE resource='public-content' AND revision=$1",
-            old_revision,
-        )
-    )[0]["payload"]
+    event = asyncio.run(previous_delivery(sql, old_revision))
     removed = client.post(
         prefix + "/remove",
         json={

@@ -6,6 +6,7 @@ from uuid import UUID
 
 from sqlalchemy import Text, cast, column, func, select, true
 from sqlalchemy.dialects.postgresql import JSONB, JSONPATH
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
@@ -82,6 +83,71 @@ def _node_receipt(
     )
 
 
+async def _receipt_matches(
+    session: AsyncSession, site: SiteSettings, revisions: set[int], identities: set[str]
+) -> dict[tuple[str, int], bool | None]:
+    """Use complete item fingerprints only when all compared releases have them."""
+    indexes = (
+        await session.execute(
+            select(ContentRelease.revision, ContentRelease.receipt_index).where(
+                ContentRelease.source_epoch == site.source_epoch,
+                ContentRelease.revision.in_(revisions),
+            )
+        )
+    ).all()
+    indexed = {rev: index for rev, index in indexes if index is not None}
+    if len(indexed) == len(indexes):
+        head = indexed.get(site.content_generation, {})
+        return {
+            (key, rev): index[key] == head.get(key)
+            for rev, index in indexed.items()
+            for key in identities
+            if key in index
+        }
+
+    # A pre-upgrade node acknowledgement can refer to an unindexed historical release.
+    # Expand each relevant snapshot once. Only comparisons, never article bodies, leave SQL.
+    snapshot = ContentRelease.snapshot
+    entries = func.jsonb_array_elements(snapshot["contents"]).table_valued(column("value", JSONB))
+    identity = entries.c.value["id"].astext
+    versions = (
+        select(
+            ContentRelease.revision,
+            identity.label("identity"),
+            entries.c.value.label("body"),
+            snapshot["comments"][identity].label("comments"),
+        )
+        .select_from(ContentRelease)
+        .join(entries, true())
+        .where(
+            ContentRelease.source_epoch == site.source_epoch,
+            ContentRelease.revision.in_(revisions),
+            identity.in_(identities),
+        )
+        .cte("versions")
+    )
+    wanted = versions.alias("wanted")
+    return {
+        (key, revision): same
+        for key, revision, same in (
+            await session.execute(
+                select(
+                    versions.c.identity,
+                    versions.c.revision,
+                    (versions.c.body == wanted.c.body)
+                    & versions.c.comments.is_not_distinct_from(wanted.c.comments),
+                )
+                .select_from(versions)
+                .outerjoin(
+                    wanted,
+                    (wanted.c.identity == versions.c.identity)
+                    & (wanted.c.revision == site.content_generation),
+                )
+            )
+        ).all()
+    }
+
+
 async def publication_receipts(
     service: SettingsService, actor: Actor, ids: list[UUID]
 ) -> PublicationReceipts:
@@ -128,46 +194,7 @@ async def publication_receipts(
         ).all()
     )
 
-    # Expand each relevant snapshot once. Only comparisons, never article bodies, leave SQL.
-    snapshot = ContentRelease.snapshot
-    entries = func.jsonb_array_elements(snapshot["contents"]).table_valued(column("value", JSONB))
-    identity = entries.c.value["id"].astext
-    versions = (
-        select(
-            ContentRelease.revision,
-            identity.label("identity"),
-            entries.c.value.label("body"),
-            snapshot["comments"][identity].label("comments"),
-        )
-        .select_from(ContentRelease)
-        .join(entries, true())
-        .where(
-            ContentRelease.source_epoch == site.source_epoch,
-            ContentRelease.revision.in_(revisions),
-            identity.in_([str(key) for key in resources]),
-        )
-        .cte("versions")
-    )
-    wanted = versions.alias("wanted")
-    matches = {
-        (key, revision): same
-        for key, revision, same in (
-            await session.execute(
-                select(
-                    versions.c.identity,
-                    versions.c.revision,
-                    (versions.c.body == wanted.c.body)
-                    & versions.c.comments.is_not_distinct_from(wanted.c.comments),
-                )
-                .select_from(versions)
-                .outerjoin(
-                    wanted,
-                    (wanted.c.identity == versions.c.identity)
-                    & (wanted.c.revision == site.content_generation),
-                )
-            )
-        ).all()
-    }
+    matches = await _receipt_matches(session, site, revisions, {str(key) for key in resources})
     results = []
     for key, _, published_revision in drafts:
         assert published_revision is not None
@@ -175,13 +202,13 @@ async def publication_receipts(
         states = []
         for node in nodes:
             acknowledged = node.sync["public-content"].acknowledged
-            previous = (str(key), acknowledged)
+            previous = (str(key), acknowledged) if acknowledged is not None else None
             states.append(
                 _node_receipt(
                     node,
                     published=published,
                     previously_published=previous in matches,
-                    matches=bool(matches.get(previous)),
+                    matches=bool(previous and matches.get(previous)),
                     manual_floor=floors.get(resources[key]),
                 )
             )

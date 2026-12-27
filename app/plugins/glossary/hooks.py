@@ -14,13 +14,12 @@ from app.modules.content.models import Content
 from app.modules.maintenance.glossary_terms import (
     lock_glossary,
     operation_fingerprint,
-    resolved_media,
     row_feature_media_id,
 )
 from app.modules.pages.models import ManagedPage
 
 from .models import GlossaryHook, GlossaryHookOperation, GlossaryTerm
-from .public_terms import public_item
+from .public_terms import public_item, term_media
 from .schemas import (
     GlossaryBlock,
     GlossaryHookArchive,
@@ -364,16 +363,11 @@ async def public_hooks(
         )
     ).all()
     hooks: list[PublicGlossaryHook] = []
+    media = await term_media(session, config, [row.GlossaryTerm for row in rows])
     latest = datetime(1970, 1, 1, tzinfo=UTC)
     for row in rows:
         feature_media_id = row_feature_media_id(row.GlossaryTerm)
-        media_urls = await resolved_media(
-            session,
-            config,
-            row.GlossaryTerm.body,
-            strict=False,
-            feature_media_id=feature_media_id,
-        )
+        media_urls = media[row.GlossaryTerm.id]
         item = public_item(
             row.GlossaryTerm,
             media_urls.get(str(feature_media_id)) if feature_media_id else None,

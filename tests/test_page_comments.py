@@ -34,6 +34,7 @@ from app.modules.content.service import PublicContentService
 from app.modules.notifications.service import NotificationService
 from app.modules.pages.availability import stage_shared_frontend_plugins
 from app.modules.pages.schemas import PageManifest
+from app.modules.settings.delivery import delivery_payload
 from app.modules.settings.extensions_schemas import ExtensionInventory
 from app.modules.settings.extensions_service import install_inventory
 from app.modules.settings.models import FrontendNodeRegistry, NodePolicy, SettingsDeliveryEvent
@@ -760,12 +761,12 @@ def test_shared_page_waits_for_all_configured_nodes_and_acknowledged_delivery(
                     event.payload["value"]["shared_frontend_plugins"] for event in deliveries_for
                 ]
                 assert all(scope == capabilities[0] for scope in capabilities)
-                inactive = [
-                    deliveries[("public-content", node)]
-                    .payload["value"]
-                    .get("unavailable_plugin_page_paths", [])
-                    for node in (primary, secondary)
-                ]
+                inactive = []
+                for node in (primary, secondary):
+                    event = deliveries[("public-content", node)]
+                    payload = await delivery_payload(session, event)
+                    assert payload and payload["node_id"] == node
+                    inactive.append(payload["value"].get("unavailable_plugin_page_paths", []))
                 assert inactive[0] == inactive[1]
                 return capabilities[0], inactive[0], revisions
         finally:

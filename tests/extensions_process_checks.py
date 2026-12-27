@@ -27,6 +27,12 @@ def check_extensions(
     identity = str(uuid4())
     inventory = {
         "protocol": "extensions-1",
+        "management": {
+            "source_epoch": epoch,
+            "server_allowed": [],
+            "expected_workers": 1,
+            "workers": [],
+        },
         "themes": [
             {"id": "argon", "title": "Argon", "recommended_plugins": ["extension.p0"]},
             {
@@ -88,7 +94,32 @@ def check_extensions(
         assert cover.status_code == 200 and cover.headers["content-type"] == "image/webp"
         assert cover.headers["cache-control"] == "public, max-age=300"
     assert httpx.get(api_b + "/plugin-assets/example.cards/plugin.py").status_code == 404
-    # This receiver predates node policies and consumes the shared activation list.
+
+    # Shared settings are insufficient until this receiver reports the enabled build.
+    def activate(enabled: bool) -> None:
+        policy = client.get(f"/v1/admin/frontend-nodes/{node_id}/cache-policy").json()["data"]
+        saved = client.patch(
+            f"/v1/admin/frontend-nodes/{node_id}/plugins/extension.p0",
+            headers=csrf,
+            json={
+                "source_epoch": epoch,
+                "expected_revision": policy["revision"],
+                "expected_build": "b" * 64,
+                "enabled": enabled,
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        inventory["management"]["workers"] = [
+            {
+                "count": 1,
+                "revision": saved.json()["data"]["revision"],
+                "services": [],
+                "enabled": ["extension.p0"] if enabled else [],
+                "builds": {"extension.p0": "b" * 64} if enabled else {},
+            }
+        ]
+        assert register(api_b).status_code == 200
+
     state = client.get("/v1/admin/settings").json()["data"]
     value = copy.deepcopy(state["value"])
     assert "extension.p0" not in value["extensions"]["enabled_plugins"]
@@ -99,6 +130,12 @@ def check_extensions(
         headers=csrf,
     )
     assert activated.status_code == 200, activated.text
+    assert not next(
+        item
+        for item in client.get("/v1/admin/pages/types").json()["data"]["items"]
+        if item["id"] == "extension.p0"
+    )["available"]
+    activate(True)
     page_type = next(
         item
         for item in client.get("/v1/admin/pages/types").json()["data"]["items"]
@@ -162,6 +199,7 @@ def check_extensions(
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(save, [api_a, api_b]))
     assert sorted(result.status_code for result in results) == [200, 409]
+    activate(False)
     after = client.get(f"/v1/admin/pages/{identity}").json()["data"]
     assert after["available"] is False and after["value"] == before["value"]
     assert not listed()["available"]
@@ -178,6 +216,7 @@ def check_extensions(
         registration = pool.submit(register, api_a)
         enabling = pool.submit(save, api_b)
         assert registration.result().status_code == enabling.result().status_code == 200
+    activate(True)
     restored = client.get(f"/v1/admin/pages/{identity}").json()["data"]
     assert restored["available"] is True
     assert restored["value"] == before["value"] and restored["revision"] == before["revision"]

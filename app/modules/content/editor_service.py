@@ -1,6 +1,7 @@
 """Shared editor validation, media resolution and taxonomy publication."""
 
 import re
+from itertools import batched
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
@@ -22,35 +23,42 @@ from app.modules.media.schemas import FontInfo
 MEDIA_REFERENCE = re.compile(r"site://media/([0-9a-fA-F-]{36})")
 
 
-async def editor_media(
-    session: AsyncSession,
-    config: Settings | None,
-    body: str,
-    settings: EditorSettings,
-    *,
-    strict: bool = True,
-) -> dict[str, MediaURL]:
+def media_reference_ids(body: str) -> set[UUID]:
     ids: set[UUID] = set()
     for value in MEDIA_REFERENCE.findall(body):
         try:
             ids.add(UUID(value))
         except ValueError as exc:
             raise AuthFailure(422, 42257, "媒体引用格式不正确") from exc
-    images = {key for key in (settings.cover_media_id, settings.share_image_media_id) if key}
-    ids.update(images)
+    return ids
+
+
+async def available_media(
+    session: AsyncSession,
+    config: Settings | None,
+    ids: set[UUID],
+    *,
+    images: set[UUID] | None = None,
+    body: str = "",
+    strict: bool = False,
+) -> dict[str, MediaURL]:
     if not ids or config is None:
         return {}
-    rows = list(await session.scalars(select(MediaAsset).where(MediaAsset.id.in_(ids))))
-    available = {
-        row.id: row
-        for row in rows
-        if row.status == "ready"
-        and not row.deleted_at
-        and not row.removed_at
-        and not row.purge_pending
-    }
+    available = {}
+    # Glossary requests can combine media IDs from many terms. Bound query parameters.
+    for batch in batched(ids, 4096):
+        rows = await session.scalars(select(MediaAsset).where(MediaAsset.id.in_(batch)))
+        for row in rows:
+            if (
+                row.status == "ready"
+                and not row.deleted_at
+                and not row.removed_at
+                and not row.purge_pending
+            ):
+                available[row.id] = row
     if strict and (
-        set(available) != ids or any(not available[key].mime.startswith("image/") for key in images)
+        set(available) != ids
+        or any(not available[key].mime.startswith("image/") for key in images or ())
     ):
         raise AuthFailure(409, 40953, "引用的媒体不可用，封面和分享图必须是图片")
     font_ids = {UUID(value) for value in re.findall(r"ef-font-([0-9a-fA-F-]{36})", body)}
@@ -63,6 +71,26 @@ async def editor_media(
         )
         for key, row in available.items()
     }
+
+
+async def editor_media(
+    session: AsyncSession,
+    config: Settings | None,
+    body: str,
+    settings: EditorSettings,
+    *,
+    strict: bool = True,
+) -> dict[str, MediaURL]:
+    ids = media_reference_ids(body)
+    images = {key for key in (settings.cover_media_id, settings.share_image_media_id) if key}
+    return await available_media(
+        session,
+        config,
+        ids | images,
+        images=images,
+        body=body,
+        strict=strict,
+    )
 
 
 async def editor_catalog(session: AsyncSession) -> EditorCatalog:

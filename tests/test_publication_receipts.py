@@ -16,7 +16,7 @@ from app.modules.content.cache_schemas import PublicationReceiptQuery
 from app.modules.content.cache_service import publication_receipts
 from app.modules.content.draft_models import ContentDraft, TranslationGroup
 from app.modules.content.models import SiteSettings
-from app.modules.content.publication_models import ContentRelease
+from app.modules.content.publication_models import ContentRelease, receipt_index
 from app.modules.media.models import MediaAsset
 from app.modules.settings.models import (
     FrontendExtensionInventory,
@@ -39,8 +39,9 @@ def test_receipts_are_read_only_and_bounded() -> None:
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("index_from", [11, 12, 13], ids=["indexed", "mixed", "legacy"])
 async def test_receipts_use_actual_item_ack_and_owner_scope(
-    disposable_postgres: str, test_settings: Settings
+    disposable_postgres: str, test_settings: Settings, index_from: int
 ) -> None:
     db = Database(disposable_postgres)
     tables = (
@@ -124,21 +125,25 @@ async def test_receipts_use_actual_item_ack_and_owner_scope(
 
             article = draft("article")
             note = draft("shuoshuo")
+            discussed = draft("article")
             foreign = draft("article", other)
             mixed = draft("article")
             draft("article", other, mixed)
             for rev in [11, 12]:
+                snapshot = {
+                    "contents": [
+                        {"id": str(article), "text": str(rev)},
+                        {"id": str(note), "text": "same"},
+                        {"id": str(discussed), "text": "same"},
+                    ],
+                    "comments": {str(discussed): [{"text": str(rev)}]},
+                }
                 session.add(
                     ContentRelease(
                         source_epoch=epoch,
                         revision=rev,
-                        snapshot={
-                            "contents": [
-                                {"id": str(article), "text": str(rev)},
-                                {"id": str(note), "text": "same"},
-                            ],
-                            "comments": {},
-                        },
+                        snapshot=snapshot,
+                        receipt_index=receipt_index(snapshot) if rev >= index_from else None,
                     )
                 )
                 for name in ["main", "remote"]:
@@ -153,9 +158,12 @@ async def test_receipts_use_actual_item_ack_and_owner_scope(
                         )
                     )
             await session.flush()
-            result = await publication_receipts(service, owner, [article, note, foreign, mixed])
+            result = await publication_receipts(
+                service, owner, [article, note, foreign, mixed, discussed]
+            )
             rows = {item.id: item for item in result.items}
-            assert set(rows) == {article, note}
+            assert set(rows) == {article, note, discussed}
+            assert rows[discussed].applied == 1
             assert rows[article].published_revision == 3
             assert (rows[article].applied, rows[article].pending, rows[article].total) == (1, 1, 2)
             assert rows[note].applied == 2

@@ -14,7 +14,7 @@ from tests.captcha_process_checks import check_captcha
 from tests.content_access_process_checks import check_content_access
 from tests.editor_settings_process_checks import check_editor_settings
 from tests.imported_preview_process_checks import check_imported_preview
-from tests.pages_process_checks import check_pages
+from tests.pages_process_checks import check_pages, previous_delivery
 
 
 def check_content_publication(
@@ -149,13 +149,7 @@ def check_content_publication(
     assert state()["revision"] == before + 2
     assert "Private unfinished" not in json.dumps(snapshot())
     assert post("publish", {**payload, "operation_id": str(uuid4())}).status_code == 409
-    old_event = asyncio.run(
-        sql(
-            "SELECT payload FROM settings_delivery_events "
-            "WHERE resource='public-content' AND revision=$1",
-            before + 1,
-        )
-    )[0]["payload"]
+    old_event = asyncio.run(previous_delivery(sql, before + 1))
     withdrawn = post(
         "withdraw",
         {"id": draft["id"], "operation_id": str(uuid4()), "expected_revision": saved["revision"]},

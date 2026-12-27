@@ -4,18 +4,68 @@ import hashlib
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx2 as httpx
 from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.database import Database
 from app.modules.content.models import SiteSettings
+from app.modules.content.publication_models import ContentRelease
 from app.modules.content.publication_schemas import ContentReceipt
 from app.modules.notifications.events import publish_event
 from app.modules.settings.models import SettingsDeliveryEvent
 from app.modules.settings.node_registry import read_targets
 from app.modules.settings.schemas import DeliveryReceipt
+
+
+async def delivery_payload(
+    session: AsyncSession, row: SettingsDeliveryEvent
+) -> dict[str, Any] | None:
+    """Resolve the committed release, never substitute the current site head."""
+    if row.resource != "public-content" or row.payload.get("release_ref") is not True:
+        return row.payload
+    snapshot = await session.scalar(
+        select(ContentRelease.snapshot).where(
+            ContentRelease.source_epoch == row.source_epoch,
+            ContentRelease.revision == row.revision,
+        )
+    )
+    if (
+        snapshot is None
+        or snapshot.get("generation") != row.revision
+        or snapshot.get("source_epoch") != str(row.source_epoch)
+    ):
+        return None
+    return {
+        "protocol": "content-1",
+        "node_id": row.node_id,
+        "source_epoch": str(row.source_epoch),
+        "resource": row.resource,
+        "revision": row.revision,
+        "value": snapshot,
+    }
+
+
+async def _fail(session: AsyncSession, row: SettingsDeliveryEvent, error: str) -> None:
+    row.error = error
+    row.lease_id = row.lease_until = None
+    await publish_event(
+        session,
+        event_type="settings.delivery_failed",
+        dedupe_key=f"settings-delivery-failed:{row.id}",
+        resource_type="settings-delivery",
+        resource_id=str(row.id),
+        actor_id=None,
+        data={
+            "node": {"id": row.node_id},
+            "settings": {"resource": row.resource},
+            "failure": {"reason": error},
+            "admin": {"url": "/admin/settings"},
+        },
+    )
 
 
 async def deliver_batch(config: Settings) -> int:
@@ -48,7 +98,10 @@ async def deliver_batch(config: Settings) -> int:
                         SettingsDeliveryEvent.error.is_distinct_from("node_inactive"),
                         SettingsDeliveryEvent.node_id.in_(receivers),
                         SettingsDeliveryEvent.next_attempt_at <= now,
-                        SettingsDeliveryEvent.attempts < config.outbox.max_attempts,
+                        or_(
+                            SettingsDeliveryEvent.attempts < config.outbox.max_attempts,
+                            SettingsDeliveryEvent.lease_until < now,
+                        ),
                         or_(
                             SettingsDeliveryEvent.lease_until.is_(None),
                             SettingsDeliveryEvent.lease_until < now,
@@ -60,13 +113,21 @@ async def deliver_batch(config: Settings) -> int:
                 )
                 if row is None:
                     break
-                event_id, payload, node_id = row.id, row.payload, row.node_id
+                event_id, node_id = row.id, row.node_id
                 current_epoch = await session.scalar(
                     select(SiteSettings.source_epoch).where(SiteSettings.id == 1)
                 )
                 if current_epoch != row.source_epoch:
+                    row.lease_id = row.lease_until = None
                     row.error = "source_epoch_changed"
                     row.attempts = config.outbox.max_attempts
+                    await session.commit()
+                    continue
+                # A worker can die after the receiver committed but before recording its ACK.
+                # Replay that exact version once for an idempotent receipt. If that worker also
+                # dies, close the lease and emit the same deduplicated failure as a normal retry.
+                if row.attempts > config.outbox.max_attempts:
+                    await _fail(session, row, "execution_lease_expired")
                     await session.commit()
                     continue
                 row.lease_id = lease
@@ -80,6 +141,7 @@ async def deliver_batch(config: Settings) -> int:
             error: str | None = None
             # Deletion or rebinding revokes the lease. Recheck immediately before dispatch.
             async with database.session_factory() as session:
+                payload = await delivery_payload(session, row)
                 target = (await read_targets(session, config)).get(node_id)
                 active_lease = await session.scalar(
                     select(SettingsDeliveryEvent.lease_id).where(
@@ -89,7 +151,9 @@ async def deliver_batch(config: Settings) -> int:
             if active_lease != lease:
                 continue
             secret = target.token(config, node_id, "outbound") if target else ""
-            if (
+            if payload is None:
+                error = "content_release_unavailable"
+            elif (
                 not target
                 or not target.enabled
                 or not target.settings_receiver_url
@@ -159,20 +223,7 @@ async def deliver_batch(config: Settings) -> int:
                         )
                     )
                     if row.attempts >= config.outbox.max_attempts:
-                        await publish_event(
-                            session,
-                            event_type="settings.delivery_failed",
-                            dedupe_key=f"settings-delivery-failed:{row.id}",
-                            resource_type="settings-delivery",
-                            resource_id=str(row.id),
-                            actor_id=None,
-                            data={
-                                "node": {"id": row.node_id},
-                                "settings": {"resource": row.payload["resource"]},
-                                "failure": {"reason": error},
-                                "admin": {"url": "/admin/settings"},
-                            },
-                        )
+                        await _fail(session, row, error)
                 await session.commit()
         return completed
     finally:

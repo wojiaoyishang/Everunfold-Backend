@@ -2,6 +2,7 @@
 
 import unicodedata
 from datetime import UTC, datetime
+from functools import lru_cache
 from uuid import UUID
 
 from sqlalchemy import or_, select
@@ -11,12 +12,13 @@ from app.core.config import Settings
 from app.modules.content.component_document import ComponentDocument
 from app.modules.content.models import Content
 from app.modules.content.repository import presentation_conditions, public_conditions
+from app.modules.maintenance.glossary_prose import prose_keys
 from app.modules.maintenance.glossary_prose import searchable_source as searchable_source
-from app.modules.maintenance.glossary_terms import alias_key, resolved_media, row_feature_media_id
+from app.modules.maintenance.glossary_terms import alias_key, row_feature_media_id
 
 from .matching import MatchRule, TextHit, evaluate_rules
 from .models import GlossaryTerm
-from .public_terms import public_item
+from .public_terms import public_item, term_media
 from .schemas import (
     ContentGlossaryMatches,
     GlossaryBlock,
@@ -87,7 +89,7 @@ async def content_matches(
     )
     if content is None or content.kind not in {"article", "shuoshuo"}:
         return ContentGlossaryMatches(content_id=content_id, revision="empty", terms=[])
-    return await article_matches(session, content, config)
+    return await article_matches(session, content, config, public=True)
 
 
 async def restricted_content_matches(
@@ -119,18 +121,27 @@ def term_hits(row: GlossaryTerm, source: str) -> list[TextHit]:
     return evaluate_rules(source, term_rules(row))
 
 
+@lru_cache(maxsize=128)
+def _public_hits(source: str, rules: tuple[MatchRule, ...]) -> tuple[TextHit, ...]:
+    # Only the pure match calculation is reusable. Visibility, term metadata, and
+    # media are checked afresh on every request, including cache hits.
+    return tuple(evaluate_rules(source, list(rules)))
+
+
 async def article_matches(
-    session: AsyncSession, content: Content, config: Settings | None
+    session: AsyncSession, content: Content, config: Settings | None, *, public: bool = False
 ) -> ContentGlossaryMatches:
     blocks = content.content
     if content.component_document is not None:
         document = ComponentDocument.model_validate(content.component_document)
         blocks = [{"content": document.text()}]
     source = searchable_source(blocks)
+    keys = prose_keys(source)
     rows = (
         await session.scalars(
             select(GlossaryTerm).where(
                 GlossaryTerm.status == "published",
+                GlossaryTerm.pattern_keys.overlap(keys),
                 or_(
                     GlossaryTerm.language == content.language,
                     GlossaryTerm.language == "*",
@@ -138,20 +149,21 @@ async def article_matches(
             )
         )
     ).all()
+    hits: list[tuple[GlossaryTerm, list[TextHit]]] = []
+    for row in rows:
+        rules = term_rules(row)
+        if public and len(source) <= 8192 and len(rules) <= 32:
+            visible = list(_public_hits(source, tuple(rules)))
+        else:
+            visible = evaluate_rules(source, rules)
+        if visible:
+            hits.append((row, visible))
     matches: list[PublicGlossaryMatch] = []
     latest = datetime(1970, 1, 1, tzinfo=UTC)
-    for row in rows:
-        visible = term_hits(row, source)
-        if not visible:
-            continue
+    resolved = await term_media(session, config, [row for row, _ in hits])
+    for row, visible in hits:
         feature_media_id = row_feature_media_id(row)
-        media = await resolved_media(
-            session,
-            config,
-            row.body,
-            strict=False,
-            feature_media_id=feature_media_id,
-        )
+        media = resolved[row.id]
         item = public_item(
             row,
             media.get(str(feature_media_id)) if feature_media_id else None,

@@ -1,14 +1,16 @@
 """Public glossary indices, term details and media projections."""
 
+import json
 from datetime import UTC, datetime
+from uuid import UUID
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app.core.config import Settings
 from app.modules.auth.service import AuthFailure
-from app.modules.content.editor_schema import EditorSettings
-from app.modules.content.editor_service import editor_media
+from app.modules.content.editor_service import available_media, media_reference_ids
 from app.modules.content.schemas import MediaURL
 from app.modules.content.seo import SeoFields
 from app.modules.maintenance.glossary_tags import tag_key
@@ -29,16 +31,28 @@ async def resolved_feature_images(
     config: Settings | None,
     rows: list[GlossaryTerm],
 ) -> dict[str, MediaURL]:
-    ids = [feature_id for row in rows if (feature_id := row_feature_media_id(row))]
-    if not ids or config is None:
-        return {}
-    return await editor_media(
-        session,
-        config,
-        "\n".join(f"site://media/{item}" for item in ids),
-        EditorSettings(),
-        strict=False,
-    )
+    ids = {feature_id for row in rows if (feature_id := row_feature_media_id(row))}
+    return await available_media(session, config, ids)
+
+
+async def term_media(
+    session: AsyncSession, config: Settings | None, rows: list[GlossaryTerm]
+) -> dict[UUID, dict[str, MediaURL]]:
+    """Resolve the union once, but only expose the references owned by each term."""
+    references: dict[UUID, set[UUID]] = {}
+    for row in rows:
+        if row.id in references:
+            continue
+        ids = media_reference_ids(json.dumps(row.body, ensure_ascii=False))
+        if feature := row_feature_media_id(row):
+            ids.add(feature)
+        references[row.id] = ids
+    all_ids = {key for ids in references.values() for key in ids}
+    available = await available_media(session, config, all_ids)
+    return {
+        term: {str(key): available[str(key)] for key in ids if str(key) in available}
+        for term, ids in references.items()
+    }
 
 
 def public_item(
@@ -66,7 +80,24 @@ async def public_index(
     *,
     tag: str | None = None,
 ) -> PublicGlossaryIndex:
-    statement = select(GlossaryTerm).where(GlossaryTerm.status == "published")
+    statement = (
+        select(GlossaryTerm)
+        .where(GlossaryTerm.status == "published")
+        .options(
+            load_only(
+                GlossaryTerm.id,
+                GlossaryTerm.language,
+                GlossaryTerm.slug,
+                GlossaryTerm.title,
+                GlossaryTerm.summary,
+                GlossaryTerm.feature_media_id,
+                GlossaryTerm.show_image_viewer,
+                GlossaryTerm.aliases,
+                GlossaryTerm.tags,
+                GlossaryTerm.updated_at,
+            )
+        )
+    )
     if language:
         statement = statement.where(
             or_(GlossaryTerm.language == language, GlossaryTerm.language == "*")

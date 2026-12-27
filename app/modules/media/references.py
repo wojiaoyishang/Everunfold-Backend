@@ -10,6 +10,7 @@ from app.modules.auth.service import AuthFailure
 from app.modules.content.collaboration.models import CollaborationDocument
 from app.modules.content.draft_models import ContentDraft, DraftBranch, DraftMerge, DraftRevision
 from app.modules.content.models import Comment, Content, SiteSettings
+from app.modules.content.publication_models import ContentRelease
 from app.modules.media.models import MediaAsset
 from app.modules.pages.models import (
     ManagedPage,
@@ -104,7 +105,10 @@ async def require_unreferenced(
                 cast(PageTemplateRevision.value, Text).contains(token)
             ),
             select(SettingsDeliveryEvent.id).where(
-                cast(SettingsDeliveryEvent.payload, Text).contains(token)
+                cast(SettingsDeliveryEvent.payload, Text).contains(token),
+            ),
+            select(ContentRelease.revision).where(
+                cast(ContentRelease.snapshot, Text).contains(token)
             ),
             select(SettingsAudit.id).where(
                 SettingsAudit.resource == "public-settings",

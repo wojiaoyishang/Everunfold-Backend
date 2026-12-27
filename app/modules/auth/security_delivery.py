@@ -11,6 +11,7 @@ from app.core.config import Settings
 from app.core.plugins.business_events import BusinessSubscribers, dispatch
 from app.modules.content.models import SiteSettings
 from app.modules.notifications.catalog import EMAIL_VERIFICATION, VERIFICATION_PURPOSES
+from app.modules.notifications.dispatcher import NotificationDispatcher
 from app.modules.notifications.email_context import (
     english,
     mail_reason,
@@ -25,7 +26,6 @@ from app.modules.notifications.render import (
     sanitize_email_html,
 )
 from app.modules.notifications.routing import EMAIL
-from app.modules.notifications.service import NotificationService
 from app.modules.settings.mail_service import MailProfile
 from app.modules.settings.mail_transport import send_notification
 
@@ -39,9 +39,9 @@ async def security_message(
     display_name: str,
     verification: tuple[str, int] | None = None,
 ) -> tuple[str, str, str]:
-    template, subject, text, html, html_enabled, _ = await NotificationService(
+    template, subject, text, html, html_enabled, _ = await NotificationDispatcher(
         session, config
-    )._template_for(event, "email", locale)
+    ).template_for(event, "email", locale)
     language = template.locale if template else locale
     site = await session.get(SiteSettings, 1)
     data = site.data if site else {}

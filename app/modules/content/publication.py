@@ -1,8 +1,10 @@
 """Publish a complete public projection and its delivery intent in the caller's transaction."""
 
 import json
+import logging
 from collections import deque
 from datetime import UTC, datetime
+from time import monotonic
 from uuid import UUID
 
 from sqlalchemy import select
@@ -16,10 +18,9 @@ from app.modules.content.draft_models import ContentDraft
 from app.modules.content.editor_schema import EditorSettings
 from app.modules.content.editor_service import editor_media, publish_taxonomies
 from app.modules.content.models import Content, SearchDocument, SiteSettings
-from app.modules.content.publication_models import ContentRelease
-from app.modules.content.publication_schemas import ContentDelivery, ContentSyncState
+from app.modules.content.publication_models import ContentRelease, receipt_index
+from app.modules.content.publication_schemas import ContentSyncState
 from app.modules.content.repository import ContentRepository, presentation_conditions
-from app.modules.content.schemas import PublicSnapshot
 from app.modules.content.service import PublicContentService
 from app.modules.content.text_preview import content_preview
 from app.modules.media.locking import lock_references
@@ -31,6 +32,8 @@ from app.modules.settings.node_registry import read_directory
 from app.modules.settings.service import SettingsService
 
 _checked_cover_releases: deque[tuple[UUID, int]] = deque(maxlen=16)
+_capacity = 8 * 1024 * 1024 - 4096
+_log = logging.getLogger(__name__)
 
 
 def cache_path(item: Content | None) -> str | None:
@@ -247,16 +250,23 @@ class ContentPublication:
     async def stage(self, *changes: CacheChange) -> ContentRelease:
         # All writers share the reference lock followed by this row lock. The snapshot and
         # immutable release are created before commit, without external network side effects.
+        started = monotonic()
         site = await SettingsService(self.session, self.config).site(locked=True)
+        locked = monotonic()
         site.content_generation += 1
         await self.session.flush()
         snapshot = await PublicContentService(ContentRepository(self.session)).snapshot()
-        if len(snapshot.model_dump_json().encode()) > 8 * 1024 * 1024 - 4096:
+        size = len(snapshot.model_dump_json().encode())
+        if size >= _capacity * 0.8:
+            _log.warning("Public snapshot nearing capacity bytes=%d limit=%d", size, _capacity)
+        if size > _capacity:
             raise AuthFailure(422, 42256, "公开内容超过当前同步容量，请调整存储方案后重试")
+        value = snapshot.model_dump(mode="json")
         release = ContentRelease(
             source_epoch=site.source_epoch,
             revision=site.content_generation,
-            snapshot=snapshot.model_dump(mode="json"),
+            snapshot=value,
+            receipt_index=receipt_index(value),
         )
         self.session.add(release)
         await self.enqueue(release)
@@ -267,29 +277,33 @@ class ContentPublication:
             release.revision,
             changes or (CacheChange("projection_changed"),),
         )
+        _log.info(
+            "Staged public content revision=%d bytes=%d lock_ms=%.1f stage_ms=%.1f",
+            release.revision,
+            size,
+            (locked - started) * 1000,
+            (monotonic() - locked) * 1000,
+        )
         return release
 
     async def enqueue(self, release: ContentRelease, *, node_id: str | None = None) -> None:
         receivers = (await read_directory(self.session, self.config)).receivers
-        for node in sorted(receivers if node_id is None else receivers & {node_id}):
-            payload = ContentDelivery(
-                node_id=node,
-                source_epoch=str(release.source_epoch),
-                revision=release.revision,
-                value=PublicSnapshot.model_validate(release.snapshot),
-            ).model_dump(mode="json")
+        nodes = sorted(receivers if node_id is None else receivers & {node_id})
+        if nodes:
             await self.session.execute(
-                insert(SettingsDeliveryEvent)
-                .values(
-                    node_id=node,
-                    source_epoch=release.source_epoch,
-                    resource="public-content",
-                    revision=release.revision,
-                    payload=payload,
-                )
-                .on_conflict_do_nothing(
+                insert(SettingsDeliveryEvent).on_conflict_do_nothing(
                     index_elements=["node_id", "source_epoch", "resource", "revision"]
-                )
+                ),
+                [
+                    {
+                        "node_id": node,
+                        "source_epoch": release.source_epoch,
+                        "resource": "public-content",
+                        "revision": release.revision,
+                        "payload": {"release_ref": True},
+                    }
+                    for node in nodes
+                ],
             )
 
     async def state(self) -> ContentSyncState:
