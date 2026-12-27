@@ -28,6 +28,7 @@ from .service import (
     source_for,
     target_access,
 )
+from .tags import TagCandidates, tag_candidates
 from .transport import REQUEST_TIMEOUT, ProviderError, generate
 
 
@@ -42,6 +43,7 @@ class Job:
     source: str
     maximum: int
     single_line: bool
+    tags: TagCandidates | None
 
 
 async def claim(db: Database, config: Settings) -> tuple[Job | None, bool]:
@@ -97,6 +99,7 @@ async def claim(db: Database, config: Settings) -> tuple[Job | None, bool]:
                 if user is None or not user.active or user.must_change_password:
                     raise AuthFailure(403, 40389, "没有使用 AI 写作助手的权限")
                 actor = Actor.browser(user)
+                tags = None
                 language, task, source, maximum, single = (
                     "en",
                     "Return OK",
@@ -117,6 +120,9 @@ async def claim(db: Database, config: Settings) -> tuple[Job | None, bool]:
                         session, config, actor, scene, row.field, row.resource_id
                     )
                     source = source_for(payload, payload.restricted or server_restricted)
+                    if row.field == "tags":
+                        tags = await tag_candidates(session, payload)
+                        source = tags.source(source)
                     maximum, task = TARGETS[scene][row.field]
                     language = payload.language
                     single = row.field in {"seo_title", "seo_share_title"}
@@ -137,6 +143,7 @@ async def claim(db: Database, config: Settings) -> tuple[Job | None, bool]:
                     source,
                     maximum,
                     single,
+                    tags,
                 )
         except AuthFailure:
             error = "access_changed"
@@ -169,7 +176,10 @@ async def deliver(config: Settings) -> dict[str, int]:
                 source=job.source,
                 maximum=job.maximum,
                 single_line=job.single_line,
+                structured=job.tags is not None,
             )
+            if job.tags is not None:
+                result = job.tags.recommendations(result).model_dump_json()
             encrypted = cipher(config, f"request:{job.id}").encrypt(result.encode()).decode()
         except ProviderError as exc:
             error = str(exc)

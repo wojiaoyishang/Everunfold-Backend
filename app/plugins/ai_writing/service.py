@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from cryptography.fernet import InvalidToken
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +33,7 @@ from .schemas import (
     AiGeneration,
     AiProviderConfiguration,
     AiProviderSummary,
+    AiTagRecommendations,
     GenerateAiText,
     SaveAiConfiguration,
     SaveAiProvider,
@@ -278,14 +280,21 @@ def request_view(config: Settings, row: AiWritingRequest) -> AiGeneration:
         raise AuthFailure(404, 40489, "生成请求已过期")
     status, error = cast(Status, row.status), row.error
     output = None
+    tags = None
     if row.output_ciphertext:
         try:
-            output = (
+            decrypted = (
                 cipher(config, f"request:{row.id}").decrypt(row.output_ciphertext.encode()).decode()
             )
+            if row.field == "tags":
+                tags = AiTagRecommendations.model_validate_json(decrypted)
+            else:
+                output = decrypted
         except (InvalidToken, UnicodeError):
             status, error = "failed", "configuration_changed"
-    return AiGeneration(id=row.id, status=status, text=output, error=error)
+        except ValidationError:
+            status, error = "failed", "invalid_output"
+    return AiGeneration(id=row.id, status=status, text=output, tags=tags, error=error)
 
 
 async def enqueue(
@@ -310,6 +319,8 @@ async def enqueue(
         source_for(payload, restricted)
     # Preserve the request fingerprint already stored for requests queued before providers existed.
     exclude = {"provider_id"} if payload.provider_id is None else set()
+    if isinstance(payload, GenerateAiText) and not payload.selected_tags:
+        exclude.add("selected_tags")
     if test and payload.expected_revision is None:
         exclude.add("expected_revision")
     fingerprint = hashlib.sha256(payload.model_dump_json(exclude=exclude).encode()).hexdigest()

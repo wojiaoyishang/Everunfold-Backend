@@ -1,24 +1,31 @@
 """AI transport and data-boundary regressions using synthetic material only."""
 
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
 import httpx2
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import select
 
-from app.core.config import load_settings
+from app.core.config import Settings, load_settings
 from app.core.database import Database
+from app.modules.auth.models import User
+from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
-from app.modules.content.models import SiteSettings
+from app.modules.content.models import Content, SiteSettings, Taxonomy, TaxonomyName
+from app.modules.maintenance.glossary_models import GlossaryTerm
 from app.modules.settings.backend_plugins import install_backend_plugins
 from app.plugins.ai_writing import transport, worker
 from app.plugins.ai_writing.safety import cipher, reviewed_text
 from app.plugins.ai_writing.schemas import GenerateAiText, SaveAiConfiguration, SaveAiProvider
-from app.plugins.ai_writing.service import source_for, store_provider
+from app.plugins.ai_writing.service import allowed_scene, source_for, store_provider
+from app.plugins.ai_writing.tags import TagCandidates
 from tests.test_accounts import AccountsTest, headers
 from tests.test_page_comments import comments as database_fixture
 
@@ -108,6 +115,19 @@ def test_provider_keys_keep_their_provider_and_origin(monkeypatch: pytest.Monkey
         store_provider(settings, insecure, None)
 
 
+async def install_writing(config: Settings) -> None:
+    database = Database(config.database.url.get_secret_value())
+    try:
+        async with database.session() as session:
+            await install_backend_plugins(session, config, commit=False)
+            site = await session.get(SiteSettings, 1)
+            assert site is not None
+            site.data = {**site.data, "extensions": {"enabled_plugins": ["core.ai-writing"]}}
+            await session.commit()
+    finally:
+        await database.close()
+
+
 def test_generation_and_connection_use_the_selected_saved_provider(
     ai_database: AccountsTest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -120,20 +140,7 @@ def test_generation_and_connection_use_the_selected_saved_provider(
         return "样例"
 
     monkeypatch.setattr(worker, "generate", record_model_call)
-
-    async def install() -> None:
-        database = Database(config.database.url.get_secret_value())
-        try:
-            async with database.session() as session:
-                await install_backend_plugins(session, config, commit=False)
-                site = await session.get(SiteSettings, 1)
-                assert site is not None
-                site.data = {**site.data, "extensions": {"enabled_plugins": ["core.ai-writing"]}}
-                await session.commit()
-        finally:
-            await database.close()
-
-    asyncio.run(install())
+    asyncio.run(install_writing(config))
     path = "/v1/plugins/core.ai-writing"
     auth = headers(client)
     first, second = str(uuid4()), str(uuid4())
@@ -233,6 +240,195 @@ def test_generation_and_connection_use_the_selected_saved_provider(
         client.get(f"{path}/generations/{request_id}").json()["data"]["error"]
         == "configuration_changed"
     )
+
+
+def test_tag_fields_validate_scene_selection_and_permissions() -> None:
+    owner = Actor(uuid4(), "writer", "作者", "user", {"content:write": "own"})
+    assert allowed_scene(owner, "content.article.edit")
+    assert not allowed_scene(owner, "glossary.edit")
+    request = GenerateAiText(
+        request_id=uuid4(),
+        scene="content.article.edit",
+        field="tags",
+        language="zh-CN",
+        title="示例",
+        selected_tags=[" Test ", "TEST", "游记"],
+    )
+    assert request.selected_tags == ["Test", "游记"]
+    invalid: tuple[dict[str, object], ...] = (
+        {"scene": "content.shuoshuo.edit"},
+        {"scene": "settings.site"},
+        {"field": "excerpt"},
+        {"selected_tags": ["甲" * 61]},
+        {"scene": "glossary.edit", "selected_tags": ["甲" * 81]},
+        {"scene": "glossary.edit", "selected_tags": ["甲"] * 21},
+    )
+    for change in invalid:
+        with pytest.raises(ValidationError):
+            GenerateAiText.model_validate(request.model_dump() | change)
+
+
+def test_tag_results_are_bounded_and_fail_closed_for_invalid_json() -> None:
+    names = [f"tag{i}" for i in range(8)]
+    known = {name: name for name in names}
+    candidates = TagCandidates(False, names, known, set(), 30)
+    raw = json.dumps(
+        {
+            "existing": names,
+            "suggested": [
+                "无" * 61,
+                "<b>文本</b>",
+                "https://test.invalid",
+                "A",
+                "a",
+                "B",
+                "C",
+                "D",
+            ],
+        }
+    )
+    result = candidates.recommendations(raw)
+    assert result.existing == names[:6] and result.suggested == ["A", "B", "C"]
+    limited = TagCandidates(False, names, known, set(), 1).recommendations(raw)
+    assert limited.existing == ["tag0"] and not limited.suggested
+    for bad in ("not json", '{"existing": ["tag0"]}', '{"existing":[],"suggested":[4]}'):
+        with pytest.raises(transport.ProviderError, match="invalid_output"):
+            candidates.recommendations(bad)
+
+
+async def seed_tags(ctx: AccountsTest) -> None:
+    database = Database(ctx.settings.database.url.get_secret_value())
+    current = datetime.now(UTC)
+    try:
+        async with database.session() as session, session.begin():
+            owner = await session.scalar(select(User.id).where(User.username == ctx.name))
+            assert owner is not None
+            popular = Taxonomy(kind="tag", name="Zebra", slug="zebra")
+            other = [Taxonomy(kind="tag", name=f"T{i:02}", slug=f"t{i}") for i in range(51)]
+            secret = Taxonomy(kind="tag", name="Hidden", slug="hidden")
+            retired = Taxonomy(kind="tag", name="Old", slug="old", retired=True)
+            for tags, visibility in [
+                ([popular, retired, *other], "public"),
+                ([popular], "public"),
+                ([secret], "password"),
+            ]:
+                session.add(
+                    Content(
+                        kind="article",
+                        title="示例",
+                        path=f"/{uuid4()}",
+                        author="作者",
+                        published_at=current,
+                        updated_at=current,
+                        visibility=visibility,
+                        taxonomies=tags,
+                    )
+                )
+            await session.flush()
+            session.add_all(
+                [
+                    TaxonomyName(kind="tag", name_key="former", taxonomy_id=popular.id),
+                    TaxonomyName(kind="tag", name_key="removed", taxonomy_id=None),
+                ]
+            )
+            for language, status, label in [
+                ("zh-CN", "published", "数据库"),
+                ("*", "published", "SQL"),
+                ("en", "published", "External"),
+                ("zh-CN", "draft", "草稿标签"),
+                ("zh-CN", "archived", "归档标签"),
+            ]:
+                session.add(
+                    GlossaryTerm(
+                        id=uuid4(),
+                        language=language,
+                        status=status,
+                        slug=uuid4().hex,
+                        title=label,
+                        summary="词条",
+                        tags=[label],
+                        created_by=owner,
+                        updated_by=owner,
+                        created_at=current,
+                        updated_at=current,
+                    )
+                )
+    finally:
+        await database.close()
+
+
+def test_tag_generation_separates_catalogs_and_preserves_reviewed_material(
+    ai_database: AccountsTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, client = ai_database.settings, ai_database.root
+    monkeypatch.setenv(config.auth.application_master_key_env, "test_" + "g" * 43)
+    asyncio.run(install_writing(config))
+    asyncio.run(seed_tags(ai_database))
+    path = "/v1/plugins/core.ai-writing"
+    auth = headers(client)
+    provider = str(uuid4())
+    configuration = {
+        "revision": client.get(f"{path}/configuration").json()["data"]["revision"],
+        "enabled": True,
+        "fields": {"content.article.edit": ["tags"], "glossary.edit": ["tags"]},
+        "default_provider_id": provider,
+        "providers": [
+            {"id": provider, "name": "示例", "model": "test", "base_url": "https://test.invalid/v1"}
+        ],
+    }
+    saved = client.put(f"{path}/configuration", json=configuration, headers=auth)
+    assert saved.status_code == 200, saved.text
+    sent: list[dict[str, Any]] = []
+
+    async def generate(**arguments: Any) -> str:
+        assert arguments["structured"]
+        sent.append(json.loads(arguments["source"]))
+        if len(sent) == 1:
+            return json.dumps(
+                {
+                    "existing": ["Former", "ZEBRA", "Fake", "T50"],
+                    "suggested": ["Hidden", "Removed", "Old", "T50", "T00", "New", "new"],
+                }
+            )
+        if len(sent) == 2:
+            return json.dumps(
+                {
+                    "existing": ["ＳＱＬ", "Zebra", "数据库"],
+                    "suggested": ["归档标签", "草稿标签", "索引", "External", "sql"],
+                }
+            )
+        return "invalid JSON"
+
+    monkeypatch.setattr(worker, "generate", generate)
+
+    def run(scene: str) -> dict[str, Any]:
+        identity = str(uuid4())
+        payload = {
+            "request_id": identity,
+            "scene": scene,
+            "field": "tags",
+            "language": "zh-CN",
+            "title": "主题",
+            "body": "私密正文",
+            "summary": "私密摘要",
+            "restricted": True,
+            "selected_tags": ["T00", "手动选择"],
+        }
+        response = client.post(f"{path}/generations", json=payload, headers=auth)
+        assert response.status_code == 200, response.text
+        assert asyncio.run(worker.deliver(config)) == {"processed": 1}
+        result = client.get(f"{path}/generations/{identity}").json()["data"]
+        assert result["text"] is None
+        assert sent[-1]["材料"] == "标题\n主题"
+        return dict(result)
+
+    article = run("content.article.edit")
+    assert article["tags"] == {"existing": ["Zebra", "T50"], "suggested": ["New"]}
+    assert sent[0]["候选标签"] == ["Zebra", *(f"T{i:02}" for i in range(1, 50))]
+    glossary = run("glossary.edit")
+    assert glossary["tags"] == {"existing": ["SQL", "数据库"], "suggested": ["索引"]}
+    assert set(sent[1]["候选标签"]) == {"SQL", "数据库"}
+    assert run("content.article.edit")["error"] == "invalid_output"
 
 
 def test_provider_network_policy_needs_explicit_approval_for_internal(

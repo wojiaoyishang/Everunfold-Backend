@@ -10,6 +10,7 @@ from pydantic import Field, field_validator, model_validator
 from app.core.schemas import PublicModel, PublicResponse
 from app.modules.content.schemas import MediaURL
 from app.modules.content.seo import SeoFields
+from app.modules.maintenance.glossary_tags import normalize_tags
 
 from app.modules.maintenance.glossary_schemas import (  # isort: skip
     GlossaryBlock as GlossaryBlock,
@@ -19,6 +20,7 @@ from app.modules.maintenance.glossary_schemas import (  # isort: skip
     GlossaryLanguage as GlossaryLanguage,
     GlossaryListItem as GlossaryListItem,
     GlossaryMatchRule as GlossaryMatchRule,
+    GlossaryRelation,
     GlossarySeo as GlossarySeo,
     GlossaryStatus as GlossaryStatus,
 )
@@ -56,12 +58,14 @@ class GlossaryUpdate(PublicModel):
 
 class GlossaryList(PublicModel):
     items: list[GlossaryListItem]
+    popular_tags: list[str] = Field(default_factory=list)
     total: int = Field(ge=0)
     page: int = Field(ge=1)
     page_size: int = Field(ge=1, le=100)
 
 
 class GlossaryQuery(PublicModel):
+    tag: str | None = Field(default=None, max_length=80)
     search: str = Field(default="", max_length=200)
     status: Literal["all", "draft", "published", "archived"] = "all"
     language: GlossaryLanguage | None = None
@@ -78,6 +82,7 @@ class PublicGlossaryTerm(PublicModel):
     feature_image: MediaURL | None = None
     show_image_viewer: bool = True
     aliases: list[str]
+    tags: list[str] = Field(default_factory=list)
     path: str
 
 
@@ -106,6 +111,9 @@ class ContentGlossaryMatches(PublicModel):
     terms: list[PublicGlossaryMatch]
 
 
+RelationReason = Literal["manual", "outgoing", "incoming", "tags"]
+
+
 class RelatedTerm(PublicModel):
     id: UUID
     slug: str
@@ -113,6 +121,8 @@ class RelatedTerm(PublicModel):
     language: str
     summary: str
     source: Literal["manual", "auto"]
+    reasons: list[RelationReason] = Field(default_factory=list)
+    shared_tags: list[str] = Field(default_factory=list)
 
 
 class TermRelations(PublicModel):
@@ -121,6 +131,14 @@ class TermRelations(PublicModel):
 
 
 class TermRelationPreview(PublicModel):
+    title: str = Field(default="", max_length=120)
+    aliases: list[str] = Field(default_factory=list, max_length=20)
+    auto_match_title: bool = True
+    match_rules: list[GlossaryMatchRule] | None = Field(default=None, max_length=30)
+    tags: list[str] | None = Field(default=None, max_length=20)
+    relations: list[GlossaryRelation] | None = Field(default=None, max_length=100)
+    _normalize_tags = field_validator("tags")(normalize_tags)
+    _normalize_aliases = field_validator("aliases")(GlossaryFields.unique_aliases)
     term_id: UUID
     language: GlossaryLanguage = "*"
     body: list[GlossaryBlock] = Field(max_length=128)

@@ -12,6 +12,7 @@ from app.core.config import Settings
 from app.modules.auth.permissions import Actor
 from app.modules.auth.service import AuthFailure
 from app.modules.content.publication import ContentPublication
+from app.modules.maintenance.glossary_tags import tag_counts, tag_key
 from app.modules.maintenance.glossary_terms import (
     checked_relations,
     detail,
@@ -89,6 +90,8 @@ async def update_term(
     row.body_markdown = ""
     row.body = body
     row.aliases = payload.fields.aliases
+    if payload.fields.tags is not None:
+        row.tags = payload.fields.tags
     row.auto_match_title = payload.fields.auto_match_title
     row.match_rules = (
         [rule.model_dump(mode="json") for rule in payload.fields.match_rules]
@@ -127,6 +130,8 @@ async def list_terms(
         conditions.append(GlossaryTerm.status == query.status)
     if query.language:
         conditions.append(GlossaryTerm.language == query.language)
+    if query.tag and tag_key(query.tag):
+        conditions.append(GlossaryTerm.tag_keys.contains([tag_key(query.tag)]))
     if query.search.strip():
         needle = f"%{query.search.strip()}%"
         conditions.append(
@@ -135,6 +140,7 @@ async def list_terms(
                 GlossaryTerm.slug.ilike(needle),
                 GlossaryTerm.summary.ilike(needle),
                 sql_cast(GlossaryTerm.aliases, String).ilike(needle),
+                sql_cast(GlossaryTerm.tags, String).ilike(needle),
             )
         )
     where = conditions or [GlossaryTerm.id.is_not(None)]
@@ -163,6 +169,7 @@ async def list_terms(
                 feature_image=features.get(row.feature_media_id) if row.feature_media_id else None,
                 show_image_viewer=row.show_image_viewer,
                 aliases=row.aliases,
+                tags=row.tags,
                 auto_match_title=row.auto_match_title,
                 match_rules=[GlossaryMatchRule.model_validate(rule) for rule in row.match_rules]
                 if row.match_rules is not None
@@ -173,6 +180,9 @@ async def list_terms(
                 published_at=row.published_at,
             )
             for row in rows
+        ],
+        popular_tags=[
+            name for name, _ in await tag_counts(session, language=query.language, limit=20)
         ],
         total=total,
         page=query.page,

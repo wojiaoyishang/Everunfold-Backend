@@ -11,6 +11,7 @@ from app.modules.content.editor_schema import EditorSettings
 from app.modules.content.editor_service import editor_media
 from app.modules.content.schemas import MediaURL
 from app.modules.content.seo import SeoFields
+from app.modules.maintenance.glossary_tags import tag_key
 from app.modules.maintenance.glossary_terms import resolved_media, row_feature_media_id, share_url
 
 from .models import GlossaryTerm
@@ -53,6 +54,7 @@ def public_item(
         feature_image=feature_image,
         show_image_viewer=row.show_image_viewer,
         aliases=row.aliases,
+        tags=row.tags,
         path=f"/glossary/{row.slug}",
     )
 
@@ -61,12 +63,16 @@ async def public_index(
     session: AsyncSession,
     language: str | None,
     config: Settings | None = None,
+    *,
+    tag: str | None = None,
 ) -> PublicGlossaryIndex:
     statement = select(GlossaryTerm).where(GlossaryTerm.status == "published")
     if language:
         statement = statement.where(
             or_(GlossaryTerm.language == language, GlossaryTerm.language == "*")
         )
+    if tag and tag_key(tag):
+        statement = statement.where(GlossaryTerm.tag_keys.contains([tag_key(tag)]))
     rows = (await session.scalars(statement.order_by(GlossaryTerm.title, GlossaryTerm.id))).all()
     features = await resolved_feature_images(session, config, list(rows))
     revision = max((row.updated_at for row in rows), default=datetime(1970, 1, 1, tzinfo=UTC))

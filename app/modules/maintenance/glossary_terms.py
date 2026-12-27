@@ -106,6 +106,7 @@ async def detail(
         feature_media_id=feature_media_id,
         show_image_viewer=row.show_image_viewer,
         aliases=row.aliases,
+        tags=row.tags,
         relations=[GlossaryRelation.model_validate(edge) for edge in row.relations],
         auto_match_title=row.auto_match_title,
         match_rules=[GlossaryMatchRule.model_validate(rule) for rule in row.match_rules]
@@ -257,6 +258,7 @@ async def create_term(
         body_markdown="",
         body=body,
         aliases=payload.fields.aliases,
+        tags=payload.fields.tags or [],
         relations=await checked_relations(
             session, payload.term_id, payload.fields, importing=importing
         ),

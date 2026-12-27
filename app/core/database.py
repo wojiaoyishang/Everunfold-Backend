@@ -6,7 +6,7 @@ from sqlalchemy.orm import DeclarativeBase
 
 from app.core.query_cache_metrics import count_cursor_execute
 
-SCHEMA_REVISION = "0074_glossary_relations"
+SCHEMA_REVISION = "0075_glossary_tags"
 
 
 class Base(DeclarativeBase):

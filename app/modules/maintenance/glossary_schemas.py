@@ -12,6 +12,7 @@ from app.modules.content.seo import SeoFields
 from app.modules.settings.languages import LanguageCode
 
 from .glossary_patterns import validate_regex
+from .glossary_tags import normalize_tags
 
 GlossaryStatus = Literal["draft", "published", "archived"]
 
@@ -73,6 +74,10 @@ class GlossaryFields(GlossarySeo):
     aliases: list[str] = Field(default_factory=list, max_length=20)
     auto_match_title: bool = True
     match_rules: list[GlossaryMatchRule] | None = Field(default=None, max_length=30)
+    tags: list[str] | None = Field(
+        default=None, max_length=20, exclude_if=lambda value: value is None
+    )
+    _normalize_tags = field_validator("tags")(normalize_tags)
     # An older client omits relations. Only an explicit [] clears the editor's choices.
     relations: list[GlossaryRelation] | None = Field(
         default=None, max_length=100, exclude_if=lambda value: value is None
@@ -148,6 +153,7 @@ class GlossaryListItem(PublicModel):
     feature_image: MediaURL | None = None
     show_image_viewer: bool = True
     aliases: list[str]
+    tags: list[str] = Field(default_factory=list)
     auto_match_title: bool
     match_rules: list[GlossaryMatchRule] | None
     status: GlossaryStatus

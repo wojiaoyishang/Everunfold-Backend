@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Connection,
     DateTime,
     ForeignKey,
     Index,
@@ -14,12 +15,17 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
+    inspect,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, Mapper, mapped_column
 
 from app.core.database import Base
+
+from .glossary_prose import pattern_keys, prose_keys, term_source
+from .glossary_tags import tag_key
 
 
 class GlossaryTerm(Base):
@@ -38,6 +44,9 @@ class GlossaryTerm(Base):
             name="match_rules",
         ),
         Index("ix_glossary_terms_public", "language", "status", "title"),
+        Index("ix_glossary_tag_keys", "tag_keys", postgresql_using="gin"),
+        Index("ix_glossary_prose_keys", "prose_keys", postgresql_using="gin"),
+        Index("ix_glossary_pattern_keys", "pattern_keys", postgresql_using="gin"),
     )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
@@ -51,6 +60,11 @@ class GlossaryTerm(Base):
     body_markdown: Mapped[str | None] = mapped_column(Text)
     body: Mapped[list[dict[str, object]]] = mapped_column(JSONB, default=list)
     aliases: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")
+    tag_keys: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")
+    prose: Mapped[str] = mapped_column(Text, deferred=True, server_default="")
+    prose_keys: Mapped[list[str]] = mapped_column(ARRAY(Text), deferred=True, server_default="{}")
+    pattern_keys: Mapped[list[str]] = mapped_column(ARRAY(Text), deferred=True, server_default="{}")
     relations: Mapped[list[dict[str, str]]] = mapped_column(
         JSONB, default=list, server_default="[]"
     )
@@ -66,6 +80,23 @@ class GlossaryTerm(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+@event.listens_for(GlossaryTerm, "before_insert")
+@event.listens_for(GlossaryTerm, "before_update")
+def index_term(mapper: Mapper[GlossaryTerm], connection: Connection, row: GlossaryTerm) -> None:
+    """Keep projections consistent in every write path, including package imports."""
+    state = inspect(row)
+    if state.pending or state.attrs.tags.history.has_changes():
+        row.tag_keys = [tag_key(tag) for tag in row.tags or []]
+    if state.pending or any(state.attrs[k].history.has_changes() for k in ("body", "summary")):
+        row.prose = term_source(row.body or [], row.summary or "")
+        row.prose_keys = prose_keys(row.prose)
+    patterns = ("title", "aliases", "auto_match_title", "match_rules")
+    if state.pending or any(state.attrs[k].history.has_changes() for k in patterns):
+        row.pattern_keys = pattern_keys(
+            row.title, row.aliases or [], row.auto_match_title is not False, row.match_rules
+        )
 
 
 class GlossaryOperation(Base):

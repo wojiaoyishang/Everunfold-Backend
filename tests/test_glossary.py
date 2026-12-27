@@ -375,6 +375,7 @@ def test_glossary_admin_and_article_scoped_public_matching(
                 "summary": "",
                 "feature_media_id": feature_id,
                 "share_image_media_id": feature_id,
+                "tags": ["  人物 ", "校园", "人物"],
                 "seo_title": "金灵的独立搜索标题",
                 "seo_max_snippet": 0,
                 "allow_indexing": False,
@@ -396,7 +397,12 @@ def test_glossary_admin_and_article_scoped_public_matching(
         },
     )
     assert create.status_code == 200, create.text
+    assert create.json()["data"]["tags"] == ["人物", "校园"]
     term_id = create.json()["data"]["id"]
+    by_tag = ctx.root.post(base + "/admin/query", headers=headers(ctx.root), json={"tag": "人物"})
+    assert by_tag.status_code == 200, by_tag.text
+    assert [item["id"] for item in by_tag.json()["data"]["items"]] == [term_id]
+    assert set(by_tag.json()["data"]["popular_tags"]) == {"人物", "校园"}
     preview = ctx.root.post(
         base + "/admin/preview",
         headers=headers(ctx.root),
@@ -432,6 +438,12 @@ def test_glossary_admin_and_article_scoped_public_matching(
     )
     assert conflict.status_code == 409
     public = ctx.client()
+    by_tag = public.get(base + "/index", params={"tag": "校园", "language": "zh-CN"})
+    assert by_tag.status_code == 200 and by_tag.json()["data"]["terms"][0]["tags"] == [
+        "人物",
+        "校园",
+    ]
+    assert public.get(base + "/index", params={"tag": "未匹配"}).json()["data"]["terms"] == []
     preview_body = {
         "term_id": str(uuid4()),
         "language": "zh-CN",

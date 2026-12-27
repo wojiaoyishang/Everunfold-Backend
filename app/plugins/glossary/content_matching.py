@@ -1,7 +1,5 @@
 """Glossary previews and article-scoped matches over visible prose."""
 
-import html
-import re
 import unicodedata
 from datetime import UTC, datetime
 from uuid import UUID
@@ -13,9 +11,8 @@ from app.core.config import Settings
 from app.modules.content.component_document import ComponentDocument
 from app.modules.content.models import Content
 from app.modules.content.repository import presentation_conditions, public_conditions
+from app.modules.maintenance.glossary_prose import searchable_source as searchable_source
 from app.modules.maintenance.glossary_terms import alias_key, resolved_media, row_feature_media_id
-from app.modules.shortcodes.prose import without_glossary_popups
-from app.modules.shortcodes.regions import without_region_markers
 
 from .matching import MatchRule, TextHit, evaluate_rules
 from .models import GlossaryTerm
@@ -80,36 +77,6 @@ def matched_texts(hits: list[TextHit]) -> list[GlossaryMatchedText]:
     ]
 
 
-CODE_FENCE = re.compile(r"```[\s\S]*?```|~~~[\s\S]*?~~~")
-HTML_NON_PROSE = re.compile(r"<(code|pre|script|style|template)\b[^>]*>.*?</\1\s*>", re.I | re.S)
-INLINE_CODE = re.compile(r"`[^`\n]+`")
-
-
-HTML_COMMENT = re.compile(r"<!--[\s\S]*?-->")
-HTML_LINK = re.compile(r"<a\b[^>]*>[\s\S]*?</a>", re.IGNORECASE)
-
-
-MARKDOWN_LINK = re.compile(r"!?\[[^\]]*\]\([^)]*\)")
-HTML_TAG = re.compile(r"<[^>]+>")
-
-
-def searchable_source(blocks: list[dict[str, object]]) -> str:
-    """Only visible prose participates; code, markup and authored links are excluded."""
-    pieces: list[str] = []
-    for block in blocks:
-        source = without_region_markers(str(block.get("content", "")))
-        source = CODE_FENCE.sub(" ", source)
-        source = INLINE_CODE.sub(" ", source)
-        source = HTML_COMMENT.sub(" ", source)
-        source = HTML_NON_PROSE.sub(" ", source)
-        source = HTML_LINK.sub(" ", source)
-        source = MARKDOWN_LINK.sub(" ", source)
-        source = without_glossary_popups(source)
-        source = HTML_TAG.sub(" ", source)
-        pieces.append(html.unescape(source))
-    return unicodedata.normalize("NFKC", "\n".join(pieces))
-
-
 async def content_matches(
     session: AsyncSession,
     content_id: UUID,
@@ -137,8 +104,8 @@ async def restricted_content_matches(
     return await article_matches(session, content, config)
 
 
-def term_hits(row: GlossaryTerm, source: str) -> list[TextHit]:
-    rules = configured_rules(
+def term_rules(row: GlossaryTerm) -> list[MatchRule]:
+    return configured_rules(
         row.title,
         row.aliases,
         row.auto_match_title,
@@ -146,7 +113,10 @@ def term_hits(row: GlossaryTerm, source: str) -> list[TextHit]:
         if row.match_rules is not None
         else None,
     )
-    return evaluate_rules(source, rules)
+
+
+def term_hits(row: GlossaryTerm, source: str) -> list[TextHit]:
+    return evaluate_rules(source, term_rules(row))
 
 
 async def article_matches(

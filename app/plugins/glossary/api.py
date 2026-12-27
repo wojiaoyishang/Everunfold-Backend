@@ -46,8 +46,11 @@ write_admin = APIRouter()
 async def index(
     ctx: PluginRequest,
     language: str | None = Query(default=None, max_length=32),
+    tag: str | None = Query(default=None, max_length=80),
 ) -> JSONResponseSuccess:
-    return JSONResponseSuccess(data=await public_index(ctx.session, language, ctx.runtime.settings))
+    return JSONResponseSuccess(
+        data=await public_index(ctx.session, language, ctx.runtime.settings, tag=tag)
+    )
 
 
 @public.get("/terms/{slug}", response_model=PublicResponse[PublicGlossaryDetail])
