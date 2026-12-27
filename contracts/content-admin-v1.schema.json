@@ -2075,6 +2075,14 @@
           ],
           "default": null,
           "title": "Expected Seq"
+        },
+        "add_tags": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Add Tags",
+          "type": "array"
         }
       },
       "required": [
@@ -3043,6 +3051,14 @@
           "maxLength": 500,
           "title": "Description",
           "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Tags",
+          "type": "array"
         },
         "component_css_override": {
           "default": "",
@@ -4852,7 +4868,7 @@
   "title": "ContentAdminContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.32.0",
+  "x-everunfold-contract-version": "1.33.0",
   "x-everunfold-content-types": [
     {
       "id": "article",

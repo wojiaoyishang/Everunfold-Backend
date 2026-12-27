@@ -1,5 +1,115 @@
 {
   "$defs": {
+    "ArticlePreview": {
+      "additionalProperties": false,
+      "properties": {
+        "term_id": {
+          "format": "uuid",
+          "title": "Term Id",
+          "type": "string"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "const": "*",
+              "type": "string"
+            },
+            {
+              "maxLength": 32,
+              "minLength": 2,
+              "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$",
+              "type": "string"
+            }
+          ],
+          "default": "*",
+          "title": "Language"
+        },
+        "slug": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Slug",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Title",
+          "type": "string"
+        },
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Aliases",
+          "type": "array"
+        },
+        "auto_match_title": {
+          "default": true,
+          "title": "Auto Match Title",
+          "type": "boolean"
+        },
+        "match_rules": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/GlossaryMatchRule"
+              },
+              "maxItems": 30,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match Rules"
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tags"
+        },
+        "article_relations": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/GlossaryRelation"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Article Relations"
+        },
+        "search": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Search",
+          "type": "string"
+        }
+      },
+      "required": [
+        "term_id"
+      ],
+      "title": "ArticlePreview",
+      "type": "object"
+    },
     "ContentGlossaryMatches": {
       "additionalProperties": false,
       "properties": {
@@ -358,6 +468,13 @@
           "title": "Relations",
           "type": "array"
         },
+        "article_relations": {
+          "items": {
+            "$ref": "#/$defs/GlossaryRelation"
+          },
+          "title": "Article Relations",
+          "type": "array"
+        },
         "share_image_url": {
           "anyOf": [
             {
@@ -629,6 +746,22 @@
           ],
           "default": null,
           "title": "Relations"
+        },
+        "article_relations": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/GlossaryRelation"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Article Relations"
         },
         "status": {
           "default": "draft",
@@ -2167,6 +2300,34 @@
       "title": "PublicResponse[PublicGlossaryIndex]",
       "type": "object"
     },
+    "PublicResponse_TermArticles_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/TermArticles"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[TermArticles]",
+      "type": "object"
+    },
     "PublicResponse_TermRelations_": {
       "additionalProperties": false,
       "properties": {
@@ -2193,6 +2354,58 @@
         "data"
       ],
       "title": "PublicResponse[TermRelations]",
+      "type": "object"
+    },
+    "RelatedArticle": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "language": {
+          "title": "Language",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "enum": [
+              "manual",
+              "link",
+              "mention",
+              "tags"
+            ],
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "shared_tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Shared Tags",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "path",
+        "language",
+        "reasons",
+        "shared_tags"
+      ],
+      "title": "RelatedArticle",
       "type": "object"
     },
     "RelatedTerm": {
@@ -2257,6 +2470,45 @@
         "source"
       ],
       "title": "RelatedTerm",
+      "type": "object"
+    },
+    "TermArticles": {
+      "additionalProperties": false,
+      "properties": {
+        "term_id": {
+          "format": "uuid",
+          "title": "Term Id",
+          "type": "string"
+        },
+        "articles": {
+          "items": {
+            "$ref": "#/$defs/RelatedArticle"
+          },
+          "title": "Articles",
+          "type": "array"
+        },
+        "excluded": {
+          "items": {
+            "$ref": "#/$defs/RelatedArticle"
+          },
+          "title": "Excluded",
+          "type": "array"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/RelatedArticle"
+          },
+          "title": "Candidates",
+          "type": "array"
+        }
+      },
+      "required": [
+        "term_id",
+        "articles",
+        "excluded",
+        "candidates"
+      ],
+      "title": "TermArticles",
       "type": "object"
     },
     "TermRelationPreview": {
@@ -2413,6 +2665,12 @@
     "relation_preview": {
       "$ref": "#/$defs/TermRelationPreview"
     },
+    "articles": {
+      "$ref": "#/$defs/PublicResponse_TermArticles_"
+    },
+    "article_preview": {
+      "$ref": "#/$defs/ArticlePreview"
+    },
     "preview_input": {
       "$ref": "#/$defs/GlossaryMatchPreviewInput"
     },
@@ -2462,6 +2720,8 @@
     "content_matches",
     "relations",
     "relation_preview",
+    "articles",
+    "article_preview",
     "preview_input",
     "preview_output",
     "query",
@@ -2480,7 +2740,7 @@
   "title": "GlossaryContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "3.12.0",
+  "x-everunfold-contract-version": "3.13.0",
   "x-everunfold-operations": [
     {
       "name": "readGlossaryIndex",
@@ -2505,6 +2765,21 @@
       "response": "relations",
       "csrf": false,
       "credentials": "omit"
+    },
+    {
+      "name": "readRelatedGlossaryArticles",
+      "path": "/v1/plugins/everunfold.glossary/articles-for-term/{term_id}",
+      "method": "GET",
+      "response": "articles",
+      "csrf": false,
+      "credentials": "omit"
+    },
+    {
+      "name": "previewGlossaryArticles",
+      "path": "/v1/plugins/everunfold.glossary/admin/articles/preview",
+      "method": "POST",
+      "input": "article_preview",
+      "response": "articles"
     },
     {
       "name": "previewGlossaryRelations",

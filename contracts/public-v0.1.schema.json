@@ -1077,6 +1077,14 @@
           "title": "Description",
           "type": "string"
         },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Tags",
+          "type": "array"
+        },
         "component_css_override": {
           "default": "",
           "maxLength": 16000,
@@ -1584,5 +1592,5 @@
       "type": "object"
     }
   },
-  "x-everunfold-contract-version": "0.23.0"
+  "x-everunfold-contract-version": "0.24.0"
 }

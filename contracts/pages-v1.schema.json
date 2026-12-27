@@ -875,6 +875,14 @@
           "title": "Description",
           "type": "string"
         },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Tags",
+          "type": "array"
+        },
         "component_css_override": {
           "default": "",
           "maxLength": 16000,
@@ -1695,6 +1703,14 @@
           "title": "Description",
           "type": "string"
         },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Tags",
+          "type": "array"
+        },
         "component_css_override": {
           "default": "",
           "maxLength": 16000,
@@ -2099,6 +2115,14 @@
           "maxLength": 500,
           "title": "Description",
           "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Tags",
+          "type": "array"
         },
         "component_css_override": {
           "default": "",
@@ -3109,7 +3133,7 @@
   "title": "PagesContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.17.0",
+  "x-everunfold-contract-version": "1.18.0",
   "x-everunfold-operations": [
     {
       "name": "setPageEnabled",
