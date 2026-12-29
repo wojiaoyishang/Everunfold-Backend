@@ -273,6 +273,19 @@
     "ManagedPageItem": {
       "additionalProperties": false,
       "properties": {
+        "workflow_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow Id"
+        },
         "media_urls": {
           "additionalProperties": {
             "$ref": "#/$defs/MediaURL"
@@ -3133,7 +3146,7 @@
   "title": "PagesContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.18.0",
+  "x-everunfold-contract-version": "1.19.0",
   "x-everunfold-operations": [
     {
       "name": "setPageEnabled",

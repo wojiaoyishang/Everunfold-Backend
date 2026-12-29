@@ -1375,6 +1375,19 @@
           "default": null,
           "title": "Translation Group Id"
         },
+        "workflow_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow Id"
+        },
         "component_document": {
           "anyOf": [
             {
@@ -3533,6 +3546,34 @@
       "title": "PublicResponse[PublicationReceipts]",
       "type": "object"
     },
+    "PublicResponse_PublicationWorkflow_": {
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "default": true,
+          "title": "Success",
+          "type": "boolean"
+        },
+        "code": {
+          "default": 200,
+          "title": "Code",
+          "type": "integer"
+        },
+        "msg": {
+          "default": "请求成功",
+          "title": "Msg",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/PublicationWorkflow"
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "title": "PublicResponse[PublicationWorkflow]",
+      "type": "object"
+    },
     "PublicResponse_TaxonomyCatalog_": {
       "additionalProperties": false,
       "properties": {
@@ -3850,6 +3891,47 @@
         "items"
       ],
       "title": "PublicationReceipts",
+      "type": "object"
+    },
+    "PublicationWorkflow": {
+      "additionalProperties": false,
+      "properties": {
+        "workflow_id": {
+          "format": "uuid",
+          "title": "Workflow Id",
+          "type": "string"
+        },
+        "revision": {
+          "title": "Revision",
+          "type": "integer"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/ContentCacheNode"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/WorkflowStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "can_retry": {
+          "title": "Can Retry",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "workflow_id",
+        "revision",
+        "nodes",
+        "steps",
+        "can_retry"
+      ],
+      "title": "PublicationWorkflow",
       "type": "object"
     },
     "SiteDTO": {
@@ -4730,6 +4812,105 @@
       ],
       "title": "TranslationMutation",
       "type": "object"
+    },
+    "WorkflowQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "article",
+            "shuoshuo",
+            "page",
+            "glossary"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "workflow_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow Id"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "title": "WorkflowQuery",
+      "type": "object"
+    },
+    "WorkflowStep": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "waiting",
+            "running",
+            "retrying",
+            "failed",
+            "delivered",
+            "skipped"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "completed": {
+          "title": "Completed",
+          "type": "integer"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "status",
+        "message",
+        "completed",
+        "total"
+      ],
+      "title": "WorkflowStep",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -4806,6 +4987,12 @@
     "cache_state": {
       "$ref": "#/$defs/PublicResponse_ContentCacheState_"
     },
+    "workflow_query": {
+      "$ref": "#/$defs/WorkflowQuery"
+    },
+    "workflow": {
+      "$ref": "#/$defs/PublicResponse_PublicationWorkflow_"
+    },
     "receipt_query": {
       "$ref": "#/$defs/PublicationReceiptQuery"
     },
@@ -4856,6 +5043,8 @@
     "cache_target",
     "cache_command",
     "cache_state",
+    "workflow_query",
+    "workflow",
     "receipt_query",
     "receipts",
     "delivery",
@@ -4868,7 +5057,7 @@
   "title": "ContentAdminContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "1.33.0",
+  "x-everunfold-contract-version": "1.34.0",
   "x-everunfold-content-types": [
     {
       "id": "article",
@@ -5000,6 +5189,20 @@
       "method": "POST",
       "input": "query",
       "response": "catalog"
+    },
+    {
+      "name": "readPublicationWorkflow",
+      "path": "/v1/admin/content/publication/workflow",
+      "method": "POST",
+      "input": "workflow_query",
+      "response": "workflow"
+    },
+    {
+      "name": "retryPublicationStep",
+      "path": "/v1/admin/content/publication/retry",
+      "method": "POST",
+      "input": "workflow_query",
+      "response": "workflow"
     },
     {
       "name": "readPublicationReceipts",

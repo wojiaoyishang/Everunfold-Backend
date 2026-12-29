@@ -454,6 +454,19 @@
           ],
           "title": "Published At"
         },
+        "workflow_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Workflow Id"
+        },
         "body": {
           "items": {
             "$ref": "#/$defs/GlossaryBlock"
@@ -2740,7 +2753,7 @@
   "title": "GlossaryContract",
   "type": "object",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "x-everunfold-contract-version": "3.13.0",
+  "x-everunfold-contract-version": "3.14.0",
   "x-everunfold-operations": [
     {
       "name": "readGlossaryIndex",
