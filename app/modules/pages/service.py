@@ -214,6 +214,7 @@ class PagesService:
         template = None
         new_group = None
         creating = row is None
+        previous_path = row.published["path"] if row and row.published else None
         was_public = row is not None and row.published is not None
         if row is None:
             if payload.expected_revision:
@@ -338,7 +339,20 @@ class PagesService:
                 else None
             )
             await self.session.flush()
-            await ContentPublication(self.session, self.config).stage(CacheChange("page_changed"))
+            await ContentPublication(self.session, self.config).stage(
+                CacheChange(
+                    "content_withdrawn" if previous_path and not row.published else "page_changed",
+                    row.id,
+                    tuple(
+                        path
+                        for path in (
+                            previous_path,
+                            row.published["path"] if row.published else None,
+                        )
+                        if path
+                    ),
+                )
+            )
         record_page_version(self.session, row, actor, "apply" if payload.apply else "save")
         self.session.add(
             SettingsAudit(
@@ -349,6 +363,7 @@ class PagesService:
             )
         )
         result = await self.item(row)
+        result.workflow_id = self.session.info.get("publication_ids", {}).get(row.id)
         await self.accounts.operations.remember(
             payload.operation_id,
             actor.id,
@@ -423,6 +438,7 @@ class PagesService:
             )
         )
         result = await self.item(row)
+        result.workflow_id = self.session.info.get("publication_ids", {}).get(row.id)
         await self.accounts.operations.remember(
             payload.operation_id, actor.id, operation, fingerprint, result.model_dump(mode="json")
         )
@@ -515,6 +531,7 @@ class PagesService:
             if row.source == "registered" and not available:
                 raise AuthFailure(409, 40998, "前端页面注册缺失或节点版本不一致")
             await self.validate_path(value.path, row.id)
+        previous_path = row.published["path"] if row.published else None
         was_public = row.published is not None
         row.revision += 1
         row.updated_at = datetime.now(UTC)
@@ -530,7 +547,17 @@ class PagesService:
             else None
         )
         await self.session.flush()
-        await ContentPublication(self.session, self.config).stage(CacheChange("page_changed"))
+        await ContentPublication(self.session, self.config).stage(
+            CacheChange(
+                "content_withdrawn" if previous_path and not row.published else "page_changed",
+                row.id,
+                tuple(
+                    path
+                    for path in (previous_path, row.published["path"] if row.published else None)
+                    if path
+                ),
+            )
+        )
         record_page_version(self.session, row, actor, "enable" if payload.enabled else "disable")
         self.session.add(
             SettingsAudit(
@@ -541,6 +568,7 @@ class PagesService:
             )
         )
         result = await self.item(row)
+        result.workflow_id = self.session.info.get("publication_ids", {}).get(row.id)
         await self.accounts.operations.remember(
             payload.operation_id,
             actor.id,
@@ -576,6 +604,7 @@ class PagesService:
             raise AuthFailure(403, 40364, "没有执行此操作的权限")
         if payload.restore:
             await self.validate_path(row.data["path"], row.id)
+        previous_path = row.published["path"] if row.published else None
         row.deleted_at = None if payload.restore else datetime.now(UTC)
         row.data = {**row.data, "enabled": False}
         row.published = None
@@ -583,7 +612,17 @@ class PagesService:
         row.updated_at = datetime.now(UTC)
         await promote_original(self.session, row)
         await self.session.flush()
-        await ContentPublication(self.session, self.config).stage(CacheChange("page_changed"))
+        await ContentPublication(self.session, self.config).stage(
+            CacheChange(
+                "content_withdrawn" if previous_path and not row.published else "page_changed",
+                row.id,
+                tuple(
+                    path
+                    for path in (previous_path, row.published["path"] if row.published else None)
+                    if path
+                ),
+            )
+        )
         record_page_version(self.session, row, actor, "restore" if payload.restore else "remove")
         self.session.add(
             SettingsAudit(
@@ -594,6 +633,7 @@ class PagesService:
             )
         )
         result = await self.item(row)
+        result.workflow_id = self.session.info.get("publication_ids", {}).get(row.id)
         await self.accounts.operations.remember(
             payload.operation_id, actor.id, "page_remove", payload, result.model_dump(mode="json")
         )

@@ -93,6 +93,7 @@ class CacheEventDelivery(Base):
             postgresql_where=text("status = 'pending'"),
         ),
     )
+    progress: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cache_events.id"), primary_key=True)
     plugin_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     status: Mapped[str] = mapped_column(String(16), default="pending")

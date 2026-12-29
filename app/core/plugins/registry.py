@@ -245,6 +245,9 @@ class PluginRegistry:
         self.router = APIRouter()
         self.routes = RouteRegistry(self)
         self.notifications = NotificationRegistry(self)
+        from app.core.plugins.publication import PublicationRegistry
+
+        self.publication = PublicationRegistry(self.check_open)
         self.cache_events = CacheEventRegistry(self)
         self.business_events = BusinessEventRegistry(self)
         self.media_events = MediaEventRegistry(self)

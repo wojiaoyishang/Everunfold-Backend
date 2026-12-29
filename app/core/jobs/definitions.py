@@ -78,7 +78,7 @@ BUILTINS = (
         "core.cache-events",
         "缓存事件投递",
         "app.modules.settings.cache_events:deliver_cache_events",
-        interval=10,
+        interval=2,
         enabled=True,
     ),
     TaskDefinition(

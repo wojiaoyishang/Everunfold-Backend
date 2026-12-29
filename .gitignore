@@ -50,6 +50,7 @@ Thumbs.db
 !/app/plugins/business_observability/
 !/app/plugins/captcha_google/
 !/app/plugins/captcha_turnstile/
+!/app/plugins/cloudflare_cache/
 !/app/plugins/example_cards/
 !/app/plugins/git_blog_sync/
 !/app/plugins/glossary/

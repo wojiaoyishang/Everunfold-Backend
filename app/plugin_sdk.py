@@ -15,6 +15,7 @@ from app.core.plugins.media_uploads import (
     UploadStepResult,
     UploadStepStart,
 )
+from app.core.plugins.publication import PublicationContext, PublicationFailure
 from app.core.plugins.registry import PluginRegistry
 from app.core.plugins.route_runtime import PluginRequest, PluginRequestContext
 from app.core.responses import JSONResponseFail, JSONResponseSuccess
@@ -73,6 +74,8 @@ __all__ = [
     "UploadStepStart",
     "CaptchaProvider",
     "Plugin",
+    "PublicationContext",
+    "PublicationFailure",
     "PluginRegistry",
     "PluginRuntime",
     "ShortcodeParameter",

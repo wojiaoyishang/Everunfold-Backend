@@ -114,6 +114,10 @@ def route_permission(path: str, method: str, body: dict[str, object]) -> tuple[s
         "/v1/admin/comments/reply",
     }:
         return "comments:moderate", False
+    if path == "/v1/admin/content/publication/workflow":
+        return "workspace:read", True
+    if path == "/v1/admin/content/publication/retry":
+        return "settings:write", False
     if path.startswith("/v1/admin/content/"):
         action = path.removeprefix("/v1/admin/content/")
         if action in {

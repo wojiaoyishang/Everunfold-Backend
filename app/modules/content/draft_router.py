@@ -12,6 +12,8 @@ from app.modules.content.cache_schemas import (
     ContentCacheTarget,
     PublicationReceiptQuery,
     PublicationReceipts,
+    PublicationWorkflow,
+    WorkflowQuery,
 )
 from app.modules.content.cache_service import ContentCache, publication_receipts
 from app.modules.content.draft_repository import DraftRepository
@@ -167,6 +169,26 @@ async def cancel_schedule(payload: DraftMutation, ctx: Authorized) -> JSONRespon
 async def publication(ctx: Authorized) -> JSONResponseSuccess:
     return JSONResponseSuccess(
         data=await ContentPublication(ctx.service.session, ctx.service.config).state()
+    )
+
+
+@router.post("/publication/workflow", response_model=PublicResponse[PublicationWorkflow])
+async def workflow(payload: WorkflowQuery, ctx: Authorized) -> JSONResponseSuccess:
+    from app.modules.content.workflow import publication_workflow
+
+    return JSONResponseSuccess(
+        data=await publication_workflow(ctx.service, ctx.actor, payload),
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@router.post("/publication/retry", response_model=PublicResponse[PublicationWorkflow])
+async def retry_step(payload: WorkflowQuery, ctx: Authorized) -> JSONResponseSuccess:
+    from app.modules.content.workflow import publication_workflow
+
+    return JSONResponseSuccess(
+        data=await publication_workflow(ctx.service, ctx.actor, payload, retry=True),
+        headers={"Cache-Control": "private, no-store"},
     )
 
 

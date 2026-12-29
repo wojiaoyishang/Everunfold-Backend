@@ -314,6 +314,7 @@ class DraftService:
             if change is not None:
                 await publication.stage(change)
         result = detail(row)
+        result.workflow_id = self.session.info.get("publication_ids", {}).get(row.id)
         result.media_urls = await editor_media(
             self.session, self.config, media_sources(row), result.settings, strict=False
         )

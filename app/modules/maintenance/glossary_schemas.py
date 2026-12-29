@@ -170,6 +170,7 @@ class GlossaryListItem(PublicModel):
 
 
 class GlossaryDetail(GlossaryListItem, GlossarySeo):
+    workflow_id: UUID | None = Field(default=None, exclude_if=lambda v: v is None)
     body: list[GlossaryBlock]
     relations: list[GlossaryRelation] = Field(
         default_factory=list, exclude_if=lambda value: not value

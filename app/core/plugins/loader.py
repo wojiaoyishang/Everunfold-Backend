@@ -18,6 +18,7 @@ from app.core.plugins.definition import Plugin, PluginRuntime
 from app.core.plugins.general_settings import GeneralSettings
 from app.core.plugins.media_events import MediaEventHandler
 from app.core.plugins.media_uploads import MediaUploadStep
+from app.core.plugins.publication import PublicationStep
 from app.core.plugins.registry import PluginRegistry
 from app.core.plugins.routes import RouteContribution
 from app.modules.captcha.providers import CaptchaProvider
@@ -39,6 +40,7 @@ class LoadedPlugin:
     captcha: tuple[CaptchaProvider, ...] = ()
     notifications: tuple[NotificationPlatform, ...] = ()
     locales: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    publication: Mapping[str, PublicationStep] = field(default_factory=dict)
     cache_event_handler: CacheEventHandler | None = None
     notification_events: tuple[NotificationEventDefinition, ...] = ()
     business_handler: BusinessHandler | None = None
@@ -72,6 +74,11 @@ class PluginCatalog:
             {
                 "info": item.info.model_dump(mode="json"),
                 "shortcodes": [code.model_dump(mode="json") for code in item.shortcodes],
+                **(
+                    {"publication": {phase: step.title for phase, step in item.publication.items()}}
+                    if item.publication
+                    else {}
+                ),
                 **({"cache_events": "cache-event-1"} if item.cache_event_handler else {}),
             }
             for item in self.plugins
@@ -187,6 +194,7 @@ def register_plugin(plugin: Plugin, metadata: BackendPluginInfo) -> LoadedPlugin
                 for locale, messages in registry.locales._items.items()
             }
         ),
+        publication=MappingProxyType(registry.publication.steps.copy()),
         cache_event_handler=registry.cache_events.handler,
         notification_events=tuple(registry.notifications.events),
         business_handler=registry.business_events.handler,

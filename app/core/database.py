@@ -6,7 +6,7 @@ from sqlalchemy.orm import DeclarativeBase
 
 from app.core.query_cache_metrics import count_cursor_execute
 
-SCHEMA_REVISION = "0077_delivery_index"
+SCHEMA_REVISION = "0078_publication_hooks"
 
 
 class Base(DeclarativeBase):

@@ -221,7 +221,12 @@ class ContentPublication:
         return (
             CacheChange(
                 "content_withdrawn"
-                if previous_path and settings.visibility not in {"public", "password"}
+                if previous_path
+                and (
+                    settings.visibility != "public"
+                    or captcha_required
+                    or (settings.opens_at and settings.opens_at > now)
+                )
                 else "content_updated"
                 if previous_path
                 else "content_published",
@@ -229,7 +234,7 @@ class ContentPublication:
                 paths,
             )
             if paths
-            else CacheChange("projection_changed")
+            else CacheChange("projection_changed", draft.id)
         )
 
     async def withdraw(self, draft: ContentDraft) -> CacheChange | None:
@@ -244,7 +249,7 @@ class ContentPublication:
         return (
             CacheChange("content_withdrawn", draft.id, (previous_path,))
             if previous_path
-            else CacheChange("projection_changed")
+            else CacheChange("projection_changed", draft.id)
         )
 
     async def stage(self, *changes: CacheChange) -> ContentRelease:

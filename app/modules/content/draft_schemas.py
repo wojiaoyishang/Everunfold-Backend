@@ -14,6 +14,8 @@ from app.modules.content.cache_schemas import (
     ContentCacheTarget,
     PublicationReceiptQuery,
     PublicationReceipts,
+    PublicationWorkflow,
+    WorkflowQuery,
 )
 from app.modules.content.component_document import ComponentDocument, ContentEditMode
 from app.modules.content.editor_schema import EditorCatalog, EditorSettings, EditorTermCreate
@@ -151,6 +153,7 @@ class DraftSummary(PublicModel):
 
 
 class DraftDetail(DraftSummary):
+    workflow_id: UUID | None = Field(default=None, exclude_if=lambda v: v is None)
     component_document: ComponentDocument | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
@@ -258,6 +261,8 @@ class ContentAdminContract(PublicModel):
     cache_target: ContentCacheTarget
     cache_command: ContentCacheCommand
     cache_state: PublicResponse[ContentCacheState]
+    workflow_query: WorkflowQuery
+    workflow: PublicResponse[PublicationWorkflow]
     receipt_query: PublicationReceiptQuery
     receipts: PublicResponse[PublicationReceipts]
     delivery: ContentDelivery

@@ -223,6 +223,7 @@ class PageTranslationCatalog(PublicModel):
 
 
 class ManagedPageItem(PublicModel):
+    workflow_id: UUID | None = Field(default=None, exclude_if=lambda v: v is None)
     media_urls: dict[str, MediaURL] = Field(default_factory=dict, exclude_if=lambda v: not v)
     id: UUID
     source: Literal["custom", "registered"]

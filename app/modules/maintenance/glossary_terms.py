@@ -194,7 +194,9 @@ async def replay_operation(
     row = await session.get(GlossaryTerm, operation.term_id)
     if row is None:
         raise AuthFailure(409, 40937, "原操作对应的词条已不存在")
-    return await detail(session, row, config)
+    result = await detail(session, row, config)
+    result.workflow_id = session.info.get("publication_ids", {}).get(row.id)
+    return result
 
 
 async def checked_relations(
@@ -314,5 +316,7 @@ async def create_term(
     )
     await session.flush()
     if config and row.status == "published":
-        await ContentPublication(session, config).stage(CacheChange("projection_changed", row.id))
+        await ContentPublication(session, config).stage(
+            CacheChange("projection_changed", row.id, (f"/glossary/{row.slug}",))
+        )
     return await detail(session, row, config)

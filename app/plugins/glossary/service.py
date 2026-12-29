@@ -77,6 +77,7 @@ async def update_term(
         share_image_media_id=payload.fields.share_image_media_id,
     )
     now = datetime.now(UTC)
+    previous_slug = row.slug
     previous_status = row.status
     row.relations = await checked_relations(
         session, term_id, payload.fields, previous=row.relations
@@ -120,8 +121,23 @@ async def update_term(
     )
     await session.flush()
     if config and "published" in {previous_status, row.status}:
-        await ContentPublication(session, config).stage(CacheChange("projection_changed", row.id))
-    return await detail(session, row, config)
+        await ContentPublication(session, config).stage(
+            CacheChange(
+                "content_withdrawn" if row.status != "published" else "projection_changed",
+                row.id,
+                tuple(
+                    f"/glossary/{slug}"
+                    for slug in (
+                        previous_slug if previous_status == "published" else None,
+                        row.slug if row.status == "published" else None,
+                    )
+                    if slug
+                ),
+            )
+        )
+    result = await detail(session, row, config)
+    result.workflow_id = session.info.get("publication_ids", {}).get(row.id)
+    return result
 
 
 async def list_terms(

@@ -44,6 +44,30 @@ class ContentCacheState(PublicModel):
     nodes: list[ContentCacheNode]
 
 
+class WorkflowQuery(PublicModel):
+    id: UUID
+    kind: Literal["article", "shuoshuo", "page", "glossary"]
+    workflow_id: UUID | None = None
+    step: str | None = Field(default=None, max_length=128)
+
+
+class WorkflowStep(PublicModel):
+    id: str
+    title: str
+    status: Literal["waiting", "running", "retrying", "failed", "delivered", "skipped"]
+    message: str
+    completed: int
+    total: int
+
+
+class PublicationWorkflow(PublicModel):
+    workflow_id: UUID
+    revision: int
+    nodes: list[ContentCacheNode]
+    steps: list[WorkflowStep]
+    can_retry: bool
+
+
 class PublicationReceiptQuery(PublicModel):
     ids: list[UUID] = Field(min_length=1, max_length=50)
 
