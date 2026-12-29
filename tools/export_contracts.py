@@ -12,7 +12,7 @@ from app.core.plugins.route_runtime import managed_router
 from app.entrypoints.api import create_app
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-CONTRACT_VERSION = "0.1.22"
+CONTRACT_VERSION = "0.1.23"
 # Only these bundled plugins are part of the public contract. Never import local extensions.
 PUBLIC_PLUGIN_FOLDERS = (
     "ai_writing",

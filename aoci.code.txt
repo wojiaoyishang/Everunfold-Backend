@@ -888,7 +888,7 @@ render.py[XV6S]: F:把手册 JSON 步骤、分支和并列泳道确定性渲染�
 
 ===/<repository>/docs/handoff/===
 AGENTS.md[SG7T]: F:保留跨仓协作的接手顺序、既有决定与检查及交付边界 | R:code:AGENTS.md,code:docs/development/protocol.md,code:docs/architecture/constraints.md | A:- | S:以后端根规则作为执行入口，前端内容是协作约束而非仓库所有权；历史资料不新增远程推送或迁移授权
-STATUS.md[SG6L]: F:交接发布钩子、缓存清理、数据库升级及既有功能验证 | R:code:docs/handoff/optimization-todo.md,code:docs/decisions/0209-release-references.md | A:- | S:默认测试与隔离验证覆盖有重叠，回执性能数字仅衡量比对步骤。
+STATUS.md[SG6L]: F:交接发布钩子、缓存诊断与手动清理的验证和部署 | R:code:docs/handoff/optimization-todo.md,code:docs/decisions/0209-release-references.md | A:- | S:默认测试与隔离验证覆盖有重叠，回执性能数字仅衡量比对步骤。
 accounts-verification.md[SI7T]: F:记录账号、头像、授权与应用密钥的隔离数据库和浏览器验收 | R:code:docs/development/accounts.md,code:docs/development/api-key-applications.md | A:- | S:已执行双进程等临场场景不代表全浏览器和容量矩阵；身份、会话与凭据不得由公开页面缓存提供
 admin-cloud-manual-verification.md[SQ6T]: F:记录后台标签词云、菜单与手动 Worker 排队的专项验收 | R:code:docs/decisions/0094-manual-worker-dispatch.md,code:docs/development/runtime-tasks.md | A:- | S:词数按包围盒实际放置而非固定命中，任务只限登记且启用的有限周期项；最终局部改样式未重跑全构建
 admin-glossary-menu-verification.md[SI5T]: F:记录后台术语菜单可见性修复与权限及注册回归 | R:code:docs/development/glossary.md,code:app/plugins/glossary/api.py | A:- | S:目录入口可见性属于 UI，不替代插件 API 的现有授权
@@ -961,7 +961,7 @@ notification-html-template-verification.md[SM7T]: F:记录邮件 HTML 模板编�
 notification-policy-user-picker-verification.md[SI6T]: F:记录通知策略中的账号选择器、手工降级和管理员导航检查 | R:code:docs/decisions/0118-account-user-picker-and-policy-navigation.md | A:- | S:仅保存稳定账号 ID，通知权限不会扩展账号目录读取权限
 notifications-verification.md[SM7T]: F:记录首版通知投递、站内收件、模板与过期租约验证 | R:code:docs/development/notifications.md,code:app/modules/notifications/service.py | A:- | S:外部副作用由 Worker 执行，未知结果不盲重发；缺目标作抑制，不当成成功
 operations-search-verification.md[SB7T]: F:记录评论审核、独立工作台、SEO 与订阅首期多进程验收 | R:code:docs/development/operations-and-search.md,code:docs/decisions/0088-operations-workflows-and-search-discovery.md | A:- | S:验证跨进程幂等、版本和混合批次全退；只覆盖已执行阶段，不能推断后续所有运营能力
-optimization-todo.md[SQ5T]: F:跟踪三仓优化验收，记录按篇回执、术语索引、通知派发与投递恢复的验证证据 | R:code:docs/handoff/STATUS.md,code:docs/decisions/0209-release-references.md | A:- | S:-
+optimization-todo.md[SQ5T]: F:跟踪三仓优化验收及公开内容缓存清理验证 | R:code:docs/handoff/STATUS.md,code:docs/decisions/0209-release-references.md | A:- | S:-
 original-site-ui-audit.md[SU5T]: F:记录原站公开页面的历史只读外观与交互差异调研 | R:code:docs/handoff/frontend-fidelity-verification.md,code:docs/architecture/frontend-ui.md | A:- | S:只读观察不是功能交付或用户代码来源，滚动手感不能凭静态截图证明
 page-comments-verification.md[SE7T]: F:记录页面评论准入、阅读回执、SDK 放置及无副作用预览的验收 | R:code:docs/development/page-comments.md,code:app/modules/captcha/page_comments.py | A:- | S:关闭新写不删除已批准历史，幂等重试仍验证目前规则；目标、对端或时效不符拒绝，预览不发互动请求
 page-languages-preview-verification.md[SB7T]: F:记录页面语言、稳定导航绑定、独立启停及实时预览的多进程回归 | R:code:docs/decisions/0074-page-languages-linked-navigation-and-live-preview.md,code:app/modules/pages/translations.py | A:- | S:应用前改址不生效，停用隐藏关联，不回退旧路径；首次契约或夹具故障单列，修正后的结果才计为通过
@@ -1169,7 +1169,7 @@ export_collaboration_contract.py[XN6T]: F:从协同模型导出 2.14.0 HTTP 与 
 export_comment_likes_contract.py[XB4T]: F:生成评论点赞操作和固定反应类型的浏览器契约 | R:code:app/modules/content/comment_likes_schema.py,code:contracts/comment-likes-v0.1.schema.json | A:- | S:-
 export_content_access_contract.py[XS5T]: F:导出读者授权、受限内容解锁和读取回执契约 1.13.0 | R:code:app/modules/content/access_router.py,code:contracts/content-access-v1.schema.json | A:- | S:解锁响应禁止共享缓存。
 export_content_admin_contract.py[XB6S]: F:从内容管理模型导出 1.34.0 编辑、回执与工作流契约 | R:code:app/modules/content/draft_schemas.py,code:contracts/content-admin-v1.schema.json | A:build_schema,readPublicationReceipts | S:预览沿用公开快照模型，结构调整需同步导出。
-export_contracts.py[XV7T]: F:离线导出宿主与内置插件公开接口规范 0.1.22 | R:code:app/entrypoints/api.py,code:app/core/plugins/route_runtime.py,code:contracts/public-openapi-v0.1.json | A:export_openapi,main,PUBLIC_PLUGIN_FOLDERS | S:按白名单静态装载插件，仅保留 /v1/ 路径。不得根据本地扩展或数据库启用状态生成公共契约。
+export_contracts.py[XV7T]: F:离线导出宿主与内置插件公开接口规范 0.1.23 | R:code:app/entrypoints/api.py,code:app/core/plugins/route_runtime.py,code:contracts/public-openapi-v0.1.json | A:export_openapi,main,PUBLIC_PLUGIN_FOLDERS | S:按白名单静态装载插件，仅保留 /v1/ 路径。不得根据本地扩展或数据库启用状态生成公共契约。
 export_glossary_contract.py[XE6S]: F:生成术语关联与发布标识契约 3.14.0 | R:code:app/plugins/glossary/schemas.py,code:contracts/glossary-v1.schema.json | A:build_schema,main | S:公开查询省略凭据，管理预览使用独立 POST 操作。
 export_maintenance_contract.py[XB5T]: F:离线发布维护包、预览应用和健康管理契约 | R:code:app/modules/maintenance/schemas.py,code:contracts/maintenance-v1.schema.json | A:- | S:契约形状来自模型，生成不读实时导出包。
 export_notifications_contract.py[XM5T]: F:发布通知管理、投递查询及收件箱操作契约 | R:code:app/modules/notifications/schemas.py,code:contracts/notifications-v1.schema.json | A:- | S:输出模型与操作定义，不调用实际发送平台。
@@ -1223,7 +1223,8 @@ index.html[EU6M]: F:组织离线安装表单中的身份验证、数据库与站
 style.css[CU5M]: F:定义安装表单的明暗主题、步骤布局、窄屏全高与减少动画适配 | R:code:deploy/installer/index.html | A:- | S:紧凑触屏横向视图也使用移动布局。
 
 ===/<repository>/app/plugins/cloudflare_cache/===
-api.py[EE7S]: F:管理缓存域名绑定、受限测试和清理记录 | R:code:app/plugins/cloudflare_cache/purge.py | A:router | S:-
+api.py[EE7M]: F:管理域名绑定、只读连接诊断、目标检索与指定路径缓存清理 | R:code:app/plugins/cloudflare_cache/purge.py | A:router | S:-
 plugin-index.json[FE5T]: F:声明缓存清理插件标识与版本 | R:code:app/plugins/cloudflare_cache/plugin.py | A:- | S:-
 plugin.py[IE7T]: F:注册撤回和同步阶段的清理步骤与管理路由 | R:code:app/plugins/cloudflare_cache/api.py,code:app/plugins/cloudflare_cache/purge.py | A:setup | S:-
 purge.py[IN7S]: F:封装令牌、构造多语言公开网址并分批请求区域清理 | R:code:app/core/plugins/publication.py | A:purge | S:请求目标为托管区域，清理对象使用读者访问的域名。
+targets.py[DB6T]: F:检索公开文章、说说、页面和术语并生成带语言前缀的清理路径 | R:code:app/plugins/cloudflare_cache/api.py | A:- | S:-

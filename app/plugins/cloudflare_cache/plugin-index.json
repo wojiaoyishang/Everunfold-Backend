@@ -3,7 +3,7 @@
   "info": {
     "id": "core.cloudflare-cache",
     "title": "Cloudflare 缓存清理",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "author": "Everunfold",
     "description": "发布同步后按公开网址清理缓存，支持为自定义主机名指定独立的 Zone。"
   }

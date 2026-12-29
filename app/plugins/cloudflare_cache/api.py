@@ -1,8 +1,10 @@
-"""Only settings administrators may bind zones or issue a test purge."""
+"""Only settings administrators may bind zones or manage public cache entries."""
 
 from datetime import datetime
+from typing import Annotated
 
 import httpx2 as httpx
+from cryptography.fernet import InvalidToken
 from fastapi import APIRouter
 from pydantic import Field
 from sqlalchemy import select
@@ -20,6 +22,7 @@ from app.plugin_sdk import (
 )
 
 from .purge import KEY, Binding, SaveBinding, StoredBinding, cipher, send, urls
+from .targets import Results, Search, search
 
 router = APIRouter()
 
@@ -42,10 +45,32 @@ class Configuration(PublicModel):
     history: list[Log]
 
 
-class TestPath(PublicModel):
+class Destination(PublicModel):
     hostname: str
     zone_id: str
+
+
+class TestPath(Destination):
     path: str = Field(max_length=1024)
+
+
+class ManualPurge(Destination):
+    revision: int = Field(ge=1)
+    paths: list[Annotated[str, Field(min_length=1, max_length=2048)]] = Field(
+        min_length=1, max_length=30
+    )
+
+
+class Diagnosis(PublicModel):
+    zone_verified: bool
+    message: str
+
+
+def checked_token(b: SaveBinding) -> str:
+    token = b.token.get_secret_value().strip() if b.token else ""
+    if not 16 <= len(token) <= 512 or not token.isascii() or not token.isprintable():
+        raise AuthFailure(422, 42289, "请检查 API Token")
+    return token
 
 
 async def view(ctx: PluginRequestContext) -> JSONResponseSuccess:
@@ -113,9 +138,7 @@ async def save(payload: Save, ctx: PluginRequest) -> JSONResponseSuccess:
             None,
         )
         if b.token:
-            token = b.token.get_secret_value().strip()
-            if not 16 <= len(token) <= 512 or not token.isascii() or not token.isprintable():
-                raise AuthFailure(422, 42289, "请检查 API Token")
+            token = checked_token(b)
             encrypted = cipher(settings, b).encrypt(token.encode()).decode()
         if not encrypted:
             raise AuthFailure(422, 42289, "新增或更换域名和区域时需要填写 API Token")
@@ -133,26 +156,100 @@ async def save(payload: Save, ctx: PluginRequest) -> JSONResponseSuccess:
     return await view(ctx)
 
 
-@router.post("/test", response_model=PublicResponse[bool])
-async def test(payload: TestPath, ctx: PluginRequest) -> JSONResponseSuccess:
+async def saved(
+    ctx: PluginRequestContext, dest: Destination | SaveBinding
+) -> tuple[StoredBinding, str]:
     settings = ctx.runtime.settings
     site = await SettingsService(ctx.session, settings).site()
-    for item in site.data.get(KEY, {}).get("bindings", []):
+    value = site.data.get(KEY, {})
+    if isinstance(dest, ManualPurge) and dest.revision != value.get("revision"):
+        raise AuthFailure(409, 40989, "配置已变化，请刷新")
+    for item in value.get("bindings", []):
         b = StoredBinding.model_validate(item)
-        if b.hostname == payload.hostname and b.zone_id == payload.zone_id:
-            token = cipher(settings, b).decrypt(b.encrypted.encode()).decode()
-            await ctx.session.rollback()
+        if (
+            b.hostname == dest.hostname
+            and b.zone_id == dest.zone_id
+            and (not isinstance(dest, SaveBinding) or dest.zone == b.zone)
+        ):
             try:
-                async with httpx.AsyncClient(
-                    follow_redirects=False, trust_env=False, timeout=6
-                ) as client:
-                    await send(
-                        client,
-                        b,
-                        token,
-                        urls(b.model_copy(update={"home": False}), (payload.path,), ()),
-                    )
-            except PublicationFailure as exc:
-                raise AuthFailure(422, 42289, str(exc)) from None
-            return JSONResponseSuccess(data=True)
-    raise AuthFailure(404, 40489, "请先保存域名配置")
+                token = cipher(settings, b).decrypt(b.encrypted.encode()).decode()
+            except InvalidToken:
+                raise AuthFailure(422, 42289, "无法读取已保存的令牌，请重新填写") from None
+            await ctx.session.rollback()
+            return b, token
+    raise AuthFailure(404, 40489, "未找到匹配的绑定，请填写令牌或重新保存")
+
+
+@router.post("/targets", response_model=PublicResponse[Results])
+async def targets(payload: Search, ctx: PluginRequest) -> JSONResponseSuccess:
+    return JSONResponseSuccess(
+        data=await search(ctx.session, payload), headers={"Cache-Control": "private, no-store"}
+    )
+
+
+async def diagnose(client: httpx.AsyncClient, b: Binding, token: str) -> Diagnosis:
+    headers = {"Authorization": "Bearer " + token}
+    try:
+        zone = await client.get(
+            f"https://api.cloudflare.com/client/v4/zones/{b.zone_id}", headers=headers
+        )
+        if zone.is_success:
+            data = zone.json()
+            result = data.get("result") or {}
+            if not data.get("success") or result.get("name") != b.zone:
+                raise AuthFailure(422, 42289, "托管区域名称与 Zone ID 不匹配")
+            if result.get("status") != "active":
+                raise AuthFailure(422, 42289, "托管区域尚未激活")
+            return Diagnosis(
+                zone_verified=True, message="已核对托管区域，状态正常。清理权限需通过手动清理验证。"
+            )
+        if zone.status_code not in (401, 403, 404):
+            raise AuthFailure(502, 50289, "区域查询失败，请检查 Zone ID 或稍后重试")
+        # Purge-only tokens may not be authorized to read the zone.
+        response = await client.get(
+            "https://api.cloudflare.com/client/v4/user/tokens/verify", headers=headers
+        )
+        if response.is_success and (response.json().get("result") or {}).get("status") == "active":
+            return Diagnosis(
+                zone_verified=False,
+                message="令牌有效，未能核对区域。请检查 Zone ID 或区域读取权限。",
+            )
+        raise AuthFailure(422, 42289, "无法验证令牌和区域，请检查令牌、Zone ID 和授权范围")
+    except (httpx.HTTPError, ValueError, AttributeError):
+        raise AuthFailure(502, 50289, "无法读取 Cloudflare 响应，请稍后重试") from None
+
+
+@router.post("/debug", response_model=PublicResponse[Diagnosis])
+async def debug(payload: SaveBinding, ctx: PluginRequest) -> JSONResponseSuccess:
+    if payload.token:
+        token = checked_token(payload)
+    else:
+        _, token = await saved(ctx, payload)
+    async with httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=4) as client:
+        return JSONResponseSuccess(
+            data=await diagnose(client, payload, token),
+            headers={"Cache-Control": "private, no-store"},
+        )
+
+
+async def clear(ctx: PluginRequestContext, payload: ManualPurge | TestPath) -> int:
+    b, token = await saved(ctx, payload)
+    paths = tuple(payload.paths) if isinstance(payload, ManualPurge) else (payload.path,)
+    try:
+        files = urls(b.model_copy(update={"home": False}), paths, ())
+        async with httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=6) as client:
+            await send(client, b, token, files)
+    except PublicationFailure as exc:
+        raise AuthFailure(422, 42289, str(exc)) from None
+    return len(files)
+
+
+@router.post("/purge", response_model=PublicResponse[int])
+async def manual(payload: ManualPurge, ctx: PluginRequest) -> JSONResponseSuccess:
+    return JSONResponseSuccess(data=await clear(ctx, payload))
+
+
+@router.post("/test", response_model=PublicResponse[bool])
+async def test(payload: TestPath, ctx: PluginRequest) -> JSONResponseSuccess:
+    await clear(ctx, payload)
+    return JSONResponseSuccess(data=True)

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-11-29T14:44:14Z",
-  "updated_at": "2026-12-29T11:12:38Z",
+  "updated_at": "2026-12-29T11:59:46Z",
   "files": {
     ".editorconfig": {
       "role": "index",
@@ -53,9 +53,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "78f3ce35b4fe256deb08674d324c6e8731957d30b6bf12406e9675e1e6f3ae29",
-      "size": 391452,
-      "normalized_sha256": "78f3ce35b4fe256deb08674d324c6e8731957d30b6bf12406e9675e1e6f3ae29"
+      "sha256": "186e5bc16dcefe2e38034666e8283f37eabde12e583d573ec1e4b23e7d80e7d3",
+      "size": 391587,
+      "normalized_sha256": "186e5bc16dcefe2e38034666e8283f37eabde12e583d573ec1e4b23e7d80e7d3"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -2449,15 +2449,15 @@
     },
     "app/plugins/cloudflare_cache/api.py": {
       "role": "index",
-      "sha256": "a74c022150c48e88632840dfb06447139f917d534505c92b4f2353878ce05959",
-      "size": 5553,
-      "normalized_sha256": "a74c022150c48e88632840dfb06447139f917d534505c92b4f2353878ce05959"
+      "sha256": "b322662eafb6bfdc5dd01afce6033efc2d1c32b9b33f9bad7b14171962477323",
+      "size": 9514,
+      "normalized_sha256": "b322662eafb6bfdc5dd01afce6033efc2d1c32b9b33f9bad7b14171962477323"
     },
     "app/plugins/cloudflare_cache/plugin-index.json": {
       "role": "index",
-      "sha256": "cb7a7138f49e0f317c401d902e46d9677d828ac5869e4be5ece3baab5393e036",
+      "sha256": "f3b89c028b0c51f5168c998a9afc1ed6000725887f60ac4822f6d3697fc4f2cf",
       "size": 279,
-      "normalized_sha256": "cb7a7138f49e0f317c401d902e46d9677d828ac5869e4be5ece3baab5393e036"
+      "normalized_sha256": "f3b89c028b0c51f5168c998a9afc1ed6000725887f60ac4822f6d3697fc4f2cf"
     },
     "app/plugins/cloudflare_cache/plugin.py": {
       "role": "index",
@@ -2470,6 +2470,12 @@
       "sha256": "d68cd874a3bf56f8d0197476448e4bf1bfd3ec0c4f0acf8c96b4bd341dbef61c",
       "size": 5450,
       "normalized_sha256": "d68cd874a3bf56f8d0197476448e4bf1bfd3ec0c4f0acf8c96b4bd341dbef61c"
+    },
+    "app/plugins/cloudflare_cache/targets.py": {
+      "role": "index",
+      "sha256": "5c9b2226206d11d3ef858d88d7b7f19c136ed9b2455089a1112bf726b039a2ee",
+      "size": 3056,
+      "normalized_sha256": "5c9b2226206d11d3ef858d88d7b7f19c136ed9b2455089a1112bf726b039a2ee"
     },
     "app/plugins/example_cards/assets/preview.webp": {
       "role": "index",
@@ -5837,9 +5843,9 @@
     },
     "docs/handoff/STATUS.md": {
       "role": "index",
-      "sha256": "b97cb80515dc0f43375ca8b4600f098f3b6b262d7cf9c0664bc13e865de7fa8d",
-      "size": 337051,
-      "normalized_sha256": "b97cb80515dc0f43375ca8b4600f098f3b6b262d7cf9c0664bc13e865de7fa8d"
+      "sha256": "6ff94ea83687cef55888a748c8a34d20e8e7f20d21f6b7f992fc0f7cf0af3b62",
+      "size": 337270,
+      "normalized_sha256": "6ff94ea83687cef55888a748c8a34d20e8e7f20d21f6b7f992fc0f7cf0af3b62"
     },
     "docs/handoff/accounts-verification.md": {
       "role": "index",
@@ -6275,9 +6281,9 @@
     },
     "docs/handoff/optimization-todo.md": {
       "role": "index",
-      "sha256": "180afeda98decadd9e5103a09fcbff8e608a2132ea8eab59e8b0b74b0244467b",
-      "size": 12556,
-      "normalized_sha256": "180afeda98decadd9e5103a09fcbff8e608a2132ea8eab59e8b0b74b0244467b"
+      "sha256": "b43cda5b2abe94d4f795f9996caf74245c765409d1f0dff5d559eb8c435bb0bd",
+      "size": 12694,
+      "normalized_sha256": "b43cda5b2abe94d4f795f9996caf74245c765409d1f0dff5d559eb8c435bb0bd"
     },
     "docs/handoff/original-site-ui-audit.md": {
       "role": "index",
@@ -7672,6 +7678,12 @@
       "size": 4780,
       "normalized_sha256": "e21257e3bdeedb5c483dcba87b26b62397990dc44cdaa0d296c8e717a2807f3d"
     },
+    "tests/test_cloudflare_cache.py": {
+      "role": "observe",
+      "sha256": "db95f7e321d618848d2c243e8416fe4c3a329fa77cc4b32a553ce589dc094d92",
+      "size": 3451,
+      "normalized_sha256": "db95f7e321d618848d2c243e8416fe4c3a329fa77cc4b32a553ce589dc094d92"
+    },
     "tests/test_collaboration_contract.py": {
       "role": "observe",
       "sha256": "f1295c82b18e86a80312631eead5b5a5f3bfe235512f5c8c5e5821ea4b6b0e67",
@@ -8304,9 +8316,9 @@
     },
     "tools/export_contracts.py": {
       "role": "index",
-      "sha256": "05a486b62b508a27d744f92ab8384ecbd059588eb18aacf6627c27fa20b9337e",
+      "sha256": "0de58e7499c44ff1328b88d45ebf4d37eb3a23a3cfb65194434878353112fe14",
       "size": 2210,
-      "normalized_sha256": "05a486b62b508a27d744f92ab8384ecbd059588eb18aacf6627c27fa20b9337e"
+      "normalized_sha256": "0de58e7499c44ff1328b88d45ebf4d37eb3a23a3cfb65194434878353112fe14"
     },
     "tools/export_glossary_contract.py": {
       "role": "index",
